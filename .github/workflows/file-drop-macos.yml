@@ -14,6 +14,18 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build File Drop
         run: bash 'file-drop/Build File Drop.command'
+      - name: Launch app and check the HTTPS listener
+        working-directory: file-drop/app
+        run: |
+          app='build/macos/Build/Products/Release/File Drop.app'
+          open "$app"
+          for attempt in {1..30}; do
+            status=$(curl --noproxy '*' --insecure --silent --max-time 2 --output /dev/null --write-out '%{http_code}' https://127.0.0.1:53318/file-drop/v1/status || true)
+            if [[ "$status" == 410 ]]; then exit 0; fi
+            sleep 1
+          done
+          echo 'The unpaired app did not answer its local HTTPS status request.'
+          exit 1
       - name: Package File Drop
         working-directory: file-drop/app
         run: ditto -c -k --keepParent 'build/macos/Build/Products/Release/File Drop.app' "$RUNNER_TEMP/File-Drop-macOS.zip"
