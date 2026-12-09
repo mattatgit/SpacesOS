@@ -7,6 +7,13 @@
     packages.x86_64-linux.session = import ./session/package.nix {
       pkgs = nixpkgs.legacyPackages.x86_64-linux; src = self;
     };
+    packages.x86_64-linux.file-drop = import ./file-drop/package.nix {
+      pkgs = nixpkgs.legacyPackages.x86_64-linux;
+    };
+    packages.x86_64-linux.file-drop-demo = import ./file-drop/package.nix {
+      pkgs = nixpkgs.legacyPackages.x86_64-linux;
+      demo = true;
+    };
     nixosModules.session = { pkgs, lib, ... }:
     let session = import ./session/package.nix { inherit pkgs; src = self; }; in {
       services.displayManager.sessionPackages = lib.mkAfter [ session ];

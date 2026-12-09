@@ -1,0 +1,31 @@
+name: File Drop macOS
+on:
+  push:
+    branches: [codex/file-drop-pairing]
+    paths: ['file-drop/**', '.github/workflows/file-drop-macos.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Flutter 3.29.3
+        run: |
+          git clone --branch 3.29.3 --depth 1 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build File Drop
+        working-directory: file-drop/app
+        run: |
+          flutter config --no-analytics
+          flutter pub get
+          flutter build macos --release
+          app="build/macos/Build/Products/Release/File Drop.app"
+          codesign --verify --deep --strict "$app"
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/File-Drop-macOS.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: File-Drop-macOS
+          path: ${{ runner.temp }}/File-Drop-macOS.zip

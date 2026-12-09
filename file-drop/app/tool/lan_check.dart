@@ -1,0 +1,88 @@
+import 'dart:io';
+import 'package:localsend_app/file_drop/lan/identity.dart';
+import 'package:localsend_app/file_drop/lan/node.dart';
+import 'package:localsend_app/file_drop/lan/transfers.dart';
+
+void check(bool ok, String message) {
+  if (!ok) throw StateError(message);
+}
+Future<void> waitFor(bool Function() ready, String what) async {
+  final clock = Stopwatch()..start();
+  while (!ready()) {
+    if (clock.elapsed.inSeconds > 20) throw StateError('Timeout waiting for $what');
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
+}
+
+Future<void> main() async {
+  final root = await Directory.systemTemp.createTemp('file-drop-integration-');
+  final active = <LanNode>[];
+  final udp = await RawDatagramSocket.bind(InternetAddress.loopbackIPv4, 0);
+  final discoveryPort = udp.port;
+  udp.close();
+  Future<LanNode> start(String id, String alias) async {
+    final store = IdentityStore(Directory('${root.path}/$id/identity'))..load();
+    final n = LanNode(store, Directory('${root.path}/$id/Downloads'), alias, changed: () {});
+    await n.start(tcpPort: 0, discoveryPort: discoveryPort);
+    active.add(n);
+    return n;
+  }
+  Future<void> stop(LanNode node) async {
+    active.remove(node);
+    await node.close();
+  }
+  Future<void> pair(LanNode a, LanNode b) async {
+    await waitFor(() => a.nearby[b.fingerprint]?.port == b.port, 'multicast');
+    await a.offer(a.nearby[b.fingerprint]!);
+    final code = a.pairing?.comparison(a.fingerprint);
+    check(code != null && code == b.pairing?.comparison(b.fingerprint), 'comparison code');
+    b.approve();
+    await b.refresh();
+    check(b.store.agreement == null && a.store.agreement == null, 'one approval insufficient');
+    a.approve();
+    await waitFor(() => a.online && b.online, 'mutual approval');
+  }
+  try {
+    final a = await start('a','Framework');
+    var b = await start('b','Test Mac');
+    await pair(a,b);
+    final source = File('${root.path}/example.txt')..writeAsStringSync('forward');
+    final item = OutgoingFile(source,'example.txt',source.lengthSync());
+    await a.send([item], (_) {});
+    check(b.receipt!.readAsStringSync() == 'forward', 'forward transfer');
+    final original = b.receipt!;
+    source.writeAsStringSync('reverse');
+    await b.send([OutgoingFile(source,'example.txt',source.lengthSync())], (_) {});
+    check(a.receipt!.readAsStringSync() == 'reverse','reverse transfer');
+    await a.send([OutgoingFile(source,'example.txt',source.lengthSync())], (_) {});
+    check(b.receipt!.path != original.path && original.readAsStringSync() == 'forward','collision');
+    stdout.writeln('Passed discovery, mutual approval, transfers in both directions and filename collision');
+    final identity = b.fingerprint;
+    await stop(b);
+    await waitFor(() => !a.online, 'offline');
+    final other = await start('another','Test Mac');
+    await waitFor(() => a.nearby.containsKey(other.fingerprint), 'same-name peer');
+    check(!a.online && a.store.agreement?.favorite.fingerprint == identity, 'peer identity');
+    b = await start('b','Test Mac');
+    await waitFor(() => a.online && b.online,'restart at different endpoint');
+    final retry = OutgoingFile(source,'retry.txt',source.lengthSync());
+    source.writeAsStringSync('x');
+    var failed = false;
+    try { await a.send([retry], (_) {}); } catch (_) { failed = true; }
+    check(failed && !File('${b.incoming.downloads.path}/retry.txt').existsSync(), 'interrupted send');
+    source.writeAsStringSync('reverse');
+    await a.send([retry], (_) {});
+    check(b.receipt!.readAsStringSync() == 'reverse', 'retry');
+    await stop(b);
+    await a.forget();
+    b = await start('b','Test Mac');
+    await waitFor(() => b.store.agreement == null, 'offline revocation');
+    await pair(b,a);
+    await b.forget();
+    check(a.store.agreement == null && b.store.agreement == null,'online revocation');
+    stdout.writeln('Passed offline detection, duplicate name, restart, interruption/retry, revocation and fresh reverse pairing');
+  } finally {
+    for (final n in active) { await n.close(); }
+    await root.delete(recursive: true);
+  }
+}
