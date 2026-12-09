@@ -13,6 +13,13 @@ if ! command -v pod >/dev/null; then
   echo "Install CocoaPods (brew install cocoapods), then run this file again."
   exit 1
 fi
+if ! command -v rustup >/dev/null; then
+  echo "Install rustup for the LocalSend native dependencies, then run this file again."
+  exit 1
+fi
+# The universal app builds rhttp for both Mac architectures with the project's
+# pinned compiler, independently of the user's default Rust toolchain.
+rustup toolchain install 1.84.1 --profile minimal --target aarch64-apple-darwin,x86_64-apple-darwin
 flutter_dir="${RUNNER_TEMP:-$HOME/Library/Caches/FileDrop}/flutter-3.29.3"
 if [[ ! -x "$flutter_dir/bin/flutter" ]]; then
   mkdir -p "$(dirname "$flutter_dir")"

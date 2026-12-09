@@ -26,7 +26,7 @@ networking.firewall.interfaces.wlp192s0 = {
 
 Download the **File-Drop-macOS** artifact from the green **File Drop macOS** Actions run for the same Git revision. Unzip the artifact and its inner ZIP, move **File Drop.app** to Applications, then open it. Allow local network access when macOS prompts. This development build uses ad hoc signing. If macOS requires individual approval, use **System Settings → Privacy & Security → Open Anyway** for this app.
 
-With Xcode and CocoaPods installed, double-click **Build File Drop.command** in the source folder to build and open the app locally. It downloads the pinned Flutter 3.29.3 SDK on first launch. The resulting bundle is in `app/build/macos/Build/Products/Release/File Drop.app`.
+With Xcode, CocoaPods and rustup installed, double-click **Build File Drop.command** in the source folder to build and open the app locally. It downloads the pinned Flutter 3.29.3 SDK on first launch. The resulting bundle is in `app/build/macos/Build/Products/Release/File Drop.app`.
 
 ## Pair and send
 
