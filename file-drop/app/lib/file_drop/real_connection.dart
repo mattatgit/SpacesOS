@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:localsend_app/file_drop/connection.dart';
 import 'package:localsend_app/file_drop/lan/identity.dart';
 import 'package:localsend_app/file_drop/lan/node.dart';
@@ -15,19 +16,24 @@ class RealConnection extends FileDropConnection {
   List<OutgoingFile>? _batch;
   String? _batchGrant;
 
-  Future<void> initialize() => _starting ??= _start().whenComplete(() => _starting = null);
+  Future<void> initialize() =>
+      _starting ??= _start().whenComplete(() => _starting = null);
 
   Future<void> _start() async {
     if (node != null) return;
     try {
       final root = await getApplicationSupportDirectory();
       final store = IdentityStore(Directory('${root.path}/file-drop'))..load();
-      final downloads = await getDownloadsDirectory() ?? Directory('${Platform.environment['HOME']}/Downloads');
+      final downloads = await getDownloadsDirectory() ??
+          Directory('${Platform.environment['HOME']}/Downloads');
       var name = 'Framework';
       if (Platform.isMacOS) {
         name = Platform.localHostname.split('.').first;
-        final result = await Process.run('/usr/sbin/scutil', ['--get', 'ComputerName']);
-        if (result.exitCode == 0 && result.stdout.toString().trim().isNotEmpty) name = result.stdout.toString().trim();
+        final computerName = await const MethodChannel('file-drop/desktop')
+            .invokeMethod<String>('computerName');
+        if (computerName != null && computerName.trim().isNotEmpty) {
+          name = computerName.trim();
+        }
       }
       final service = LanNode(store, downloads, name, changed: notifyListeners);
       await service.start();
@@ -45,7 +51,9 @@ class RealConnection extends FileDropConnection {
   @override
   PairedComputer? get peer {
     final favorite = node?.store.agreement?.favorite;
-    return favorite == null ? null : PairedComputer(name: favorite.alias, isOnline: node!.online);
+    return favorite == null
+        ? null
+        : PairedComputer(name: favorite.alias, isOnline: node!.online);
   }
 
   @override
@@ -54,12 +62,16 @@ class RealConnection extends FileDropConnection {
     node?.choose();
   }
 
-  int get retryCount => _batchGrant != null && _batchGrant == node?.store.agreement?.grant ? _batch?.length ?? 0 : 0;
+  int get retryCount =>
+      _batchGrant != null && _batchGrant == node?.store.agreement?.grant
+          ? _batch?.length ?? 0
+          : 0;
 
   @override
   Stream<double> send(List<CrossFile> files) {
     _batchGrant = node?.store.agreement?.grant;
-    _batch = files.map((f) => OutgoingFile(File(f.path!), f.name, f.size)).toList();
+    _batch =
+        files.map((f) => OutgoingFile(File(f.path!), f.name, f.size)).toList();
     return retry();
   }
 

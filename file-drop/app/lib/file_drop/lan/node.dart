@@ -31,7 +31,8 @@ class Pairing {
 
   String grant(String localId) {
     final ids = [localId, device.fingerprint]..sort();
-    return digest(jsonEncode(['File Drop agreement 1', ...ids, offer, answer!]));
+    return digest(
+        jsonEncode(['File Drop agreement 1', ...ids, offer, answer!]));
   }
 
   String? comparison(String localId) {
@@ -66,21 +67,42 @@ class LanNode {
   PinnedClient? _sending;
   int get port => _server.port;
 
-  Future<void> start({int tcpPort = fileDropPort, int discoveryPort = fileDropPort}) async {
+  Future<void> start(
+      {int tcpPort = fileDropPort, int discoveryPort = fileDropPort}) async {
     MapperContainer.globals.use(const FileDtoMapper());
     final identity = store.identity;
     final context = SecurityContext()
       ..usePrivateKeyBytes(identity.privateKey.codeUnits)
       ..useCertificateChainBytes(identity.certificate.codeUnits);
-    _server = await HttpServer.bindSecure(InternetAddress.anyIPv4, tcpPort, context);
+    _server =
+        await HttpServer.bindSecure(InternetAddress.anyIPv4, tcpPort, context);
     _server.idleTimeout = const Duration(seconds: 35);
     _server.listen(_handle, onError: (Object _) {});
-    info = InfoRegisterDto(alias: name, version: protocolVersion, deviceModel: fileDropModel, deviceType: DeviceType.desktop,
-        fingerprint: fingerprint, port: port, protocol: ProtocolType.https, download: false);
-    _discovery = Discovery(MulticastDto(alias: name, version: protocolVersion, deviceModel: fileDropModel,
-        deviceType: DeviceType.desktop, fingerprint: fingerprint, port: port, protocol: ProtocolType.https,
-        download: false, announcement: true, announce: true), _discovered, discoveryPort);
-    _timer = Timer.periodic(const Duration(seconds: 3), (_) => unawaited(refresh()));
+    info = InfoRegisterDto(
+        alias: name,
+        version: protocolVersion,
+        deviceModel: fileDropModel,
+        deviceType: DeviceType.desktop,
+        fingerprint: fingerprint,
+        port: port,
+        protocol: ProtocolType.https,
+        download: false);
+    _discovery = Discovery(
+        MulticastDto(
+            alias: name,
+            version: protocolVersion,
+            deviceModel: fileDropModel,
+            deviceType: DeviceType.desktop,
+            fingerprint: fingerprint,
+            port: port,
+            protocol: ProtocolType.https,
+            download: false,
+            announcement: true,
+            announce: true),
+        _discovered,
+        discoveryPort);
+    _timer =
+        Timer.periodic(const Duration(seconds: 3), (_) => unawaited(refresh()));
     unawaited(refresh());
   }
 
@@ -89,7 +111,11 @@ class LanNode {
     if (nearby.length >= 128 && prev == null) return;
     nearby[device.fingerprint] = device;
     _seen[device.fingerprint] = DateTime.now();
-    if (prev?.ip != device.ip || prev?.port != device.port || prev?.alias != device.alias) changed();
+    if (prev?.ip != device.ip ||
+        prev?.port != device.port ||
+        prev?.alias != device.alias) {
+      changed();
+    }
   }
 
   Future<void> refresh() async {
@@ -99,7 +125,9 @@ class LanNode {
       final now = DateTime.now();
       nearby.removeWhere((id, _) => now.difference(_seen[id]!).inSeconds > 15);
       _seen.removeWhere((id, _) => !nearby.containsKey(id));
-      try { await _discovery.tick(); } on SocketException { /* Retry on the next tick. */ }
+      try {
+        await _discovery.tick();
+      } on SocketException {/* Retry on the next tick. */}
       final p = pairing;
       if (p != null && now.isAfter(p.expires)) {
         cancelPairing();
@@ -115,11 +143,17 @@ class LanNode {
     }
   }
 
-  Device _destination(Agreement a) => nearby[a.favorite.fingerprint] ?? a.device;
+  Device _destination(Agreement a) =>
+      nearby[a.favorite.fingerprint] ?? a.device;
 
-  Future<Map<String,dynamic>> _call(Device device, String route, {String? grant, Map<String,dynamic>? body}) async {
+  Future<Map<String, dynamic>> _call(Device device, String route,
+      {String? grant, Map<String, dynamic>? body}) async {
     final client = PinnedClient(device, grant);
-    try { return await client.call('$_prefix/$route', body); } finally { client.close(); }
+    try {
+      return await client.call('$_prefix/$route', body);
+    } finally {
+      client.close();
+    }
   }
 
   Future<void> _probe(Agreement saved) async {
@@ -128,11 +162,15 @@ class LanNode {
       final result = await _call(target, 'status', grant: saved.grant);
       if (store.agreement != saved || _closed) return;
       online = result['ready'] == true;
-      if (online && (target.ip != saved.favorite.ip || target.port != saved.favorite.port)) {
-        store.save(Agreement(saved.favorite.copyWith(ip: target.ip, port: target.port), saved.grant));
+      if (online &&
+          (target.ip != saved.favorite.ip ||
+              target.port != saved.favorite.port)) {
+        store.save(Agreement(
+            saved.favorite.copyWith(ip: target.ip, port: target.port),
+            saved.grant));
       }
     } on PeerResponse catch (e) {
-      if (store.agreement != saved) return;
+      if (store.agreement != saved || _closed) return;
       online = false;
       if (e.status == 410) {
         _clear();
@@ -157,10 +195,13 @@ class LanNode {
     final p = pairing = Pairing(target, secret(), null, initiator: true);
     changed();
     try {
-      final result = await _call(target, 'offer', body: {'info': info.toJson(), 'offer': p.offer});
+      final result = await _call(target, 'offer',
+          body: {'info': info.toJson(), 'offer': p.offer});
       if (pairing != p) return;
       final answer = result['answer'];
-      if (answer is! String || !_sharePattern.hasMatch(answer)) throw const FormatException();
+      if (answer is! String || !_sharePattern.hasMatch(answer)) {
+        throw const FormatException();
+      }
       p.answer = answer;
     } catch (_) {
       if (pairing == p) {
@@ -173,7 +214,9 @@ class LanNode {
 
   void approve() {
     final p = pairing;
-    if (p == null || p.answer == null || DateTime.now().isAfter(p.expires)) return;
+    if (p == null || p.answer == null || DateTime.now().isAfter(p.expires)) {
+      return;
+    }
     p.approved = true;
     changed();
     if (!p.initiator) unawaited(_accept(p));
@@ -189,14 +232,26 @@ class LanNode {
         cancelPairing();
         message = 'Pairing ended';
       }
-    } on Exception { /* The approved receiver retries after transient disconnects. */ }
+    } on Exception {
+      /* The approved receiver retries after transient disconnects. */
+    }
     changed();
   }
 
   void _commit(Pairing p) {
-    if (pairing != p || !p.approved || DateTime.now().isAfter(p.expires)) throw PeerResponse(410);
-    store.save(Agreement(FavoriteDevice.fromValues(fingerprint: p.device.fingerprint,
-        ip: p.device.ip, port: p.device.port, alias: p.device.alias), p.grant(fingerprint)));
+    if (_closed ||
+        pairing != p ||
+        !p.approved ||
+        DateTime.now().isAfter(p.expires)) {
+      throw PeerResponse(410);
+    }
+    store.save(Agreement(
+        FavoriteDevice.fromValues(
+            fingerprint: p.device.fingerprint,
+            ip: p.device.ip,
+            port: p.device.port,
+            alias: p.device.alias),
+        p.grant(fingerprint)));
     pairing = null;
     choosing = false;
     message = null;
@@ -210,7 +265,9 @@ class LanNode {
     choosing = false;
     changed();
     if (p != null && p.answer != null) {
-      unawaited(_call(p.device, 'dismiss', grant: p.grant(fingerprint), body: {}).then<void>((_) {}, onError: (Object _) {}));
+      unawaited(
+          _call(p.device, 'dismiss', grant: p.grant(fingerprint), body: {})
+              .then<void>((_) {}, onError: (Object _) {}));
     }
   }
 
@@ -231,12 +288,14 @@ class LanNode {
     _clear();
     try {
       await _call(_destination(old), 'forget', grant: old.grant, body: {});
-    } on Exception { /* Offline peers learn about revocation from their next pinned probe. */ }
+    } on Exception {
+      /* Offline peers learn about revocation from their next pinned probe. */
+    }
   }
 
   Future<void> _handle(HttpRequest request) async {
     var status = 200;
-    Map<String,dynamic> reply = {};
+    Map<String, dynamic> reply = {};
     try {
       reply = await _route(request);
     } on PeerResponse catch (error) {
@@ -249,39 +308,64 @@ class LanNode {
       status = 500;
     }
     try {
-      request.response..statusCode = status..headers.contentType = ContentType.json..write(jsonEncode(reply));
+      request.response
+        ..statusCode = status
+        ..headers.contentType = ContentType.json
+        ..write(jsonEncode(reply));
       await request.response.close();
-    } on Exception { /* The client may already have left the network. */ }
+    } on Exception {/* The client may already have left the network. */}
   }
 
-  Future<Map<String,dynamic>> _route(HttpRequest request) async {
+  Future<Map<String, dynamic>> _route(HttpRequest request) async {
     final path = request.uri.path;
     final header = request.headers.value(HttpHeaders.authorizationHeader);
     final saved = store.agreement;
-    bool authorized() => saved != null && saved.grant == store.agreement?.grant && header == 'Bearer ${saved.grant}';
+    bool authorized() =>
+        !_closed &&
+        saved != null &&
+        saved.grant == store.agreement?.grant &&
+        header == 'Bearer ${saved.grant}';
     if (request.method == 'GET' && path == '$_prefix/status') {
       if (authorized()) return {'ready': true};
       final p = pairing;
-      if (p?.approved == true && header == 'Bearer ${p!.grant(fingerprint)}') return {'ready': false};
+      if (p?.approved == true && header == 'Bearer ${p!.grant(fingerprint)}') {
+        return {'ready': false};
+      }
       throw PeerResponse(410);
     }
     if (request.method != 'POST') throw PeerResponse(405);
     if (path == '$_prefix/offer') {
       final body = await readObject(request);
       final share = body['offer'];
-      final peer = InfoRegisterDto.fromJson(body['info']).toDevice(request.connectionInfo!.remoteAddress.address, fileDropPort, true);
-      if (share is! String || !_sharePattern.hasMatch(share) || !peer.https || peer.fingerprint == fingerprint ||
-          !RegExp(r'^[A-F0-9]{64}$').hasMatch(peer.fingerprint) || peer.port <= 0 || peer.port > 65535 ||
-          peer.alias.isEmpty || peer.alias.length > 128 || peer.deviceModel != fileDropModel) throw PeerResponse(400);
+      final peer = InfoRegisterDto.fromJson(body['info']).toDevice(
+          request.connectionInfo!.remoteAddress.address, fileDropPort, true);
+      if (share is! String ||
+          !_sharePattern.hasMatch(share) ||
+          !peer.https ||
+          peer.fingerprint == fingerprint ||
+          !RegExp(r'^[A-F0-9]{64}$').hasMatch(peer.fingerprint) ||
+          peer.port <= 0 ||
+          peer.port > 65535 ||
+          peer.alias.isEmpty ||
+          peer.alias.length > 128 ||
+          peer.deviceModel != fileDropModel) {
+        throw PeerResponse(400);
+      }
       if (store.agreement != null) throw PeerResponse(409);
       final previous = pairing;
       if (previous != null) {
-        if (!previous.initiator && previous.offer == share && previous.device.fingerprint == peer.fingerprint) {
+        if (!previous.initiator &&
+            previous.offer == share &&
+            previous.device.fingerprint == peer.fingerprint) {
           return {'answer': previous.answer};
         }
         // If both screens initiate together, the lower fingerprint initiates.
-        if (!previous.initiator || previous.approved || previous.device.fingerprint != peer.fingerprint ||
-            fingerprint.compareTo(peer.fingerprint) < 0) throw PeerResponse(409);
+        if (!previous.initiator ||
+            previous.approved ||
+            previous.device.fingerprint != peer.fingerprint ||
+            fingerprint.compareTo(peer.fingerprint) < 0) {
+          throw PeerResponse(409);
+        }
       }
       final p = pairing = Pairing(peer, share, secret(), initiator: false);
       choosing = false;
@@ -290,23 +374,38 @@ class LanNode {
       return {'answer': p.answer};
     }
     if (path == '$_prefix/accept') {
-      if (authorized()) return {'paired': true}; // Last reply may have been lost.
+      if (authorized()) {
+        return {'paired': true}; // Last reply may have been lost.
+      }
       final p = pairing;
-      if (p == null || !p.initiator || p.answer == null || header != 'Bearer ${p.grant(fingerprint)}') throw PeerResponse(410);
+      if (p != null && p.initiator && p.answer == null) {
+        return {'paired': false};
+      }
+      if (p == null ||
+          !p.initiator ||
+          p.answer == null ||
+          header != 'Bearer ${p.grant(fingerprint)}') {
+        throw PeerResponse(410);
+      }
       p.otherApproved = true;
       if (p.approved) _commit(p);
       return {'paired': p.approved};
     }
     if (path == '$_prefix/dismiss') {
       final p = pairing;
-      if (p != null && p.answer != null && header == 'Bearer ${p.grant(fingerprint)}') {
+      if (p != null &&
+          p.answer != null &&
+          header == 'Bearer ${p.grant(fingerprint)}') {
         pairing = null;
         changed();
       }
       return {};
     }
     if (!authorized()) throw PeerResponse(403);
-    if (path == '$_prefix/forget') { _clear(); return {}; }
+    if (path == '$_prefix/forget') {
+      _clear();
+      return {};
+    }
     if (path == ApiRoute.prepareUpload.v2) {
       final dto = PrepareUploadRequestDto.fromJson(await readObject(request));
       if (!authorized()) throw PeerResponse(403);
@@ -314,22 +413,30 @@ class LanNode {
     }
     if (path == ApiRoute.upload.v2) {
       final file = await incoming.upload(request, authorized);
-      if (authorized()) { receipt = file; changed(); }
+      if (authorized()) {
+        receipt = file;
+        changed();
+      }
       return {};
     }
     throw PeerResponse(404);
   }
 
-  Future<void> send(List<OutgoingFile> files, void Function(double) progress) async {
+  Future<void> send(
+      List<OutgoingFile> files, void Function(double) progress) async {
     final saved = store.agreement;
-    if (saved == null || !online || _sending != null) throw StateError('Peer unavailable');
+    if (saved == null || !online || _sending != null) {
+      throw StateError('Peer unavailable');
+    }
     final target = _destination(saved);
     final client = _sending = PinnedClient(target, saved.grant);
-    final total = files.fold<int>(0, (n,f) => n + f.size);
+    final total = files.fold<int>(0, (n, f) => n + f.size);
     var done = 0;
     try {
       for (final file in files) {
-        if (store.agreement?.grant != saved.grant) throw StateError('Pairing changed');
+        if (store.agreement?.grant != saved.grant) {
+          throw StateError('Pairing changed');
+        }
         if (!file.delivered) {
           await sendOne(client, info, target, file, (part) {
             if (total > 0) progress((done + file.size * part) / total);

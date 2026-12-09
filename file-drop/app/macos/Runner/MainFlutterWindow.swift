@@ -16,6 +16,14 @@ class MainFlutterWindow: NSWindow {
     setContentSize(NSSize(width: 408, height: 248))
     center()
 
+    let desktop = FlutterMethodChannel(name: "file-drop/desktop", binaryMessenger: flutterViewController.engine.binaryMessenger)
+    desktop.setMethodCallHandler { call, result in
+      if call.method == "computerName" {
+        result(Host.current().localizedName)
+      } else {
+        result(FlutterMethodNotImplemented)
+      }
+    }
     RegisterGeneratedPlugins(registry: flutterViewController)
     super.awakeFromNib()
   }

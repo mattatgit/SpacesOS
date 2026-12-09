@@ -2,8 +2,12 @@ import 'dart:io';
 
 /// The regular-file path of LocalSend's receiver. addStream observes disk
 /// backpressure and close is awaited before acknowledging the upload.
-Future<void> writeLocalFile(File file, Stream<List<int>> data, {
-  required void Function(int) onProgress, DateTime? modified, DateTime? accessed,
+Future<void> writeLocalFile(
+  File file,
+  Stream<List<int>> data, {
+  required void Function(int) onProgress,
+  DateTime? modified,
+  DateTime? accessed,
 }) async {
   final sink = file.openWrite();
   var count = 0;

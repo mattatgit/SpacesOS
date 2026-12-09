@@ -18,4 +18,3 @@ abstract class FileDropConnection extends ChangeNotifier {
   /// Emits progress from 0 to 1. Completes only after successful delivery.
   Stream<double> send(List<CrossFile> files);
 }
-

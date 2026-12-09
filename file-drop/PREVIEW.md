@@ -1,40 +1,49 @@
 # File Drop
 
-File Drop is a standalone desktop app based on [LocalSend v1.17.0](https://github.com/localsend/localsend/releases/tag/v1.17.0). This preview uses the LocalSend release packaged for the repository’s NixOS revision and inherits its downstream patches.
+A standalone macOS and NixOS app based on LocalSend 1.17.0.
 
-## Try it on NixOS
+## Framework
 
-From the SpacesOS checkout:
-
-```sh
-nix --extra-experimental-features 'nix-command flakes' run path:.#file-drop-demo
-```
-
-Drag one or more files from Files onto the window. The native file drop is real and the app reads file metadata through LocalSend’s converter. The demo shows a four-second simulated send with progress and a result. It calls the Framework’s simulated peer **MacBook**. Set `FILE_DROP_PEER_NAME` to preview another name.
-
-Closing the window keeps the process alive. Run the launch command again to bring it back. Quit with `Ctrl+Q` while the window is focused before changing the demo scenario.
-
-| Environment variable | Preview |
-| --- | --- |
-| `FILE_DROP_DEMO=unpaired` | Starts at **Pair a computer**. Pairing lasts for the demo process. |
-| `FILE_DROP_DEMO=offline` | Shows the peer offline on launch. |
-| `FILE_DROP_DEMO=failure` | A file drop shows progress before displaying **Couldn’t send**. |
-
-Run `path:.#file-drop` with the same Nix command for the normal, unpaired entry point. Real pairing, network transfer, and background receiving are Task 2.
-
-## macOS
-
-With Flutter 3.29.3, Xcode, and CocoaPods installed, open a terminal in `file-drop/app` and run:
+Run these commands in Terminal on this Framework. The two firewall commands allow discovery and incoming files until the next firewall reload.
 
 ```sh
-flutter pub get
-flutter run -d macos -t lib/file_drop_demo.dart
+sudo nixos-firewall-tool open udp 53318
+sudo nixos-firewall-tool open tcp 53318
+cd /home/matt/Projects/SpacesOS
+nix --extra-experimental-features 'nix-command flakes' run path:.#file-drop
 ```
 
-The Mac demo displays **Framework** by default. Use `Command+Q` to quit. The Mac runner is prepared for this preview and needs verification on a Mac.
+For permanent access on this Framework, add the following to the NixOS configuration and rebuild. Replace the interface name when using another machine.
 
-## Task 2 integration
+```nix
+networking.firewall.interfaces.wlp192s0 = {
+  allowedUDPPorts = [ 53318 ];
+  allowedTCPPorts = [ 53318 ];
+};
+```
 
-Replace `UnpairedConnection` in [`app/lib/main.dart`](app/lib/main.dart) with an app-owned implementation of [`FileDropConnection`](app/lib/file_drop/connection.dart). Store the paired device’s identity, resolve it to a LocalSend `Device`, and report reachability changes through the connection. The window hands `send` a batch of LocalSend `CrossFile` objects that are ready for the transfer layer.
+## Mac
 
-Reuse [`SendNotifier.startSession`](app/lib/provider/network/send_provider.dart), [`progressProvider`](app/lib/provider/progress_provider.dart), and [`serverProvider`](app/lib/provider/network/server/server_provider.dart). Map session completion and errors to the connection’s progress stream. Start the receive server with the connection and keep it running while the native window is hidden. The compact app needs a receive policy scoped to the paired identity and a destination for saved files.
+Download the **File-Drop-macOS** artifact from the green **File Drop macOS** Actions run for the same Git revision. Unzip the artifact and its inner ZIP, move **File Drop.app** to Applications, then open it. Allow local network access when macOS prompts. This development build uses ad hoc signing. If macOS requires individual approval, use **System Settings → Privacy & Security → Open Anyway** for this app.
+
+With Xcode and CocoaPods installed, double-click **Build File Drop.command** in the source folder to build and open the app locally. It downloads the pinned Flutter 3.29.3 SDK on first launch. The resulting bundle is in `app/build/macos/Build/Products/Release/File Drop.app`.
+
+## Pair and send
+
+Open File Drop on both computers on the same Wi-Fi. Choose **Pair a computer** on either screen, click the other computer’s name, compare all four groups of characters and click **Approve** on both screens. Drop one or more files onto either window. **Sent** follows the receiver’s confirmation. Open Downloads with **Show in folder**. Existing names gain a numbered suffix.
+
+Click the X to keep receiving. Reopen from the Dock on Mac or repeat the launch command on the Framework. Quit with ⌘Q on Mac or Ctrl+Q on Linux. Click the paired computer’s name for **Forget device**. An offline peer learns about revocation on its next authenticated connection.
+
+## Check the handoff
+
+1. Send a small file in each direction and compare its contents. Send the same filename again and check both copies.
+2. Close the receiving window, send a file, reopen and choose **Show in folder**.
+3. Sleep and wake one machine, wait for **Drop files here**, then send again.
+4. Interrupt Wi-Fi during a large transfer. Restore Wi-Fi and click **Retry**. Check the finished file and the existing downloads.
+5. Forget on one screen and verify both return to **Pair a computer**. Another send requires fresh approval on both.
+
+## Integration
+
+The Flutter drop window uses `app/lib/file_drop/real_connection.dart`. The reusable Dart service in `app/lib/file_drop/lan/` owns discovery, identity, acceptance, retries and delivery. Each installation stores its LocalSend TLS identity and one agreement in its private application-support directory. The LocalSend favourite contains the pinned certificate fingerprint and last known endpoint. Advertised names and addresses are discovery hints. Both approvals bind a fresh shared grant to the two certificates, and each outgoing control request and upload checks the actual TLS peer. The receiver validates the grant before accepting a LocalSend v2 session and acknowledges only after publishing the completed file.
+
+With dependencies installed in `file-drop/app`, run `dart tool/lan_check.dart` on a multicast-capable interface that permits local multicast loopback. The check creates temporary identities, files and ports. The development simulation remains available separately through the `file-drop-demo` Nix target or Flutter entry point `lib/file_drop_demo.dart`.

@@ -16,7 +16,9 @@ class PeerResponse implements Exception {
 Future<Map<String, dynamic>> readObject(Stream<List<int>> stream) async {
   final bytes = <int>[];
   await for (final chunk in stream.timeout(const Duration(seconds: 10))) {
-    if (bytes.length + chunk.length > 1024 * 1024) throw const FormatException('Request too large');
+    if (bytes.length + chunk.length > 1024 * 1024) {
+      throw const FormatException('Request too large');
+    }
     bytes.addAll(chunk);
   }
   return jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
@@ -29,13 +31,19 @@ class PinnedClient implements CustomHttpClient {
     _http.findProxy = (_) => 'DIRECT';
     _http.connectionTimeout = const Duration(seconds: 4);
     _http.connectionFactory = (uri, _, __) async {
-      if (uri.scheme != 'https' || uri.host != device.ip || uri.port != device.port) {
+      if (uri.scheme != 'https' ||
+          uri.host != device.ip ||
+          uri.port != device.port) {
         throw StateError('Unexpected destination');
       }
-      bool matches(X509Certificate c) => calculateHashOfCertificate(c.pem) == device.fingerprint;
-      final tcp = await SecureSocket.startConnect(uri.host, uri.port, context: SecurityContext(withTrustedRoots: false), onBadCertificate: matches);
+      bool matches(X509Certificate c) =>
+          calculateHashOfCertificate(c.pem) == device.fingerprint;
+      final tcp = await SecureSocket.startConnect(uri.host, uri.port,
+          context: SecurityContext(withTrustedRoots: false),
+          onBadCertificate: matches);
       return ConnectionTask.fromSocket(tcp.socket.then((socket) {
-        if (socket.peerCertificate == null || !matches(socket.peerCertificate!)) {
+        if (socket.peerCertificate == null ||
+            !matches(socket.peerCertificate!)) {
           socket.destroy();
           throw const HandshakeException('Paired certificate changed');
         }
@@ -51,12 +59,16 @@ class PinnedClient implements CustomHttpClient {
   Future<HttpClientRequest> _open(String method, Uri uri) async {
     final request = await _http.openUrl(method, uri);
     request.followRedirects = false;
-    if (grant != null) request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $grant');
+    if (grant != null) {
+      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $grant');
+    }
     return request;
   }
 
-  Future<Map<String, dynamic>> call(String path, [Map<String, dynamic>? data]) async {
-    final uri = Uri(scheme: 'https', host: device.ip, port: device.port, path: path);
+  Future<Map<String, dynamic>> call(String path,
+      [Map<String, dynamic>? data]) async {
+    final uri =
+        Uri(scheme: 'https', host: device.ip, port: device.port, path: path);
     final request = await _open(data == null ? 'GET' : 'POST', uri);
     if (data != null) {
       request.headers.contentType = ContentType.json;
@@ -68,9 +80,15 @@ class PinnedClient implements CustomHttpClient {
   }
 
   @override
-  Future<void> postStream({required String uri, required Map<String,String> query, required Map<String,String> headers,
-    required Stream<List<int>> stream, required void Function(double) onSendProgress, required CustomCancelToken cancelToken}) async {
-    final request = await _open('POST', Uri.parse(uri).replace(queryParameters: query));
+  Future<void> postStream(
+      {required String uri,
+      required Map<String, String> query,
+      required Map<String, String> headers,
+      required Stream<List<int>> stream,
+      required void Function(double) onSendProgress,
+      required CustomCancelToken cancelToken}) async {
+    final request =
+        await _open('POST', Uri.parse(uri).replace(queryParameters: query));
     headers.forEach(request.headers.set);
     cancelToken.setCancel(() => request.abort());
     final length = request.contentLength;
@@ -80,6 +98,7 @@ class PinnedClient implements CustomHttpClient {
       deadline?.cancel();
       deadline = Timer(const Duration(seconds: 30), () => close());
     }
+
     arm();
     try {
       await request.addStream(stream.map((bytes) {
@@ -97,9 +116,13 @@ class PinnedClient implements CustomHttpClient {
   }
 
   @override
-  Future<String> get({required String uri, required Map<String,String> query}) async =>
-    jsonEncode(await call(Uri.parse(uri).path));
+  Future<String> get(
+          {required String uri, required Map<String, String> query}) async =>
+      jsonEncode(await call(Uri.parse(uri).path));
   @override
-  Future<String> post({required String uri, Map<String,String> query = const {}, required Map<String,dynamic> json}) async =>
-    jsonEncode(await call(Uri.parse(uri).path, json));
+  Future<String> post(
+          {required String uri,
+          Map<String, String> query = const {},
+          required Map<String, dynamic> json}) async =>
+      jsonEncode(await call(Uri.parse(uri).path, json));
 }

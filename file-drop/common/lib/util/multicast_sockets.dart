@@ -24,15 +24,29 @@ Future<List<MulticastSocket>> openMulticastSockets({
   );
   final sockets = <MulticastSocket>[];
   for (final interface in interfaces) {
-    if (!interface.addresses.any((a) => a.type == InternetAddressType.IPv4)) continue;
+    if (!interface.addresses.any((a) => a.type == InternetAddressType.IPv4))
+      continue;
     RawDatagramSocket? socket;
     try {
-      socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, port ?? 0, reusePort: true);
+      socket = await RawDatagramSocket.bind(
+        InternetAddress.anyIPv4,
+        port ?? 0,
+        reusePort: true,
+      );
       if (Platform.isLinux || Platform.isMacOS) {
-        final address = interface.addresses.firstWhere((a) => a.type == InternetAddressType.IPv4);
+        final address = interface.addresses.firstWhere(
+          (a) => a.type == InternetAddressType.IPv4,
+        );
         // POSIX IP_MULTICAST_IF. Dart 3.7 has no multicastInterface setter.
-        socket.setRawOption(RawSocketOption(RawSocketOption.levelIPv4, Platform.isLinux ? 32 : 9, address.rawAddress));
+        socket.setRawOption(
+          RawSocketOption(
+            RawSocketOption.levelIPv4,
+            Platform.isLinux ? 32 : 9,
+            address.rawAddress,
+          ),
+        );
       }
+      socket.multicastLoopback = true;
       socket.joinMulticast(InternetAddress(multicastGroup), interface);
       sockets.add(MulticastSocket(interface, socket));
     } catch (e) {

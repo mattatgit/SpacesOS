@@ -1,15 +1,15 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:localsend_app/file_drop/real_connection.dart';
-import 'package:localsend_app/file_drop/lan/node.dart';
-import 'package:localsend_app/util/native/open_folder.dart';
-import 'package:path/path.dart' as path;
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:localsend_app/file_drop/connection.dart';
+import 'package:localsend_app/file_drop/lan/node.dart';
+import 'package:localsend_app/file_drop/real_connection.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
+import 'package:localsend_app/util/native/open_folder.dart';
+import 'package:path/path.dart' as path;
 import 'package:window_manager/window_manager.dart';
 
 const _surface = Color(0xFFF6F5F2);
@@ -58,11 +58,24 @@ class _FileDropWindowState extends State<_FileDropWindow> with WindowListener {
   bool _failed = false;
   Timer? _feedbackTimer;
 
-  RealConnection? get _real => widget.connection is RealConnection ? widget.connection as RealConnection : null;
+  RealConnection? get _real => widget.connection is RealConnection
+      ? widget.connection as RealConnection
+      : null;
   String? _seenOffer;
+  File? _lastReceipt;
   void _changed() {
+    final receipt = _real?.node?.receipt;
+    if (receipt != _lastReceipt) {
+      _lastReceipt = receipt;
+      if (receipt != null && (_real?.retryCount ?? 0) == 0) {
+        _feedbackTimer?.cancel();
+        _feedback = null;
+      }
+    }
     final proposal = _real?.node?.pairing;
-    if (proposal != null && !proposal.initiator && proposal.offer != _seenOffer) {
+    if (proposal != null &&
+        !proposal.initiator &&
+        proposal.offer != _seenOffer) {
       _seenOffer = proposal.offer;
       unawaited(windowManager.show());
     }
@@ -70,7 +83,11 @@ class _FileDropWindowState extends State<_FileDropWindow> with WindowListener {
 
   Future<void> _retry() async {
     final real = _real!;
-    setState(() { _feedback = null; _fileCount = real.retryCount; _progress = 0; });
+    setState(() {
+      _feedback = null;
+      _fileCount = real.retryCount;
+      _progress = 0;
+    });
     try {
       await for (final fraction in real.retry()) {
         if (mounted) setState(() => _progress = fraction.clamp(0.0, 1.0));
@@ -143,7 +160,6 @@ class _FileDropWindowState extends State<_FileDropWindow> with WindowListener {
       );
       if (!mounted) return;
 
-
       await for (final fraction in widget.connection.send(files)) {
         if (!mounted) return;
         setState(() => _progress = fraction.clamp(0.0, 1.0));
@@ -152,7 +168,10 @@ class _FileDropWindowState extends State<_FileDropWindow> with WindowListener {
     } on FileSystemException {
       if (mounted) _showFeedback('Couldn’t open files', failed: true);
     } catch (_) {
-      if (mounted) _showFeedback(_real == null ? 'Couldn’t send' : 'Transfer interrupted', failed: true);
+      if (mounted) {
+        _showFeedback(_real == null ? 'Couldn’t send' : 'Transfer interrupted',
+            failed: true);
+      }
     } finally {
       if (mounted) setState(() => _fileCount = 0);
     }
@@ -182,12 +201,16 @@ class _FileDropWindowState extends State<_FileDropWindow> with WindowListener {
         final node = _real?.node;
         final receipt = node?.receipt;
         final retry = !sending && (_real?.retryCount ?? 0) > 0;
-        final showReceipt = !sending && !retry && receipt != null && _feedback == null;
+        final showReceipt =
+            !sending && !retry && receipt != null && _feedback == null;
         final status = offline
             ? '${peer!.name} offline'
             : sending
                 ? 'Sending $_fileCount ${_fileCount == 1 ? 'file' : 'files'} · ${(_progress * 100).round()}%'
-                : _feedback ?? (showReceipt ? 'Received ${path.basename(receipt.path)}' : 'Drop files here');
+                : _feedback ??
+                    (showReceipt
+                        ? 'Received ${path.basename(receipt.path)}'
+                        : 'Drop files here');
         final statusColor = offline || (_feedback != null && _failed)
             ? _error
             : dropping || sending || _feedback == 'Sent'
@@ -230,123 +253,170 @@ class _FileDropWindowState extends State<_FileDropWindow> with WindowListener {
                       Expanded(
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(30, 16, 30, 15),
-                          child: node != null && (node.choosing || node.pairing != null) ? _PairingPanel(node) : Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Container(
-                                width: 42,
-                                height: 42,
-                                decoration: BoxDecoration(
-                                  color: dropping
-                                      ? const Color(0xFFDFE9DA)
-                                      : const Color(0xFFEDECE7),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                alignment: Alignment.center,
-                                child: Icon(
-                                  peer == null
-                                      ? Icons.link_rounded
-                                      : Icons.arrow_upward_rounded,
-                                  size: 23,
-                                  color: dropping ? _accent : _ink,
-                                ),
-                              ),
-                              const SizedBox(height: 17),
-                              if (peer == null) ...[
-                                FilledButton(
-                                  onPressed: _pairing ? null : _pair,
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: _ink,
-                                    foregroundColor: _surface,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 15,
+                          child: node != null &&
+                                  (node.choosing || node.pairing != null)
+                              ? _PairingPanel(node)
+                              : Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Container(
+                                      width: 42,
+                                      height: 42,
+                                      decoration: BoxDecoration(
+                                        color: dropping
+                                            ? const Color(0xFFDFE9DA)
+                                            : const Color(0xFFEDECE7),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: Icon(
+                                        peer == null
+                                            ? Icons.link_rounded
+                                            : Icons.arrow_upward_rounded,
+                                        size: 23,
+                                        color: dropping ? _accent : _ink,
+                                      ),
                                     ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(9),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    _pairing ? 'Pairing…' : 'Pair a computer',
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                SizedBox(
-                                  height: 21,
-                                  child: Text(
-                                    _real?.startupError ?? node?.message ?? _feedback ?? '',
-                                    style: const TextStyle(
-                                      color: _error,
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                ),
-                              ] else ...[
-                                PopupMenuButton<String>(
-                                  enabled: node != null,
-                                  tooltip: 'Device options',
-                                  padding: EdgeInsets.zero,
-                                  onSelected: (_) => unawaited(node!.forget()),
-                                  itemBuilder: (_) => [const PopupMenuItem(value: 'forget', child: Text('Forget device'))],
-                                  child: Text(
-                                  peer.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: _ink,
-                                    fontSize: 37,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: -1.4,
-                                    height: 1.13,
-                                  )),
-                                ),
-                                const SizedBox(height: 9),
-                                Semantics(
-                                  liveRegion: !sending,
-                                  child: Row(children: [
-                                    Flexible(child: Text(
-                                    status,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: statusColor,
-                                      fontSize: 14,
-                                      height: 1.4,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures(),
-                                      ],
-                                    ),
-                                  )),
-                                  if (retry || showReceipt)
-                                    Padding(padding: const EdgeInsets.only(left: 8), child: InkWell(
-                                      onTap: retry ? (offline ? null : _retry) : () async {
-                                        await openFolder(folderPath: receipt!.parent.path, fileName: path.basename(receipt.path));
-                                        if (mounted && node!.receipt == receipt) setState(() => node.receipt = null);
-                                      },
-                                      child: Text(retry ? 'Retry' : 'Show in folder', style: TextStyle(
-                                        fontSize: 14, color: retry && offline ? _muted : _accent, decoration: TextDecoration.underline)),
-                                    )),
-                                  ]),
-                                ),
-                              ],
-                              const SizedBox(height: 14),
-                              SizedBox(
-                                height: 3,
-                                child: sending && !offline
-                                    ? LinearProgressIndicator(
-                                        value: _progress,
-                                        borderRadius: BorderRadius.circular(
-                                          3,
+                                    const SizedBox(height: 17),
+                                    if (peer == null) ...[
+                                      FilledButton(
+                                        onPressed: _pairing ? null : _pair,
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: _ink,
+                                          foregroundColor: _surface,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 15,
+                                          ),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(9),
+                                          ),
                                         ),
-                                        backgroundColor: const Color(
-                                          0xFFE4E7DF,
+                                        child: Text(
+                                          _pairing
+                                              ? 'Pairing…'
+                                              : 'Pair a computer',
                                         ),
-                                        color: _accent,
-                                      )
-                                    : null,
-                              ),
-                            ],
-                          ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      SizedBox(
+                                        height: 21,
+                                        child: Text(
+                                          _real?.startupError ??
+                                              node?.message ??
+                                              _feedback ??
+                                              '',
+                                          style: const TextStyle(
+                                            color: _error,
+                                            fontSize: 14,
+                                          ),
+                                        ),
+                                      ),
+                                    ] else ...[
+                                      PopupMenuButton<String>(
+                                        enabled: node != null,
+                                        tooltip: 'Device options',
+                                        padding: EdgeInsets.zero,
+                                        onSelected: (_) =>
+                                            unawaited(node!.forget()),
+                                        itemBuilder: (_) => [
+                                          const PopupMenuItem(
+                                              value: 'forget',
+                                              child: Text('Forget device'))
+                                        ],
+                                        child: Text(peer.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: _ink,
+                                              fontSize: 37,
+                                              fontWeight: FontWeight.w600,
+                                              letterSpacing: -1.4,
+                                              height: 1.13,
+                                            )),
+                                      ),
+                                      const SizedBox(height: 9),
+                                      Semantics(
+                                        liveRegion: !sending,
+                                        child: Row(children: [
+                                          Flexible(
+                                              child: Text(
+                                            status,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: statusColor,
+                                              fontSize: 14,
+                                              height: 1.4,
+                                              fontFeatures: const [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                          )),
+                                          if (retry || showReceipt)
+                                            Padding(
+                                                padding: const EdgeInsets.only(
+                                                    left: 8),
+                                                child: InkWell(
+                                                  onTap: retry
+                                                      ? (offline
+                                                          ? null
+                                                          : _retry)
+                                                      : () async {
+                                                          await openFolder(
+                                                              folderPath:
+                                                                  receipt!
+                                                                      .parent
+                                                                      .path,
+                                                              fileName:
+                                                                  path.basename(
+                                                                      receipt
+                                                                          .path));
+                                                          if (mounted &&
+                                                              node!.receipt ==
+                                                                  receipt) {
+                                                            setState(() =>
+                                                                node.receipt =
+                                                                    null);
+                                                          }
+                                                        },
+                                                  child: Text(
+                                                      retry
+                                                          ? 'Retry'
+                                                          : 'Show in folder',
+                                                      style: TextStyle(
+                                                          fontSize: 14,
+                                                          color:
+                                                              retry && offline
+                                                                  ? _muted
+                                                                  : _accent,
+                                                          decoration:
+                                                              TextDecoration
+                                                                  .underline)),
+                                                )),
+                                        ]),
+                                      ),
+                                    ],
+                                    const SizedBox(height: 14),
+                                    SizedBox(
+                                      height: 3,
+                                      child: sending && !offline
+                                          ? LinearProgressIndicator(
+                                              value: _progress,
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                3,
+                                              ),
+                                              backgroundColor: const Color(
+                                                0xFFE4E7DF,
+                                              ),
+                                              color: _accent,
+                                            )
+                                          : null,
+                                    ),
+                                  ],
+                                ),
                         ),
                       ),
                     ],
@@ -423,21 +493,38 @@ class _PairingPanel extends StatelessWidget {
     final proposal = node.pairing;
     final code = proposal?.comparison(node.fingerprint);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(proposal?.device.alias ?? 'Pair a computer', maxLines: 1, overflow: TextOverflow.ellipsis,
+      Text(proposal?.device.alias ?? 'Pair a computer',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600)),
       const SizedBox(height: 6),
-      Expanded(child: proposal == null
-        ? node.nearby.isEmpty ? const Text('Looking for File Drop on your network…') : ListView(children: [
-          for (final device in node.nearby.values) Align(alignment: Alignment.centerLeft,
-            child: TextButton(onPressed: () => node.offer(device), child: Text(device.alias))),
-        ])
-        : Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-            Text(proposal.approved ? 'Waiting for the other computer…' : 'Compare this code on both computers'),
-            const SizedBox(height: 4),
-            Text(code ?? 'Connecting…', style: const TextStyle(fontSize: 20, fontFamily: 'monospace')),
-          ])),
+      Expanded(
+          child: proposal == null
+              ? node.nearby.isEmpty
+                  ? const Text('Looking for File Drop on your network…')
+                  : ListView(children: [
+                      for (final device in node.nearby.values)
+                        Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton(
+                                onPressed: () => unawaited(node.offer(device)),
+                                child: Text(device.alias))),
+                    ])
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                      Text(proposal.approved
+                          ? 'Waiting for the other computer…'
+                          : 'Compare this code on both computers'),
+                      const SizedBox(height: 4),
+                      Text(code ?? 'Connecting…',
+                          style: const TextStyle(
+                              fontSize: 20, fontFamily: 'monospace')),
+                    ])),
       Row(children: [
-        if (code != null && !proposal!.approved) FilledButton(onPressed: node.approve, child: const Text('Approve')),
+        if (code != null && !proposal!.approved)
+          FilledButton(onPressed: node.approve, child: const Text('Approve')),
         TextButton(onPressed: node.cancelPairing, child: const Text('Cancel')),
       ]),
     ]);
