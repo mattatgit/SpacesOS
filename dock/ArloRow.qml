@@ -47,9 +47,10 @@ Item {
         objectName: row.composer ? "arlo-history" : "arlo-portrait"
         visible: !row.assistant
         enabled: row.composer
-        x: row.centreX - width / 2 - 1
+        x: row.centreX - width / 2 - (account.visible ? 1 : 0)
         anchors.verticalCenter: parent.verticalCenter
-        width: 40; height: 40; padding: 4
+        width: account.visible ? 40 : row.profile.icons[0][2]
+        height: width; padding: account.visible ? 4 : 0
         Accessible.name: qsTr("Arlo history and new conversation")
         // Opening Arlo leaves the pointer over this new button.
         property bool deliberateHover: false
@@ -65,7 +66,7 @@ Item {
             border.color: "#ddffffff"
         }
         contentItem: Rectangle {
-            color: "#f5d1b8"; radius: 8
+            color: account.visible ? "#f5d1b8" : "transparent"; radius: 8
             Image {
                 id: account
                 anchors.fill: parent
@@ -75,9 +76,10 @@ Item {
                 visible: status === Image.Ready
             }
             Image {
+                objectName: row.composer ? "arlo-fallback" : ""
                 anchors.fill: parent
                 visible: !account.visible
-                source: "assets/people.png"
+                source: "assets/bot.png"
                 fillMode: Image.PreserveAspectFit; mipmap: true
             }
             // Keep the profile photo clipped without modifying the user's image.

@@ -29,6 +29,10 @@ Process {
     }
     stdout: SplitParser {
         onRead: line => {
+            if (line.startsWith("windows ")) {
+                bridge.desktop.homeWindowIds = JSON.parse(line.substring(8));
+                return;
+            }
             if (line === "ready") {
                 bridge.write((bridge.pending || bridge.desktop.navigation.activeSpace.id) + "\n");
                 bridge.pending = "";
@@ -49,6 +53,7 @@ Process {
         }
     }
     onExited: {
+        desktop.homeWindowIds = [];
         desktop.workspaceConfirmed = false;
         if (desktop.initialized && ++retries <= 2) retry.restart();
     }

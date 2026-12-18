@@ -5,13 +5,13 @@ Menu {
     id: spacesMenu
     required property var entries
     signal chosen(string action)
-    // On Wayland Qt anchors popup windows to the bottom of the mark (y=40).
-    // Keep the 16 px clearance inside the popup so labwc cannot clamp it away.
-    function present(mark: Item): void { popup(mark, 0, mark.height); }
+    // Keep the visible edge at y=56 without an invisible popup surface
+    // covering the bottom of neighbouring buttons.
+    function present(mark: SpaceBarButton): void { popup(mark, 0, mark.height); }
     popupType: Popup.Window
     width: 104
-    topInset: 16
-    topPadding: 20; bottomPadding: 10
+    topInset: 8
+    topPadding: 12; bottomPadding: 10
     leftPadding: 8; rightPadding: 8; spacing: 2
     font.pixelSize: 12
     font.weight: Font.Medium

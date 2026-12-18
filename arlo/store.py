@@ -93,6 +93,16 @@ class Store:
             ).fetchone()
         )
 
+    def empty_thread(self):
+        """Reuse a blank composer, never a draft or a conversation with context."""
+        row = self.db.execute("""
+            SELECT id FROM threads t WHERE draft=''
+              AND NOT EXISTS (SELECT 1 FROM tasks WHERE thread=t.id)
+            ORDER BY id DESC LIMIT 1""").fetchone()
+        if row:
+            return row["id"]
+        return self.db.execute("INSERT INTO threads DEFAULT VALUES").lastrowid
+
     def snapshot(self, thread):
         pref = self.preference()
         data = {"height": pref["height"], "revision": pref["revision"]}
@@ -106,7 +116,9 @@ class Store:
             dict(row)
             for row in self.db.execute("""
             SELECT id,coalesce((SELECT substr(request,1,45) FROM tasks WHERE thread=t.id
-            ORDER BY id LIMIT 1),'New conversation') AS title FROM threads t ORDER BY id DESC""")
+            ORDER BY id LIMIT 1),'Draft · ' || substr(draft,1,40)) AS title
+            FROM threads t WHERE draft<>'' OR EXISTS (SELECT 1 FROM tasks WHERE thread=t.id)
+            ORDER BY id DESC""")
         ]
         data["tasks"] = [
             dict(row)

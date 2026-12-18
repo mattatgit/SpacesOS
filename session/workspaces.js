@@ -15,9 +15,42 @@ if (ARGV[0] === 'console') {
     imports.system.exit(0);
 }
 
+// wlroots does not associate foreign toplevels with a workspace. Observe
+// activation and workspace events on the same display connection, retaining
+// the last confirmed placement through minimisation. Never infer from titles.
+const placement = new Map();
+let pending = false;
+function reportWindows() {
+    if (pending) return;
+    pending = true;
+    GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+        pending = false;
+        const current = group.get_active_workspace();
+        const windows = new Set(screen.get_windows());
+        for (const window of placement.keys())
+            if (!windows.has(window)) placement.delete(window);
+        const active = screen.get_active_window();
+        if (active && current) placement.set(active, current);
+        const home = new Set();
+        if (current?.get_name() === 'Home') {
+            for (const window of windows) {
+                const space = window.get_workspace() ?? placement.get(window);
+                if (space === current) {
+                    const id = window.get_class_ids()?.[0];
+                    if (id) home.add(id);
+                }
+            }
+        }
+        print('windows ' + JSON.stringify([...home]));
+        return GLib.SOURCE_REMOVE;
+    });
+}
 function report() {
     print(ids.get(group.get_active_workspace()?.get_name()) ?? 'unknown');
+    reportWindows();
 }
+for (const signal of ['window-opened', 'window-closed', 'active-window-changed'])
+    screen.connect(signal, reportWindows);
 group.connect('active-workspace-changed', report);
 const loop = new GLib.MainLoop(null, false);
 const input = new Gio.DataInputStream({base_stream: new GioUnix.InputStream({fd: 0})});

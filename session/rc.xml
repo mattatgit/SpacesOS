@@ -6,6 +6,10 @@
   </desktops>
   <keyboard>
     <default />
+    <keybind key="Print"><action name="Execute" command="spaces-screenshot area" /></keybind>
+    <keybind key="S-Print"><action name="Execute" command="spaces-screenshot screen" /></keybind>
+    <keybind key="C-Print"><action name="Execute" command="spaces-screenshot pointer" /></keybind>
+    <keybind key="A-Print"><action name="Execute" command="spaces-screenshot window" /></keybind>
     <keybind key="W-S-Escape"><action name="Exit" /></keybind>
     <keybind key="W-Return"><action name="Execute" command="spaces-console" /></keybind>
     <keybind key="W-l"><action name="Execute" command="spaces-control lock" /></keybind>
@@ -23,8 +27,16 @@
     <windowRule identifier="org.gnome.Nautilus"><action name="SendToDesktop" to="1" follow="no" /></windowRule>
     <windowRule identifier="org.spacesos.filedrop"><action name="SendToDesktop" to="1" follow="no" /></windowRule>
     <windowRule identifier="org.centaur.Gtk4"><action name="SendToDesktop" to="1" follow="no" /></windowRule>
+    <!-- The generated Inkpad client hides its GTK titlebar. Keep normal
+         compositor controls for its document windows, including unnamed ones. -->
+    <windowRule identifier="org.centaur.App*" title="*Inkpad*" serverDecoration="yes" />
     <windowRule identifier="firefox"><action name="SendToDesktop" to="1" follow="no" /></windowRule>
     <windowRule identifier="org.spacesos.Notes"><action name="SendToDesktop" to="1" follow="no" /></windowRule>
   </windowRules>
-  <mouse><default /></mouse>
+  <mouse>
+    <default />
+    <context name="Desktop">
+      <mousebind button="Left" action="Press"><action name="Unfocus" /></mousebind>
+    </context>
+  </mouse>
 </labwc_config>

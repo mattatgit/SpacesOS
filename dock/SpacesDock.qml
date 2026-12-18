@@ -15,7 +15,8 @@ Item {
 
     objectName: "spacesDock"
     implicitWidth: (trailingDivider + 64) * sizeFactor
-    implicitHeight: Math.max(DockProfiles.dragMinimum, dockState.profile)
+    implicitHeight: dockState.profile
+    readonly property int hitHeight: Math.ceil(52 * sizeFactor)
 
     Behavior on itemLift {
         NumberAnimation { duration: 100; easing.type: Easing.OutQuad }
@@ -88,7 +89,7 @@ Item {
             objectName: "createSpace"
             x: 6 * dock.sizeFactor
             width: 52 * dock.sizeFactor
-            height: dock.height
+            height: dock.hitHeight
             hoverEnabled: !dock.returnHovered
             label: "Create a space"
             notice: createNotice.running ? "Space creation is simulated" : ""
@@ -103,7 +104,7 @@ Item {
             contentItem: Item {
                 Image {
                     anchors.centerIn: parent
-                    anchors.verticalCenterOffset: -dock.itemLift
+                    anchors.verticalCenterOffset: (dock.implicitHeight - dock.hitHeight) / 2 - dock.itemLift
                     width: 56.873 * dock.sizeFactor
                     height: width
                     source: createButton.hovered || createButton.visualFocus
@@ -125,7 +126,7 @@ Item {
                 objectName: "space-" + modelData.id
                 x: (70 + 92 * index) * dock.sizeFactor
                 width: 92 * dock.sizeFactor
-                height: dock.height
+                height: dock.hitHeight
                 hoverEnabled: !dock.returnHovered
                 label: modelData.title
                 description: modelData.access + qsTr(" Space") + (selected ? qsTr(", active") : "")
@@ -160,14 +161,11 @@ Item {
                         visible: tile.visualFocus
                     }
 
-                    Rectangle {
+                    DockIndicator {
                         objectName: tile.objectName + "-indicator"
                         anchors.horizontalCenter: parent.horizontalCenter
-                        y: 56 * dock.sizeFactor - dock.itemLift
-                        width: 8 * dock.sizeFactor
-                        height: 4 * dock.sizeFactor
-                        radius: height / 2
-                        color: "white"
+                        dockHeight: dock.implicitHeight
+                        y: 56 * factor - dock.itemLift
                         visible: tile.selected
                     }
                 }
@@ -180,7 +178,7 @@ Item {
             objectName: "spacesBin"
             x: (dock.trailingDivider + 6) * dock.sizeFactor
             width: 52 * dock.sizeFactor
-            height: dock.height
+            height: dock.hitHeight
             hoverEnabled: !dock.returnHovered
             label: "Bin"
             description: dock.dockState.binFull ? "Full" : "Empty"
@@ -197,7 +195,7 @@ Item {
                     id: fullBin
 
                     anchors.centerIn: parent
-                    anchors.verticalCenterOffset: -dock.itemLift
+                    anchors.verticalCenterOffset: (dock.implicitHeight - dock.hitHeight) / 2 - dock.itemLift
                     width: 36 * dock.sizeFactor
                     height: width
                     source: "assets/bin-full.png"

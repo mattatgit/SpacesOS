@@ -57,12 +57,30 @@ Item {
             readonly property var box: dock.profile.icons[index]
             readonly property bool isBin: modelData.id === "bin"
 
-            x: box[0] - 6
-            width: box[2] + 12
+            // Divide inter-icon gaps evenly, reserving each divider's drag target.
+            readonly property var nextBox: dock.profile.icons[index + 1]
+            readonly property var previousBox: dock.profile.icons[index - 1]
+            readonly property real end: !nextBox ? dock.width
+                : index === 0 ? dock.profile.dividers[0] - 6
+                : index === dock.items.length - 2 ? dock.profile.dividers[1] - 6
+                : Math.round((box[0] + box[2] + nextBox[0]) / 2)
+            x: !previousBox ? 0 : index === 1 ? dock.profile.dividers[0] + 6
+                : index === dock.items.length - 1 ? dock.profile.dividers[1] + 6
+                : Math.round((previousBox[0] + previousBox[2] + box[0]) / 2)
+            width: end - x
             height: dock.height
             objectName: modelData.id
-            readonly property bool blocked: modelData.id === "bot" && !!dock.dockState.arlo && !dock.dockState.arlo.personal
-            label: blocked ? dock.dockState.arloUnavailable : modelData.label
+            readonly property string unavailable: {
+                const state = dock.dockState;
+                if (modelData.id === "bot" && state.arlo && !state.arlo.personal) return state.arloUnavailable;
+                if (modelData.id === "tools" && !state.applications.length)
+                    return state.personalTools ? qsTr("No tools available") : qsTr("Switch to Home to open Tools");
+                if (modelData.id === "files" && !state.personalTools) return qsTr("Switch to Home to open Files");
+                if (modelData.id === "people" && !state.navigation.inside) return qsTr("Choose a Space to see people");
+                return "";
+            }
+            readonly property bool blocked: unavailable.length > 0
+            label: blocked ? unavailable : modelData.label
             notice: blocked && feedback.running ? label : ""
             Timer { id: feedback; interval: 2500 }
             description: isBin ? (dock.dockState.binFull ? "Full" : "Empty") : ""
@@ -77,7 +95,7 @@ Item {
             }
 
             background: Rectangle {
-                x: 6
+                x: button.box[0] - button.x
                 y: button.box[1]
                 width: button.box[2]
                 height: width
@@ -91,7 +109,7 @@ Item {
                 Image {
                     id: artwork
                     objectName: button.objectName + "-artwork"
-                    x: 6
+                    x: button.box[0] - button.x
                     y: button.box[1]
                     width: button.box[2]
                     height: width

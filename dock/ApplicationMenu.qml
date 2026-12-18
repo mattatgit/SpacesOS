@@ -5,9 +5,11 @@ import Quickshell.Wayland
 
 QtObject {
     id: bridge
-    readonly property var focused: ToplevelManager.activeToplevel
+    readonly property var focused: ToplevelManager.activeToplevel?.activated ? ToplevelManager.activeToplevel : null
     readonly property string appId: focused ? focused.appId : ""
-    readonly property string identity: appId === "org.spacesos.Notes" ? qsTr("Notes") : appId.split(".").pop()
+    property var applications: []
+    readonly property string identity: appId === "org.spacesos.Notes" ? qsTr("Notes")
+        : applications.find(app => app.inkpad && app.id === appId)?.name || appId.split(".").pop()
     readonly property var menus: appId === "org.spacesos.Notes" ? exported.menus : []
     property var exported: ({ owner: "", menus: [] })
 

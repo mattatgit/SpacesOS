@@ -68,7 +68,7 @@
       pkgs.mkShell {
         SPACES_DOCK_DEVSHELL = "1";
         SPACES_CURSOR_PATH = "${pkgs.adwaita-icon-theme}/share/icons";
-        SPACES_NESTED_LABWC = "${import ./session/nested-compositor.nix pkgs}/bin/labwc";
+        SPACES_NESTED_LABWC = "${import ./session/compositor.nix { inherit pkgs; nested = true; }}/bin/labwc";
         SPACES_POLKIT_AGENT = "${pkgs.polkit_gnome}/libexec/polkit-gnome-authentication-agent-1";
         GI_TYPELIB_PATH = import ./session/typelib-path.nix pkgs;
         SPACES_DOCK_QML_IMPORTS = "${pkgs.qt6.qtdeclarative}/lib/qt-6/qml";
@@ -81,13 +81,13 @@
         packages = with pkgs; [
           cmake
           git
-          grim
+          grim slurp wlr-randr xdg-user-dirs libnotify
           gjs
           glib
           gtk3
           dbus
           util-linux
-          labwc
+          (import ./session/compositor.nix { inherit pkgs; })
           nautilus
           gnome-console kanshi mako swayidle swaylock brightnessctl pavucontrol wdisplays
           networkmanager upower wireplumber wl-clipboard zenity

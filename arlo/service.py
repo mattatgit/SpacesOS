@@ -77,7 +77,7 @@ class Service:
         db = self.store.db
         with self.store.transaction():
             if op == "new":
-                self.thread = db.execute("INSERT INTO threads DEFAULT VALUES").lastrowid
+                self.thread = self.store.empty_thread()
                 db.execute("UPDATE selection SET thread=?", (self.thread,))
             elif op == "open" and self.store.thread_exists(msg.get("thread")):
                 self.thread = msg["thread"]

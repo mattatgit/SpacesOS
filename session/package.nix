@@ -3,10 +3,11 @@ let
   # A local host flake can supply a path input without Git metadata. Its
   # bundled recovery copy still needs an identity. Finish requires an exact SHA.
   revision = src.rev or ("source-" + builtins.substring 0 32 (builtins.baseNameOf (toString src)));
-  paths = with pkgs; [ bash coreutils dbus gjs glib gtk3 gtk3.dev labwc nautilus quickshell nix util-linux
+  paths = with pkgs; [ bash coreutils dbus gjs glib gtk3 gtk3.dev
+    (import ./compositor.nix { inherit pkgs; }) nautilus quickshell nix util-linux
     python3 (import ../arlo/model.nix { inherit pkgs; })
     brightnessctl gnome-console kanshi libsecret mako networkmanager pavucontrol swayidle swaylock
-    systemd upower wdisplays wireplumber wl-clipboard xdg-utils zenity gawk ];
+    systemd upower wdisplays wireplumber grim slurp wlr-randr xdg-user-dirs libnotify wl-clipboard xdg-utils zenity gawk ];
 in
 pkgs.runCommand "spaces-wayland-session" {
   nativeBuildInputs = [ pkgs.makeWrapper ];
@@ -20,7 +21,7 @@ pkgs.runCommand "spaces-wayland-session" {
   makeWrapper $out/lib/spaces/scripts/spaces-session $out/bin/spaces-session \
     --set SPACES_DOCK_DEVSHELL 1 \
     --set SPACES_CURSOR_PATH "${pkgs.adwaita-icon-theme}/share/icons" \
-    --set SPACES_NESTED_LABWC "${import ./nested-compositor.nix pkgs}/bin/labwc" \
+    --set SPACES_NESTED_LABWC "${import ./compositor.nix { inherit pkgs; nested = true; }}/bin/labwc" \
     --set SPACES_POLKIT_AGENT "${pkgs.polkit_gnome}/libexec/polkit-gnome-authentication-agent-1" \
     --prefix PATH : "${pkgs.lib.makeBinPath paths}" \
     --prefix GI_TYPELIB_PATH : "${import ./typelib-path.nix pkgs}"

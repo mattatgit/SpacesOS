@@ -7,7 +7,7 @@ ShellRoot {
     settings.watchFiles: false
     DesktopState { id: desktop; independent: true }
     WorkspaceBridge { desktop: desktop }
-    ApplicationMenu { id: appMenu }
+    ApplicationMenu { id: appMenu; applications: desktop.applications }
 
     PanelWindow {
         id: wallpaper
@@ -15,6 +15,8 @@ ShellRoot {
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.namespace: "spaces-wallpaper"
         WlrLayershell.layer: WlrLayer.Background
+        // Pass only the bare wallpaper through to labwc's Desktop context.
+        mask: Region {}
         color: "#242725"
         SpaceScene {
             anchors.fill: parent; navigation: desktop.navigation
@@ -51,7 +53,11 @@ ShellRoot {
             Region { item: dock.activityTarget }
             Region { item: dock.requestTarget }
             Region { item: dock.replyTarget }
-            Region { item: desktop.subDockOpen ? dock.returnTarget : null }
+            Region {
+                // Include the whole bottom band, even beyond the sub-dock.
+                x: 0; y: dock.height - dock.returnHeight
+                width: dock.width; height: dock.returnHeight
+            }
         }
         DockView {
             id: dock

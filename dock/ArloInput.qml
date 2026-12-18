@@ -40,7 +40,7 @@ Item {
         if (!historyOpen) focusInput();
     }
     function newConversation(): void {
-        controller.send("new");
+        controller.selectConversation(0);
         historyOpen = false;
         focusInput();
     }
@@ -64,6 +64,10 @@ Item {
     onLatestChanged: updateExchange(true)
     Connections {
         target: input.controller
+        function onThreadIdChanged() {
+            // The selected draft arrives after the menu has returned focus.
+            if (input.controller.threadId) Qt.callLater(input.focusInput);
+        }
         function onErrorChanged() {
             if (!input.visible) return;
             if (input.controller.error) {

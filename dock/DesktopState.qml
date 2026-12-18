@@ -19,8 +19,10 @@ DockState {
     applications: {
         if (!personal) return [];
         const installed = PersonalTools.catalogue(DesktopEntries.applications.values);
-        return installed.map(entry => ({ id: entry.id, name: entry.name,
-            icon: entry.icon.startsWith("/") ? "file://" + entry.icon : Quickshell.iconPath(entry.icon) }));
+        return installed.map(entry => ({ id: entry.id, name: entry.name, inkpad: !!entry.inkpad,
+            // Use the menu mark until Inkpad has its own artwork.
+            icon: entry.inkpad ? Qt.resolvedUrl("assets/menu-spaces.svg")
+                : entry.icon.startsWith("/") ? "file://" + entry.icon : Quickshell.iconPath(entry.icon) }));
     }
     onApplicationRequested: desktopId => {
         if (!personal || !applications.some(app => app.id === desktopId)) return;
@@ -51,6 +53,8 @@ DockState {
         sidebarOpen = false;
         toolsOpen = false;
     }
+    personalTools: personal
+    onPeopleRequested: if (navigation.inside) sidebarOpen = !sidebarOpen
     onFilesRequested: {
         if (!personal) return;
         const folder = independent && Quickshell.env("SPACES_NESTED") === "1"

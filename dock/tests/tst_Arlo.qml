@@ -16,6 +16,9 @@ Item {
         property string error: ""
         property var tasks: []
         property var threads: []
+        function selectConversation(id) {
+            if (!id) { tasks = []; draft = ""; }
+        }
         readonly property var latest: tasks.length ? tasks[tasks.length - 1] : null
         readonly property bool busy: latest?.state === "working"
         signal command(string action, int id)
@@ -49,6 +52,11 @@ Item {
             tryVerify(() => findChild(view, "arlo-field").activeFocus);
         }
         function test_realClickAndHomeBoundary() {
+            const fallback = findChild(view.currentDock, "arlo-fallback");
+            verify(fallback.visible);
+            verify(fallback.source.toString().endsWith("assets/bot.png"));
+            tryCompare(fallback, "status", Image.Ready);
+            compare(fallback.width, 48);
             keyClick(Qt.Key_Escape);
             const bot = findChild(view, "bot");
             service.personal = false;
@@ -63,7 +71,7 @@ Item {
             mouseClick(bot);
             tryVerify(() => findChild(view, "arlo-field").activeFocus);
             keyClick(Qt.Key_Y);
-            compare(service.draft, "xy");
+            compare(service.draft, "y");
         }
         function test_serviceRecovery() {
             service.online = false;
@@ -115,7 +123,8 @@ Item {
             state.activate("bot");
             const field = findChild(view, "arlo-field");
             tryVerify(() => field.activeFocus);
-            compare(field.text, "c");
+            compare(field.text, "");
+            keyClick(Qt.Key_C);
             keyClick(Qt.Key_Return);
             tryCompare(view.requestTarget, "y", -96);
             keyClick(Qt.Key_Escape);
@@ -125,7 +134,8 @@ Item {
             compare(view.requestTarget, null);
             compare(view.activityTarget, null);
             state.activate("bot");
-            compare(findChild(view.replyTarget, "arlo-action").text, "Retry");
+            compare(view.replyTarget, null);
+            compare(field.text, "");
             keyClick(Qt.Key_H, Qt.ControlModifier);
             tryVerify(() => view.activityTarget !== null);
             service.personal = false;
