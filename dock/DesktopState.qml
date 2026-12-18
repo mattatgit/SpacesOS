@@ -69,7 +69,7 @@ DockState {
         remember(navigation.activeSpace.id);
         binFull = Quickshell.env("SPACES_DOCK_START_BIN") !== "empty";
     }
-    function leave(): void {
+    function showOverview(): void {
         spacesOpen = false;
         toolsOpen = false;
         sidebarOpen = false;

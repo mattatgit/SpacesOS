@@ -32,7 +32,7 @@ ShellRoot {
         SpaceBar {
             anchors.fill: parent
             desktop: desktop; applicationMenu: appMenu
-            onLeaveSpace: desktop.leave()
+            onShowOverview: desktop.showOverview()
             onExitSession: desktop.loginSession ? Quickshell.execDetached(["spaces-control", "logout"]) : Qt.quit()
             onLaunchNotes: Quickshell.execDetached(["gjs", Quickshell.shellPath("../session/notes.js")])
             onLaunchViewer: Quickshell.execDetached(["gtk3-icon-browser"])

@@ -15,7 +15,7 @@ Boot the generation that includes Spaces. At GDM, select your user, open the gea
 | Minimise and recover a window | Use its minimise control or title-bar menu. Alt+Tab cycles windows in the Space, including minimised windows. |
 | Switch Space | Click the Space name or the dock picker. Super+1 selects Home and Super+2 selects Ithos Studio. |
 | Return to an application | Switch back to its originating Space. Its windows keep their positions during the login. |
-| Leave a Space | Spaces mark → Leave Space. The compositor moves to an empty overview workspace. Choose a Space to return. |
+| Show Overview | Spaces mark → Show Overview. The compositor moves to an empty overview workspace. Choose a Space to return. |
 | Open My Devices | Select Home, then the far-right Sidebar button. The private view is enabled only after the compositor confirms Home. |
 | Return from Tools or the Space picker | Click the strip below the icons or press Escape. |
 | Lock | Super+L or Spaces mark → System → Lock Screen. Unlock with the login password. |
