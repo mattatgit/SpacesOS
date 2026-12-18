@@ -1,0 +1,72 @@
+--- a/src/input/cursor.c
++++ b/src/input/cursor.c
+@@ -1069,4 +1069,8 @@
+ 	struct mousebind *mousebind;
+ 	bool double_click = is_double_click(rc.doubleclick_time, button, ctx);
++	/* A quick press on Restore after Maximize is a new command. */
++	if (ctx->type == LAB_NODE_BUTTON_MAXIMIZE) {
++		double_click = false;
++	}
+ 	bool consumed_by_frame_context = false;
+ 	uint32_t modifiers = keyboard_get_all_modifiers(&server->seat);
+--- a/include/view.h
++++ b/include/view.h
+@@ -102,4 +102,5 @@
+ /* Basic size hints (subset of XSizeHints from X11) */
+ struct view_size_hints {
++	bool fixed_size;
+ 	int min_width;
+ 	int min_height;
+--- a/src/xdg.c
++++ b/src/xdg.c
+@@ -65,4 +65,6 @@
+ 
+ 	return (struct view_size_hints){
++		.fixed_size = (state->min_width > 0 && state->min_width == state->max_width)
++			|| (state->min_height > 0 && state->min_height == state->max_height),
+ 		.min_width = state->min_width,
+ 		.min_height = state->min_height,
+--- a/src/xwayland.c
++++ b/src/xwayland.c
+@@ -109,4 +109,6 @@
+ 	}
+ 	return (struct view_size_hints){
++		.fixed_size = (hints->min_width > 0 && hints->min_width == hints->max_width)
++			|| (hints->min_height > 0 && hints->min_height == hints->max_height),
+ 		.min_width = hints->min_width,
+ 		.min_height = hints->min_height,
+--- a/src/view.c
++++ b/src/view.c
+@@ -1463,4 +1463,8 @@
+ {
+ 	assert(view);
++	if (view->ssd && !view->maximized && axis == VIEW_AXIS_BOTH
++			&& view_get_size_hints(view).fixed_size) {
++		return;
++	}
+ 	switch (axis) {
+ 	case VIEW_AXIS_HORIZONTAL:
+--- a/src/ssd/ssd-titlebar.c
++++ b/src/ssd/ssd-titlebar.c
+@@ -138,4 +138,11 @@
+ 		bool enable)
+ {
++	if (button->type == LAB_NODE_BUTTON_MAXIMIZE
++			&& state == LAB_BS_HOVERED && enable) {
++		struct view *view = node_view_from_node(button->node);
++		if (!view->maximized && view_get_size_hints(view).fixed_size) {
++			return;
++		}
++	}
+ 	if (enable) {
+ 		button->state_set |= state;
+@@ -256,4 +256,9 @@
+ 			wlr_scene_node_set_enabled(button->node,
+ 				button_count < button_count_left);
++			if (active && button->type == LAB_NODE_BUTTON_MAXIMIZE) {
++				struct scaled_img_buffer *icon = button->img_buffers[LAB_BS_DEFAULT];
++				wlr_scene_buffer_set_opacity(icon->scene_buffer,
++					view_get_size_hints(view).fixed_size ? 0.2f : 1.0f);
++			}
+ 			button_count++;
+ 		}

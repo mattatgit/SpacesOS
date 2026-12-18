@@ -27,6 +27,12 @@ if [[ -n ${SPACES_CURSOR_PATH:-} ]]; then
     export XCURSOR_PATH="$SPACES_CURSOR_PATH:${XCURSOR_PATH:-$HOME/.icons:/run/current-system/sw/share/icons}"
 fi
 # Both entry points run the same shell and session configuration.
+style=${SPACES_FRAME_STYLE:-}
+if [[ -z $style ]] && [[ $(gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null || true) == "'prefer-dark'" ]]; then
+    style=dark
+fi
+[[ $style == dark ]] || style=light
+export XDG_DATA_DIRS="$SPACES_FRAME_THEMES/$style:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 export SPACES_SESSION_QML="$repo/dock/session.qml" SPACES_SESSION_MODE="$mode"
 export NIXOS_OZONE_WL=1 XDG_CURRENT_DESKTOP=Spaces XDG_SESSION_DESKTOP=Spaces
 export XDG_SESSION_TYPE=wayland QT_QPA_PLATFORM=wayland GDK_BACKEND=wayland

@@ -1,11 +1,20 @@
 <?xml version="1.0"?>
 <labwc_config>
+  <theme>
+    <name>Spaces-2027</name>
+    <icon>Adwaita</icon>
+    <titlebar><layout>iconify,max,close:</layout></titlebar>
+    <maximizedDecoration>titlebar</maximizedDecoration>
+    <font place="ActiveWindow"><name>Inter</name><size>10</size><weight>Normal</weight></font>
+    <font place="InactiveWindow"><name>Inter</name><size>10</size><weight>Normal</weight></font>
+  </theme>
   <desktops>
     <popupTime>0</popupTime>
     <names><name>Home</name><name>Ithos Studio</name><name>Overview</name></names>
   </desktops>
   <keyboard>
     <default />
+    <keybind key="W-F11"><action name="ToggleFullscreen" /></keybind>
     <keybind key="Print"><action name="Execute" command="spaces-screenshot area" /></keybind>
     <keybind key="S-Print"><action name="Execute" command="spaces-screenshot screen" /></keybind>
     <keybind key="C-Print"><action name="Execute" command="spaces-screenshot pointer" /></keybind>
