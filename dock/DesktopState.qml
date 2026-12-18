@@ -29,7 +29,12 @@ DockState {
     }
     property bool sidebarOpen: false
     readonly property bool personal: (!independent || workspaceConfirmed) && navigation.inside && navigation.activeSpace.id === "home"
-    readonly property bool reducedMotion: Quickshell.env("SPACES_REDUCED_MOTION") === "1"
+    readonly property FontLoader interMedium: FontLoader {
+        source: "file://" + Quickshell.shellPath("../file-drop/app/assets/wormhole/Inter-Medium.ttf")
+    }
+    arloFamily: interMedium.status === FontLoader.Ready ? interMedium.name : fontFamily
+    portrait: loginSession ? "file:///var/lib/AccountsService/icons/" + encodeURIComponent(Quickshell.env("USER")) : ""
+    reducedMotion: Quickshell.env("SPACES_REDUCED_MOTION") === "1"
     readonly property string fontFamily: interTight.status === FontLoader.Ready ? interTight.name : "sans-serif"
     readonly property FontLoader interTight: FontLoader { source: "assets/fonts/InterTight-Variable.ttf" }
     readonly property Settings preferences: Settings {
@@ -69,7 +74,7 @@ DockState {
         remember(navigation.activeSpace.id);
         binFull = Quickshell.env("SPACES_DOCK_START_BIN") !== "empty";
     }
-    function leave(): void {
+    function showOverview(): void {
         spacesOpen = false;
         toolsOpen = false;
         sidebarOpen = false;

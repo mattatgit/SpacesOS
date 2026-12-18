@@ -1,0 +1,141 @@
+import QtQuick
+import QtQuick.Effects
+import QtQuick.Controls.Basic
+
+// The composer and both messages use the same measurements and glass as the dock.
+Item {
+    id: row
+    required property DockState dockState
+    required property var profile
+    required property string family
+    property Item backdrop: null
+    property real inset: 8
+    property bool assistant: false
+    property bool composer: false
+    property string message: ""
+    property string action: ""
+    property real materialOpacity: 1
+    property real maxHeight: 120
+    readonly property real dividerX: profile.dividers[0]
+    readonly property real textX: dividerX + 16
+    readonly property real centreX: profile.icons[0][0] + profile.icons[0][2] / 2
+    signal activated()
+    signal historyRequested()
+    implicitHeight: composer ? dockState.profile
+        : Math.max(dockState.profile, Math.min(maxHeight, label.implicitHeight + 24))
+
+    DockSurface {
+        anchors.fill: parent
+        backdrop: row.backdrop
+        bottomOffset: row.inset - row.y + row.dockState.profile - row.height
+        visible: row.materialOpacity > 0
+        opacity: row.materialOpacity
+        tint: row.profile.tint; outline: row.profile.outline; shadowColor: row.profile.shadow
+    }
+
+    Image {
+        visible: row.assistant
+        x: row.profile.icons[0][0]
+        anchors.verticalCenter: parent.verticalCenter
+        width: row.profile.icons[0][2]; height: width
+        source: "assets/bot.png"
+        fillMode: Image.PreserveAspectFit; mipmap: true
+    }
+
+    ToolButton {
+        id: portrait
+        objectName: row.composer ? "arlo-history" : "arlo-portrait"
+        visible: !row.assistant
+        enabled: row.composer
+        x: row.centreX - width / 2 - 1
+        anchors.verticalCenter: parent.verticalCenter
+        width: 40; height: 40; padding: 4
+        Accessible.name: qsTr("Arlo history and new conversation")
+        // Opening Arlo leaves the pointer over this new button.
+        property bool deliberateHover: false
+        onHoveredChanged: if (!hovered) deliberateHover = true
+        onVisibleChanged: if (!visible) deliberateHover = false
+        ToolTip.visible: (hovered && deliberateHover) || visualFocus
+        ToolTip.delay: 450
+        ToolTip.text: qsTr("History and new conversation · Ctrl+H")
+        onClicked: row.historyRequested()
+        background: Rectangle {
+            color: "transparent"; radius: 10
+            border.width: portrait.visualFocus || (portrait.hovered && portrait.deliberateHover) ? 1 : 0
+            border.color: "#ddffffff"
+        }
+        contentItem: Rectangle {
+            color: "#f5d1b8"; radius: 8
+            Image {
+                id: account
+                anchors.fill: parent
+                source: row.dockState.portrait
+                fillMode: Image.PreserveAspectCrop
+                mipmap: true
+                visible: status === Image.Ready
+            }
+            Image {
+                anchors.fill: parent
+                visible: !account.visible
+                source: "assets/people.png"
+                fillMode: Image.PreserveAspectFit; mipmap: true
+            }
+            // Keep the profile photo clipped without modifying the user's image.
+            layer.enabled: account.visible
+            layer.effect: MultiEffect {
+                maskEnabled: true
+                maskSource: portraitMask
+            }
+        }
+        Rectangle {
+            id: portraitMask
+            width: 32; height: 32; radius: 8
+            visible: false; layer.enabled: true
+        }
+    }
+    DockDivider {
+        centerX: row.dividerX
+        dockState: row.dockState
+        source: "assets/" + row.profile.divider
+        length: 32.5
+        enabled: row.composer
+    }
+    Flickable {
+        visible: !row.composer
+        x: row.textX; height: parent.height - 16; y: 8
+        width: Math.max(1, nextAction.x - x - 10)
+        contentWidth: width; contentHeight: Math.max(height, label.implicitHeight)
+        clip: true; boundsBehavior: Flickable.StopAtBounds
+        onContentHeightChanged: contentY = 0
+        ScrollBar.vertical: ScrollBar { policy: parent.contentHeight > parent.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+        Text {
+            id: label
+            width: parent.width
+            anchors.verticalCenter: parent.verticalCenter
+            text: row.message
+            font.family: row.family; font.pixelSize: 13; font.weight: Font.Medium
+            color: "white"; textFormat: Text.PlainText; wrapMode: Text.Wrap
+            style: Text.Raised; styleColor: "#32000000"
+        }
+    }
+    Button {
+        id: nextAction
+        objectName: "arlo-action"
+        anchors.right: parent.right; anchors.rightMargin: 12
+        anchors.verticalCenter: parent.verticalCenter
+        visible: row.action.length > 0
+        width: visible ? implicitWidth : 0; height: 32
+        text: row.action
+        onClicked: row.activated()
+        font.family: row.family; font.pixelSize: 13; font.weight: Font.Medium
+        contentItem: Text {
+            text: nextAction.text; font: nextAction.font; color: "white"
+            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+        }
+        background: Rectangle {
+            radius: 8
+            color: nextAction.hovered ? "#45ffffff" : "#25000000"
+            border.width: nextAction.visualFocus ? 1 : 0; border.color: "white"
+        }
+    }
+}

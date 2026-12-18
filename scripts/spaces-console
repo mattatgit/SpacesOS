@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -eu
+repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+exec gjs "$repo/session/workspaces.js" console

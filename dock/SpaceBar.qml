@@ -9,7 +9,7 @@ Rectangle {
     property bool fullscreen: false
     signal toggleFullscreen()
     signal moveWindow()
-    signal leaveSpace()
+    signal showOverview()
     signal exitSession()
     signal launchNotes()
     signal launchViewer()
@@ -53,8 +53,7 @@ Rectangle {
             onClicked: systemMenu.open()
             BarMenu {
                 id: systemMenu
-                MenuItem { text: qsTr("Choose a Space"); onTriggered: bar.desktop.spacesOpen = true }
-                MenuItem { text: qsTr("Leave Space"); enabled: bar.desktop.navigation.inside; onTriggered: bar.leaveSpace() }
+                MenuItem { text: qsTr("Show Overview"); enabled: bar.desktop.navigation.inside; onTriggered: bar.showOverview() }
                 MenuSeparator {}
                 MenuItem {
                     visible: !bar.desktop.independent; height: visible ? implicitHeight : 0
@@ -68,6 +67,7 @@ Rectangle {
                 }
                 MenuItem {
                     visible: bar.desktop.independent; height: visible ? implicitHeight : 0
+                    enabled: bar.desktop.personal
                     text: qsTr("Open Icon Browser"); onTriggered: bar.launchViewer()
                 }
                 MenuItem {

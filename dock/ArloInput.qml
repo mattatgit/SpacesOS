@@ -3,52 +3,164 @@ import QtQuick.Controls.Basic
 
 Item {
     id: input
-    required property var controller
+    required property DockState dockState
+    required property var profile
     required property string family
-    required property int profile
-    readonly property real factor: profile / 64
-    implicitWidth: 384 * factor
-    implicitHeight: profile
-    function focusInput(): void { field.forceActiveFocus(Qt.OtherFocusReason); }
-    onVisibleChanged: if (visible) Qt.callLater(focusInput)
+    required property real availableHeight
+    property Item backdrop: null
+    property real inset: 8
+    readonly property var controller: dockState.arlo
+    readonly property var latest: controller?.latest ?? null
+    readonly property var undoable: controller?.tasks.find(task => task.canUndo) ?? null
+    readonly property bool busy: !!controller?.busy
+    readonly property bool retryable: ["failed", "cancelled", "interrupted"].includes(latest?.state)
+    readonly property bool expanded: visible && !!latest && !historyOpen
+    readonly property int gap: 16
+    readonly property int rowLimit: Math.max(height, Math.floor((availableHeight - height - 62) / 2))
+    readonly property real stackHeight: height + (expanded ? request.height + reply.height + 2 * gap : 0)
+    readonly property Item requestTarget: expanded ? request : null
+    readonly property Item replyTarget: expanded ? reply : null
+    property bool historyOpen: false
+    property real sent: 1
+    property real answered: 1
+    property int previousId: -1
+    property bool previousBusy: false
+    implicitWidth: profile.width
+    implicitHeight: dockState.profile
+    objectName: "arlo-input"
 
-    ToolButton {
-        id: mark
-        x: 8 * input.factor
-        anchors.verticalCenter: parent.verticalCenter
-        width: 48 * input.factor; height: parent.height
-        Accessible.name: qsTr("Dismiss Arlo")
-        onClicked: input.controller.opened = false
-        background: Rectangle { color: "transparent"; border.width: mark.visualFocus ? 1 : 0; border.color: "white"; radius: 8 }
-        contentItem: Item {
-            Image { anchors.centerIn: parent; width: 40 * input.factor; height: width; source: "assets/bot.png"; fillMode: Image.PreserveAspectFit; mipmap: true }
+    function focusInput(): void {
+        if (visible && !historyOpen) field.forceActiveFocus(Qt.OtherFocusReason);
+    }
+    function toggleHistory(): void {
+        historyOpen = !historyOpen;
+        if (!historyOpen) focusInput();
+    }
+    function newConversation(): void {
+        controller.send("new");
+        historyOpen = false;
+        focusInput();
+    }
+    function updateExchange(animate: bool): void {
+        const id = latest?.id ?? -1;
+        const working = latest?.state === "working";
+        const move = animate && visible && !historyOpen && !dockState.reducedMotion;
+        if (id !== previousId || !animate) {
+            sendTransition.stop();
+            replyTransition.stop();
+            sent = move && working ? 0 : 1;
+            answered = working ? 0 : 1;
+            if (!sent) sendTransition.start();
+        } else if (previousBusy && !working) {
+            if (move) replyTransition.start();
+            else answered = 1;
+        }
+        previousId = id;
+        previousBusy = working;
+    }
+    onLatestChanged: updateExchange(true)
+    Connections {
+        target: input.controller
+        function onErrorChanged() {
+            if (input.visible && input.controller.error) input.historyOpen = true;
         }
     }
-    TextField {
-        id: field
-        anchors { left: mark.right; right: send.left; verticalCenter: parent.verticalCenter; leftMargin: 8 * input.factor }
-        height: parent.height
-        leftPadding: 8 * input.factor; rightPadding: 2
-        font.family: input.family; font.pixelSize: 14 * input.factor
-        color: "white"; placeholderTextColor: "#e6ffffff"; selectionColor: "#476768"
-        background: null
-        text: input.controller?.draft || ""
-        placeholderText: qsTr("Ask for anything or search")
-        Accessible.name: qsTr("Ask Arlo")
-        maximumLength: 1000
-        enabled: input.controller?.online && input.controller.threadId > 0
-        onTextEdited: input.controller.edit(text)
-        onAccepted: input.controller.ask()
-        Keys.onEscapePressed: input.controller.opened = false
+    onVisibleChanged: {
+        historyOpen = visible && !!controller?.error;
+        updateExchange(false);
+        if (visible) Qt.callLater(focusInput);
+        else field.focus = false;
     }
-    ToolButton {
-        id: send
-        anchors.right: parent.right; anchors.rightMargin: 7; anchors.verticalCenter: parent.verticalCenter
-        visible: field.text.trim().length > 0
-        width: visible ? 45 : 0; height: 32
-        text: qsTr("Send"); enabled: !input.controller?.busy
-        font.family: input.family; font.pixelSize: 12
-        onClicked: input.controller.ask()
-        background: Rectangle { radius: 8; color: send.hovered ? "#ddffffff" : "#b3ffffff" }
+    NumberAnimation { id: sendTransition; target: input; property: "sent"; to: 1; duration: 235; easing.type: Easing.OutCubic }
+    NumberAnimation { id: replyTransition; target: input; property: "answered"; to: 1; duration: 250; easing.type: Easing.OutCubic }
+    Shortcut { sequence: "Ctrl+H"; enabled: input.visible; onActivated: input.toggleHistory() }
+    Shortcut { sequence: "Ctrl+N"; enabled: input.visible && !!input.controller?.threadId; onActivated: input.newConversation() }
+
+    ArloRow {
+        id: request
+        objectName: "arlo-request"
+        visible: input.expanded
+        width: parent.width
+        y: -(height + input.gap) * input.sent - (reply.height + input.gap) * input.answered
+        materialOpacity: input.sent
+        dockState: input.dockState; profile: input.profile; family: input.family
+        message: input.latest?.request ?? ""
+        maxHeight: input.rowLimit
+        backdrop: input.backdrop; inset: input.inset
+    }
+    ArloRow {
+        id: reply
+        z: input.busy ? 1 : 0
+        objectName: "arlo-reply"
+        visible: input.expanded
+        width: parent.width
+        y: -(height + input.gap) * input.answered
+        materialOpacity: input.answered
+        opacity: input.sent
+        dockState: input.dockState; profile: input.profile; family: input.family
+        assistant: true
+        message: input.busy ? qsTr("Thinking …") : input.latest?.result ?? ""
+        maxHeight: input.rowLimit
+        backdrop: input.backdrop; inset: input.inset
+        action: input.busy ? qsTr("Cancel") : input.retryable ? qsTr("Retry") : input.undoable ? qsTr("Undo") : ""
+        onActivated: {
+            if (input.busy) input.controller.send("cancel", {id: input.latest.id});
+            else if (input.retryable) input.controller.send("retry", {id: input.latest.id});
+            else if (input.undoable) input.controller.send("undo", {id: input.undoable.id});
+            input.focusInput();
+        }
+    }
+
+    ArloRow {
+        id: composer
+        objectName: "arlo-composer"
+        anchors.fill: parent
+        composer: true
+        materialOpacity: 0
+        opacity: input.historyOpen ? 1 : input.answered
+        dockState: input.dockState; profile: input.profile; family: input.family
+        onHistoryRequested: input.toggleHistory()
+        ScrollView {
+            padding: 0
+            x: composer.textX; y: 8
+            width: parent.width - x - 18
+            height: parent.height - 16
+            clip: true
+            contentWidth: availableWidth
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            TextArea {
+                id: field
+                objectName: "arlo-field"
+                Accessible.name: qsTr("Ask Arlo")
+                padding: 0
+                leftPadding: 0; rightPadding: 0
+                verticalAlignment: TextEdit.AlignVCenter
+                textFormat: TextEdit.PlainText
+                wrapMode: TextEdit.Wrap
+                font.family: input.family; font.pixelSize: 13; font.weight: Font.Medium
+                color: "white"; selectionColor: "#476768"
+                background: null
+                text: input.controller?.draft ?? ""
+                readOnly: !input.controller?.online || !input.controller?.threadId || input.busy
+                onTextChanged: {
+                    if (!activeFocus || readOnly || text === input.controller.draft) return;
+                    if (length > 1000) remove(1000, length);
+                    input.controller.edit(text);
+                }
+                Keys.onPressed: event => {
+                    if (event.key === Qt.Key_Escape) {
+                        input.controller.opened = false;
+                        event.accepted = true;
+                    } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+                               && !(event.modifiers & Qt.ShiftModifier)) {
+                        if (!readOnly && text.trim()) {
+                            input.historyOpen = false;
+                            input.controller.ask();
+                        }
+                        event.accepted = true;
+                    }
+                }
+            }
+        }
     }
 }

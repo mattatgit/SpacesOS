@@ -7,7 +7,7 @@
   <keyboard>
     <default />
     <keybind key="W-S-Escape"><action name="Exit" /></keybind>
-    <keybind key="W-Return"><action name="Execute" command="kgx" /></keybind>
+    <keybind key="W-Return"><action name="Execute" command="spaces-console" /></keybind>
     <keybind key="W-l"><action name="Execute" command="spaces-control lock" /></keybind>
     <keybind key="W-1"><action name="GoToDesktop" to="1" /></keybind>
     <keybind key="W-2"><action name="GoToDesktop" to="2" /></keybind>
@@ -17,5 +17,14 @@
     <keybind key="XF86MonBrightnessUp"><action name="Execute" command="spaces-control brighter" /></keybind>
     <keybind key="XF86MonBrightnessDown"><action name="Execute" command="spaces-control dimmer" /></keybind>
   </keyboard>
+  <windowRules>
+    <!-- Ordinary clients originate in Home. Route delayed launches by identity. -->
+    <windowRule identifier="org.gnome.Console"><action name="SendToDesktop" to="1" follow="no" /></windowRule>
+    <windowRule identifier="org.gnome.Nautilus"><action name="SendToDesktop" to="1" follow="no" /></windowRule>
+    <windowRule identifier="org.spacesos.filedrop"><action name="SendToDesktop" to="1" follow="no" /></windowRule>
+    <windowRule identifier="org.centaur.Gtk4"><action name="SendToDesktop" to="1" follow="no" /></windowRule>
+    <windowRule identifier="firefox"><action name="SendToDesktop" to="1" follow="no" /></windowRule>
+    <windowRule identifier="org.spacesos.Notes"><action name="SendToDesktop" to="1" follow="no" /></windowRule>
+  </windowRules>
   <mouse><default /></mouse>
 </labwc_config>

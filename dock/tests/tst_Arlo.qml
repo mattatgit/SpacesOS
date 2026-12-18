@@ -1,0 +1,102 @@
+import QtQuick
+import QtTest
+import ".."
+
+Item {
+    width: 928; height: 528
+
+    QtObject {
+        id: service
+        property bool personal: true
+        property bool opened: false
+        property bool online: true
+        property int threadId: 7
+        property string draft: ""
+        property string error: ""
+        property var tasks: []
+        property var threads: []
+        readonly property var latest: tasks.length ? tasks[tasks.length - 1] : null
+        readonly property bool busy: latest?.state === "working"
+        signal command(string action, int id)
+        function edit(text) { draft = text; }
+        function ask() {
+            const request = draft;
+            draft = "";
+            tasks = tasks.concat([{id: tasks.length + 1, request, result: "", state: "working"}]);
+        }
+        function send(action, data) { command(action, data?.id ?? 0); }
+    }
+    DockState { id: state; arlo: service; reducedMotion: true }
+    DockView { id: view; anchors.fill: parent; dockState: state }
+    SignalSpy { id: events; target: service; signalName: "command" }
+
+    TestCase {
+        name: "ArloDock"
+        when: windowShown
+        function init() {
+            service.opened = false;
+            service.personal = true;
+            service.tasks = [];
+            service.draft = "";
+            events.clear();
+            state.profile = 80;
+            state.reducedMotion = true;
+            state.activate("bot");
+            tryVerify(() => findChild(view, "arlo-field").activeFocus);
+        }
+        function test_resizeAndFollowup() {
+            const field = findChild(view, "arlo-field");
+            keyClick(Qt.Key_A);
+            keyClick(Qt.Key_Return);
+            compare(service.latest.request, "a");
+            compare(view.requestTarget.y, -96);
+            compare(view.replyTarget.y, 0);
+            service.tasks = [{id: 1, request: "a", state: "completed", result: "Changed", canUndo: true}];
+            compare(view.requestTarget.y, -192);
+            compare(view.replyTarget.y, -96);
+            keyClick(Qt.Key_B);
+            for (const [height, width] of [[80,500],[72,462],[64,424],[56,384]]) {
+                state.profile = height;
+                for (const row of [view.currentDock, view.requestTarget, view.replyTarget]) {
+                    compare(row.width, width);
+                    compare(row.height, height);
+                }
+                compare(view.replyTarget.y, -height - 16);
+                compare(field.text, "b");
+                verify(field.activeFocus);
+            }
+            service.tasks = service.tasks.concat([{id: 2, request: "b", state: "completed", result: "Read"}]);
+            const undo = findChild(view.replyTarget, "arlo-action");
+            compare(undo.text, "Undo");
+            mouseClick(undo);
+            compare(events.signalArguments[0][0], "undo");
+            compare(events.signalArguments[0][1], 1);
+        }
+        function test_escapeAndLateResult() {
+            state.reducedMotion = false;
+            keyClick(Qt.Key_C);
+            keyClick(Qt.Key_Escape);
+            verify(!service.opened);
+            compare(service.draft, "c");
+            state.activate("bot");
+            const field = findChild(view, "arlo-field");
+            tryVerify(() => field.activeFocus);
+            compare(field.text, "c");
+            keyClick(Qt.Key_Return);
+            tryCompare(view.requestTarget, "y", -96);
+            keyClick(Qt.Key_Escape);
+            service.tasks = [{id: 1, request: "c", state: "failed", result: "No change"}];
+            verify(!service.opened);
+            verify(!field.activeFocus);
+            compare(view.requestTarget, null);
+            compare(view.activityTarget, null);
+            state.activate("bot");
+            compare(findChild(view.replyTarget, "arlo-action").text, "Retry");
+            keyClick(Qt.Key_H, Qt.ControlModifier);
+            tryVerify(() => view.activityTarget !== null);
+            service.personal = false;
+            compare(view.activityTarget, null);
+            compare(view.replyTarget, null);
+        }
+    }
+}

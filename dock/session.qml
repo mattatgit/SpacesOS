@@ -32,7 +32,7 @@ ShellRoot {
         SpaceBar {
             anchors.fill: parent
             desktop: desktop; applicationMenu: appMenu
-            onLeaveSpace: desktop.leave()
+            onShowOverview: desktop.showOverview()
             onExitSession: desktop.loginSession ? Quickshell.execDetached(["spaces-control", "logout"]) : Qt.quit()
             onLaunchNotes: Quickshell.execDetached(["gjs", Quickshell.shellPath("../session/notes.js")])
             onLaunchViewer: Quickshell.execDetached(["gtk3-icon-browser"])
@@ -49,15 +49,26 @@ ShellRoot {
         mask: Region {
             item: dock.currentDock
             Region { item: dock.activityTarget }
+            Region { item: dock.requestTarget }
+            Region { item: dock.replyTarget }
             Region { item: desktop.subDockOpen ? dock.returnTarget : null }
         }
-        DockView { id: dock; anchors.fill: parent; availableHeight: wallpaper.height - 48; dockState: desktop; tooltipFont: desktop.fontFamily }
+        DockView {
+            id: dock
+            anchors.fill: parent
+            availableHeight: wallpaper.height - 48
+            dockState: desktop
+            tooltipFont: desktop.fontFamily
+            unobstructed: ToplevelManager.toplevels.values.length === 0
+        }
     }
     PanelWindow {
         screen: wallpaper.screen
         anchors { top: true; right: true }
         margins { top: 64; right: 16 }
-        implicitWidth: Math.min(408, wallpaper.width - 32)
+        implicitWidth: desktop.arloOpen
+            ? Math.min(408, Math.max(300, (wallpaper.width - dock.currentDock.width) / 2 - 32))
+            : Math.min(408, wallpaper.width - 32)
         implicitHeight: Math.min(612, Math.max(1, wallpaper.height - 80))
         exclusionMode: ExclusionMode.Ignore
         visible: desktop.sidebarOpen || sidebar.showing
