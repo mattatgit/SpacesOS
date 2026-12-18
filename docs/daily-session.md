@@ -29,11 +29,14 @@ Without a Print key, open **Settings → Screenshot…** or use **Screenshot…*
 
 The menu targets extend to the top edge of the screen. The active application's name is a label. Apps that export menus, such as Notes, show their commands next to that label.
 
+Inkpad and Notes use the Spaces title bar. Its three controls at the top left are **Fold**, **Maximise or restore** and **Close**. Close asks the app to close that window, so Inkpad can prompt you to save. Apps such as Firefox and Codex keep their own headers.
+
 | Action | Control |
 | --- | --- |
 | Move or resize | Drag the middle of the title bar or a window edge. Apps with their own headers decide which areas can move the window. Use Super+left drag inside a window to move it, or Super+right drag to resize it. |
-| Maximise or restore | Double-click the title bar. Right-click a decorated title bar for window actions. |
-| Minimise and recover a window | Use its minimise control or title-bar menu. Alt+Tab cycles windows in the Space, including minimised windows. |
+| Maximise or restore | Use the centre control or double-click the title. The dock, menu bar and return control stay visible. Right-click the title for window actions. |
+| Enter or leave true fullscreen | Press Super+F11. Fullscreen hides the frame and desktop bars. |
+| Minimise and recover a window | Click the left circle to Fold. Alt+Tab cycles windows in this Space, including minimised windows. In a nested desktop, the host may take keyboard shortcuts first. |
 | Switch Space | Click the Space name or the dock picker. Super+1 selects Home and Super+2 selects Ithos Studio. |
 | Return to an application | Switch back to its originating Space. Its windows keep their positions during the login. |
 | Return to the Space menus | Click exposed wallpaper. Windows remain in place. Click a window to restore its keyboard focus and menus. |

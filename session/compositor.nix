@@ -8,6 +8,6 @@ let
     });
   } else pkgs.labwc;
 in base.overrideAttrs (old: {
-  patches = (old.patches or []) ++ [ ./title-drag.patch ]
+  patches = (old.patches or []) ++ [ ./title-drag.patch ./frame-buttons.patch ]
     ++ pkgs.lib.optional nested ./nested-labwc.patch;
 })

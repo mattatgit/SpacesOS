@@ -67,6 +67,7 @@
       in
       pkgs.mkShell {
         SPACES_DOCK_DEVSHELL = "1";
+        SPACES_FRAME_THEMES = import ./session/window-controls { inherit pkgs; };
         SPACES_CURSOR_PATH = "${pkgs.adwaita-icon-theme}/share/icons";
         SPACES_NESTED_LABWC = "${import ./session/compositor.nix { inherit pkgs; nested = true; }}/bin/labwc";
         SPACES_POLKIT_AGENT = "${pkgs.polkit_gnome}/libexec/polkit-gnome-authentication-agent-1";
