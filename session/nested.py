@@ -1,4 +1,4 @@
-"""Own one GNOME-hosted Spaces desktop, its profile and its activation socket."""
+"""Own one nested Spaces desktop, its profile and its activation socket."""
 
 import argparse
 import contextlib
@@ -42,6 +42,7 @@ def run_desktop(parent, runtime, home, activation, profile_lock):
     env = os.environ.copy()
     for key in (
         "DISPLAY",
+        "LABWC_PID",
         "XAUTHORITY",
         "SWAYSOCK",
         "I3SOCK",
@@ -143,7 +144,9 @@ def session_directory(base, prefix):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--disposable", action="store_true")
+    profiles = parser.add_mutually_exclusive_group()
+    profiles.add_argument("--disposable", action="store_true")
+    profiles.add_argument("--candidate", action="store_true")
     args = parser.parse_args()
     os.umask(0o077)
     host_runtime = Path(os.environ["XDG_RUNTIME_DIR"])
@@ -157,7 +160,10 @@ def main():
             temp = stack.enter_context(session_directory(host_runtime, "spaces-test-"))
             home = temp / "home"
         else:
-            control = host_runtime / "spaces-nested"
+            profile = "candidate" if args.candidate else "nested"
+            if args.candidate:
+                os.environ["SPACES_CANDIDATE"] = "1"
+            control = host_runtime / f"spaces-{profile}"
             control.mkdir(mode=0o700, exist_ok=True)
             lock = stack.enter_context((control / "session.lock").open("a"))
             address = control / "activate"
@@ -173,7 +179,7 @@ def main():
             state = Path(
                 os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state"
             )
-            home = state / "SpacesOS" / "nested"
+            home = state / "SpacesOS" / profile
         return run_desktop(parent, temp / "runtime", home, activation, lock)
 
 

@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Launch from the checked-out source, even from an immutable installed shell.
+[[ ${SPACES_SESSION_MODE:-} == login ]] || exit 1
+source_dir="${XDG_CONFIG_HOME:-$HOME/.config}/SpacesOS/candidate"
+if [[ ! -e $source_dir && ! -L $source_dir ]]; then
+    source_dir="$HOME/Projects/SpacesOS"
+fi
+if [[ ! -x $source_dir/scripts/spaces-session ]]; then
+    exec zenity --error --title="Spaces Candidate" --text="Choose a SpacesOS checkout by linking it to ~/.config/SpacesOS/candidate."
+fi
+unset SPACES_DOCK_DEVSHELL SPACES_NESTED_LABWC SPACES_SESSION_QML LABWC_PID
+if ! "$source_dir/scripts/spaces-session" nested --candidate; then
+    zenity --error --title="Spaces Candidate" --text="The candidate could not run. Check the selected checkout and its Nix build in Console."
+fi

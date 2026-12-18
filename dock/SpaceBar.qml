@@ -63,11 +63,18 @@ Rectangle {
                 }
                 MenuItem {
                     visible: bar.desktop.independent; height: visible ? implicitHeight : 0
+                    enabled: bar.desktop.personal
                     text: qsTr("Open Notes"); onTriggered: bar.launchNotes()
                 }
                 MenuItem {
                     visible: bar.desktop.independent; height: visible ? implicitHeight : 0
                     text: qsTr("Open Icon Browser"); onTriggered: bar.launchViewer()
+                }
+                MenuItem {
+                    visible: bar.desktop.loginSession && bar.desktop.personal
+                    height: visible ? implicitHeight : 0
+                    text: qsTr("Open Spaces Candidate")
+                    onTriggered: Quickshell.execDetached(["spaces-candidate"])
                 }
                 Menu {
                     id: controlsMenu
@@ -88,7 +95,7 @@ Rectangle {
                 }
                 MenuItem {
                     text: bar.desktop.loginSession ? qsTr("End Spaces Session")
-                        : bar.desktop.independent ? qsTr("Return to GNOME") : qsTr("Quit Spaces")
+                        : bar.desktop.independent ? bar.desktop.returnLabel : qsTr("Quit Spaces")
                     onTriggered: bar.exitSession()
                 }
             }
@@ -126,7 +133,7 @@ Rectangle {
                 Label {
                     padding: 12
                     text: bar.desktop.independent && !bar.desktop.loginSession
-                        ? qsTr("Spaces menu → Return to GNOME closes this test desktop.\nDrag a dock divider to resize.")
+                        ? qsTr("Spaces menu → %1 closes this test desktop.\nDrag a dock divider to resize.").arg(bar.desktop.returnLabel)
                         : bar.desktop.independent ? qsTr("Drag the title bar to move a window.\nDrag a window corner to resize.\nSuper + Shift + Esc ends the session.")
                         : qsTr("F11 toggles fullscreen.\nCtrl + Q quits Spaces.\nDrag a dock divider to resize.")
                 }
@@ -169,9 +176,14 @@ Rectangle {
         anchors.right: parent.right; anchors.rightMargin: 7
         anchors.verticalCenter: parent.verticalCenter
         spacing: 8
+        BarButton {
+            visible: bar.desktop.candidate
+            text: qsTr("Candidate · Return to Spaces")
+            onClicked: bar.exitSession()
+        }
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            visible: bar.width >= 540
+            visible: bar.width >= (bar.desktop.candidate ? 840 : 540)
             width: 64; horizontalAlignment: Text.AlignHCenter
             text: Qt.formatTime(clock.date, "h:mm ap")
             font.family: bar.desktop.fontFamily; font.pixelSize: 14; color: "white"

@@ -1,6 +1,7 @@
 import QtQuick
 import QtCore
 import Quickshell
+import "PersonalTools.js" as PersonalTools
 
 DockState {
     id: desktop
@@ -13,24 +14,17 @@ DockState {
     property bool initialized: false
     property bool workspaceConfirmed: false
     readonly property bool loginSession: independent && Quickshell.env("SPACES_SESSION_MODE") === "login"
-    readonly property var appIds: ["chatgpt", "org.gnome.Console", "org.centaur.Gtk4", "LocalSend", "org.gnome.Nautilus"]
+    readonly property bool candidate: independent && Quickshell.env("SPACES_CANDIDATE") === "1"
+    readonly property string returnLabel: candidate ? qsTr("Return to Spaces") : qsTr("Return to GNOME")
     applications: {
-        const entries = DesktopEntries.applications.values;
-        const installed = appIds.map(id => entries.find(entry => entry.id === id)).filter(Boolean);
-        if (!installed.some(entry => entry.id === "chatgpt")) {
-            const browser = entries.find(entry => entry.id === "firefox");
-            if (browser) installed.unshift(browser);
-        }
-        const inkpad = entries.find(entry => entry.name.toLowerCase() === "inkpad");
-        if (inkpad) installed.push(inkpad);
-        return installed.map(entry => ({ id: entry.id,
-            name: entry.id === "firefox" ? "ChatGPT" : entry.name,
+        if (!personal) return [];
+        const installed = PersonalTools.catalogue(DesktopEntries.applications.values);
+        return installed.map(entry => ({ id: entry.id, name: entry.name,
             icon: entry.icon.startsWith("/") ? "file://" + entry.icon : Quickshell.iconPath(entry.icon) }));
     }
     onApplicationRequested: desktopId => {
-        if (!applications.some(app => app.id === desktopId)) return;
-        if (desktopId === "chatgpt" && independent) Quickshell.execDetached(["chatgpt", "--ozone-platform=wayland"]);
-        else if (desktopId === "firefox") Quickshell.execDetached(["firefox", "--new-window", "https://chatgpt.com"]);
+        if (!personal || !applications.some(app => app.id === desktopId)) return;
+        if (desktopId === "firefox") Quickshell.execDetached(["firefox", "--new-window", "https://chatgpt.com/"]);
         else Quickshell.execDetached(["gtk-launch", desktopId]);
     }
     property bool sidebarOpen: false
@@ -46,8 +40,12 @@ DockState {
         personal: desktop.personal
         onHeightConfirmed: height => desktop.profile = height
     }
-    onPersonalChanged: sidebarOpen = false
+    onPersonalChanged: {
+        sidebarOpen = false;
+        toolsOpen = false;
+    }
     onFilesRequested: {
+        if (!personal) return;
         const folder = independent && Quickshell.env("SPACES_NESTED") === "1"
             ? Quickshell.env("XDG_DATA_HOME") : Quickshell.env("HOME");
         Quickshell.execDetached(independent ? ["nautilus", "--new-window", folder] : ["xdg-open", folder]);

@@ -9,7 +9,7 @@ There are two ways to open the native desktop.
 - In **GNOME**, click the pinned **Spaces** icon to open or return to the fullscreen test desktop. **Spaces menu → Return to GNOME** closes it. The test profile keeps its own preferences and Arlo history. [Launcher setup and test profiles](docs/desktop-shell.md).
 - At **login**, choose **Spaces OS** from the GDM gear for the real desktop. [Installation and GNOME recovery](docs/daily-session.md).
 
-Both run the same native shell. From Home, open **Arlo** to change the dock height, reopen an activity or undo a change. [Arlo and its local model](docs/arlo.md).
+In the Spaces login, choose **Open Spaces Candidate** from Home’s Spaces menu to test a checkout while keeping your desktop open. Both launch paths run the same native shell. From Home, open **Arlo** to change the dock height, reopen an activity or undo a change. [Arlo and its local model](docs/arlo.md).
 
 Home’s right-hand Sidebar connects to an encrypted Matrix conversation shared with Element on a Mac. [Connect and test My Devices](docs/messaging.md).
 
