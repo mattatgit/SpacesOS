@@ -48,9 +48,9 @@ ShellRoot {
                 fullscreen: previewWindow.fullscreen
                 onToggleFullscreen: previewWindow.fullscreen = !previewWindow.fullscreen
                 onMoveWindow: if (!previewWindow.fullscreen) previewWindow.startSystemMove()
-                onLeaveSpace: {
+                onShowOverview: {
                     previewWindow.fullscreen = false;
-                    dockState.leave();
+                    dockState.showOverview();
                     dockView.focusSpaces(Qt.TabFocusReason);
                 }
                 onExitSession: Qt.quit()

@@ -9,7 +9,7 @@
 
 From a Spaces OS login, use **Open Spaces Candidate** in the Home menu to test a checkout. [Candidate setup and return controls](daily-session.md#working-on-spaces).
 
-The Spaces menu is the white mark at the upper left. **Leave Space** switches to the Spaces overview. Both paths run the same labwc configuration and native Quickshell desktop, including its menu bar, window management, wallpaper, Sidebar, dock and Arlo.
+The Spaces menu is the white mark at the upper left. **Show Overview** shows the empty workspace. Use the Space name, dock picker, Recents or shortcuts to switch directly. Switching keeps work and access intact. **Leave Space…** is reserved for giving up membership in a shared Space. Ithos is a sample workspace and offers no membership controls. Both paths run the same labwc configuration and native Quickshell desktop, including its menu bar, window management, wallpaper, Sidebar, dock and Arlo.
 
 ## GNOME launcher and profile
 
