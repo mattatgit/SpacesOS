@@ -5,6 +5,8 @@
 | GNOME | Click **Spaces** in the dock or Activities. A second click returns to the same fullscreen desktop. | **Spaces menu → Return to GNOME** closes the test desktop and its clients. Applications opened in GNOME keep running. |
 | GDM login screen | Choose **Spaces OS** from the gear, then sign in. | **Spaces menu → End Spaces Session** returns to the login screen after confirmation. |
 
+[SpacesOS Development](independent-space.md) adds a private guest to both paths. Home and Ithos Studio remain host workspaces.
+
 From a Spaces OS login, use **Open Spaces Candidate** in the Home menu to test a checkout. [Candidate setup and return controls](daily-session.md#working-on-spaces).
 
 The Spaces menu is the white mark at the upper left. **Leave Space** switches to the Spaces overview. Both paths run the same labwc configuration and native Quickshell desktop, including its menu bar, window management, wallpaper, Sidebar, dock and Arlo.

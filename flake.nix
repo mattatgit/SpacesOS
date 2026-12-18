@@ -3,7 +3,13 @@
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
 
-  outputs = { self, nixpkgs, ... }: {
+  inputs.microvm.url = "github:microvm-nix/microvm.nix/c6b40aba8af7524390a4010e403786e6215ac9e6";
+  inputs.microvm.inputs.nixpkgs.follows = "nixpkgs";
+
+  outputs = { self, nixpkgs, microvm, ... }: {
+    packages.x86_64-linux.development = import ./development/guest.nix {
+      inherit microvm nixpkgs; system = "x86_64-linux";
+    };
     packages.x86_64-linux.session = import ./session/package.nix {
       pkgs = nixpkgs.legacyPackages.x86_64-linux; src = self;
     };
@@ -51,6 +57,7 @@
       in
       pkgs.mkShell {
         SPACES_DOCK_DEVSHELL = "1";
+        SPACES_DEVELOPMENT_RUNNER = "${self.packages.x86_64-linux.development}/bin/microvm-run";
         SPACES_NESTED_LABWC = "${import ./session/nested-compositor.nix pkgs}/bin/labwc";
         SPACES_POLKIT_AGENT = "${pkgs.polkit_gnome}/libexec/polkit-gnome-authentication-agent-1";
         GI_TYPELIB_PATH = import ./session/typelib-path.nix pkgs;

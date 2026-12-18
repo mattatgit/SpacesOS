@@ -7,8 +7,21 @@ ShellRoot {
     settings.watchFiles: false
     DesktopState { id: desktop; independent: true }
     WorkspaceBridge { desktop: desktop }
-    ApplicationMenu { id: appMenu }
+    ApplicationMenu { id: appMenu; manager: desktop.manager }
 
+    PanelWindow {
+        screen: wallpaper.screen
+        anchors { top: true; right: true }
+        margins { top: 64; right: 16 }
+        implicitWidth: Math.min(392, wallpaper.width - 32)
+        implicitHeight: activity.implicitHeight
+        exclusionMode: ExclusionMode.Ignore
+        visible: desktop.personal ? desktop.manager.activityOpen : desktop.development && desktop.sidebarOpen
+        WlrLayershell.namespace: "spaces-development"
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+        color: "transparent"
+        DevelopmentPanel { id: activity; anchors.fill: parent; desktop: desktop; personal: desktop.personal }
+    }
     PanelWindow {
         id: wallpaper
         anchors { left: true; right: true; top: true; bottom: true }
@@ -34,7 +47,7 @@ ShellRoot {
             desktop: desktop; applicationMenu: appMenu
             onLeaveSpace: desktop.leave()
             onExitSession: desktop.loginSession ? Quickshell.execDetached(["spaces-control", "logout"]) : Qt.quit()
-            onLaunchNotes: Quickshell.execDetached(["gjs", Quickshell.shellPath("../session/notes.js")])
+            onLaunchNotes: desktop.manager.launch(desktop.manager.current, "notes")
             onLaunchViewer: Quickshell.execDetached(["gtk3-icon-browser"])
         }
     }
@@ -60,7 +73,7 @@ ShellRoot {
         implicitWidth: Math.min(408, wallpaper.width - 32)
         implicitHeight: Math.min(612, Math.max(1, wallpaper.height - 80))
         exclusionMode: ExclusionMode.Ignore
-        visible: desktop.sidebarOpen || sidebar.showing
+        visible: (!desktop.development && (desktop.sidebarOpen || sidebar.showing))
         WlrLayershell.namespace: "spaces-sidebar"
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
         color: "transparent"

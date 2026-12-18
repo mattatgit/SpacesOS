@@ -4,7 +4,7 @@
 
 Boot the generation that includes Spaces. At GDM, select your user, open the gear and choose **Spaces OS** before entering your password. The password login starts the regular user keyring. In Home, open **Tools** for ChatGPT, Console, Centaur GTK4, Wormhole, Files and Inkpad. Each appears when installed. ChatGPT opens chatgpt.com in a new Firefox window using the current browser profile. Wormhole uses the installed desktop entry and reopens its existing window. Closing the window keeps the receiver running. Ctrl+Q quits it. LocalSend appears only when Wormhole is absent. Personal applications and transfers are available from Home.
 
-**Super+Enter** opens Console even if the dock has no focus. Click the Spaces mark and choose **End Spaces Session** to return to GDM. Choose **GNOME** from the gear to use the fallback desktop. GDM can remember your own last selection. The module leaves the configured default alone.
+In Home, **Super+Enter** opens Console even if the dock has no focus. Click the Spaces mark and choose **End Spaces Session** to return to GDM. Choose **GNOME** from the gear to use the fallback desktop. GDM can remember your own last selection. The module leaves the configured default alone.
 
 ## Working with windows and Spaces
 
@@ -13,7 +13,7 @@ Boot the generation that includes Spaces. At GDM, select your user, open the gea
 | Move or resize | Drag the title bar or a window edge. Super+left drag moves and Super+right drag resizes from inside a client. |
 | Maximise or restore | Double-click the title bar. Right-click a decorated title bar for window actions. |
 | Minimise and recover a window | Use its minimise control or title-bar menu. Alt+Tab cycles windows in the Space, including minimised windows. |
-| Switch Space | Click the Space name or the dock picker. Super+1 selects Home and Super+2 selects Ithos Studio. |
+| Switch Space | Click the Space name or the dock picker. Super+1 selects Home, Super+2 selects Ithos Studio and Super+3 selects Development. |
 | Return to an application | Switch back to its originating Space. Its windows keep their positions during the login. |
 | Leave a Space | Spaces mark → Leave Space. The compositor moves to an empty overview workspace. Choose a Space to return. |
 | Open My Devices | Select Home, then the far-right Sidebar button. The private view is enabled only after the compositor confirms Home. |
@@ -25,6 +25,8 @@ Boot the generation that includes Spaces. At GDM, select your user, open the gea
 The top bar and dock reserve room for maximised windows. The desktop uses labwc for pointer and keyboard focus, clipboard, drag-and-drop and native client placement. The global menu follows the focused client. Notes exports its application actions. Third-party apps can still use their own menus. Spaces separate live windows during a login. Application relaunch and window positions across logouts depend on the application.
 
 Home also offers conversational dock settings with persistent activity and undo. [Try Arlo](arlo.md).
+
+The [Development experiment](independent-space.md) adds one private guest. Its Sidebar controls connection and shutdown. Switching Spaces leaves the guest running.
 
 ## Working on Spaces
 
