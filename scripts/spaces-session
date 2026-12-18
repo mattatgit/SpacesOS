@@ -4,8 +4,8 @@ repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 mode=${1:-nested}
 if (( $# )); then shift; fi
 case "$mode:$*" in
-    nested:|nested:--disposable|login:) ;;
-    *) echo 'Usage: spaces-session {nested [--disposable]|login}' >&2; exit 2 ;;
+    nested:|nested:--disposable|nested:--candidate|login:) ;;
+    *) echo 'Usage: spaces-session {nested [--disposable|--candidate]|login}' >&2; exit 2 ;;
 esac
 if [[ ${SPACES_DOCK_DEVSHELL:-} != 1 ]]; then
     exec nix --extra-experimental-features 'nix-command flakes' develop "path:$repo" --command "$repo/scripts/spaces-session" "$mode" "$@"
@@ -14,6 +14,10 @@ if [[ $mode == nested && -z ${SPACES_REDUCED_MOTION+x} && ${XDG_CURRENT_DESKTOP:
         [[ $(gsettings get org.gnome.desktop.interface enable-animations 2>/dev/null || true) == false ]]; then
     export SPACES_REDUCED_MOTION=1
 fi
+if [[ $mode == nested && $# == 0 && ${XDG_CURRENT_DESKTOP:-} == Spaces ]]; then
+    set -- --candidate
+fi
+unset SPACES_CANDIDATE
 # Both entry points run the same shell and session configuration.
 export SPACES_SESSION_QML="$repo/dock/session.qml" SPACES_SESSION_MODE="$mode"
 export NIXOS_OZONE_WL=1 XDG_CURRENT_DESKTOP=Spaces XDG_SESSION_DESKTOP=Spaces

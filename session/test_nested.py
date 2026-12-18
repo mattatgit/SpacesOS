@@ -138,6 +138,18 @@ def check_launcher(package):
         assert not temporary.samefile(saved)
         close_window(test_window, disposable)
         assert not temporary.exists() and window(primary)["id"] == outer["id"]
+        # The live login has a short runtime path and a compositor-owned socket.
+        surrounding = env | {"WAYLAND_DISPLAY": str(display), "XDG_CURRENT_DESKTOP": "Spaces"}
+        candidate = start(stack, [launcher, "nested", "--candidate"], surrounding)
+        candidate_display = wait_for(
+            lambda: next(runtime.glob("spaces-candidate/run-*/runtime/wayland-0"), None)
+        )
+        candidate_db = root / "state/SpacesOS/candidate" / activity
+        wait_for(candidate_db.is_file)
+        assert not saved.samefile(candidate_db)
+        candidate.terminate()
+        candidate.wait(timeout=10)
+        assert not candidate_display.exists() and window(primary)["id"] == outer["id"]
         close_window(outer, session)
         assert not display.parent.exists() and saved.exists()
 

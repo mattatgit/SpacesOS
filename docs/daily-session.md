@@ -2,7 +2,7 @@
 
 ## First login
 
-Boot the generation that includes Spaces. At GDM, select your user, open the gear and choose **Spaces OS** before entering your password. The password login starts the regular user keyring. Open **Tools** in the dock for ChatGPT, Console, Centaur GTK4, LocalSend and Files. The strip uses installed desktop entries. Inkpad appears when it has its own installed launcher. A Firefox link to ChatGPT is available on machines that have Firefox in place of the native client.
+Boot the generation that includes Spaces. At GDM, select your user, open the gear and choose **Spaces OS** before entering your password. The password login starts the regular user keyring. In Home, open **Tools** for ChatGPT, Console, Centaur GTK4, Wormhole, Files and Inkpad. Each appears when installed. ChatGPT opens chatgpt.com in a new Firefox window using the current browser profile. Wormhole uses the installed desktop entry and reopens its existing window. Closing the window keeps the receiver running. Ctrl+Q quits it. LocalSend appears only when Wormhole is absent. Personal applications and transfers are available from Home.
 
 **Super+Enter** opens Console even if the dock has no focus. Click the Spaces mark and choose **End Spaces Session** to return to GDM. Choose **GNOME** from the gear to use the fallback desktop. GDM can remember your own last selection. The module leaves the configured default alone.
 
@@ -26,6 +26,12 @@ The top bar and dock reserve room for maximised windows. The desktop uses labwc 
 
 Home also offers conversational dock settings with persistent activity and undo. [Try Arlo](arlo.md).
 
+## Working on Spaces
+
+In Home, choose **Spaces menu → Open Spaces Candidate**. The candidate builds from the selected checkout. Its menu bar shows **Candidate · Return to Spaces**. Click that control to close the candidate and return to your work. Reopen after editing to load the new version. The candidate uses its own test profile, bus, display socket and runtime. Keep Build and Console in the surrounding desktop.
+
+The default checkout is `~/Projects/SpacesOS`. For another checkout, create a symlink named `candidate` in `~/.config/SpacesOS` pointing to its root. The developer command `scripts/spaces-session nested --candidate` runs the current checkout directly. The GNOME favorite retains its existing profile. Test profiles share a Unix user with the surrounding session.
+
 ## Services and display
 
 **System** includes Wi-Fi through NetworkManager, Sound through PipeWire, display controls and battery status. The Framework volume and backlight keys work through WirePlumber and brightnessctl. Notifications use mako and privileged operations use a polkit authentication dialog. Ten minutes of inactivity locks a Spaces login. Lock requests from logind and preparation for sleep also use swaylock. The NixOS module installs its PAM policy and selects GTK file dialogs and the wlroots capture portal for Spaces.
@@ -38,14 +44,16 @@ profile {
 }
 ```
 
-The real login uses the normal Matrix account, Secret Service and attachment picker. Run `spaces-chat setup` in Console if the account has yet to be paired. The GNOME launcher uses a persistent test profile and a separate bus. Automated checks can request a disposable profile. The encrypted test fixture covers attachments and retry. The physical Mac round trip needs a verified second device in My Devices. Keep LocalSend available during that transition. [Messaging setup and verification](messaging.md).
+The real login uses the normal Matrix account, Secret Service and attachment picker. Run `spaces-chat setup` in Console if the account has yet to be paired. The GNOME launcher uses a persistent test profile and a separate bus. Automated checks can request a disposable profile. The encrypted test fixture covers attachments and retry. The physical Mac round trip needs a verified second device in My Devices. Wormhole can transfer files and multiline text during that transition. [Messaging setup and verification](messaging.md).
 
 ## Install, update and recover
+
+Wormhole is installed persistently in the Framework’s user profile. Keep its existing `org.spacesos.filedrop` entry, pairing directory and receiver service. On a fresh profile, run `nix profile install .#wormhole` from the checkout. When updating an existing profile, use its existing package source or replace that one profile entry. Avoid running two receivers on the same transfer port. [Pairing, copying and firewall setup](../file-drop/PREVIEW.md).
 
 In the host flake, declare the Spaces input, add `spacesos` to the outputs arguments and add `spacesos.nixosModules.session` to the existing machine's modules. Keep the machine's existing GNOME, GDM and boot configuration.
 
 ```nix
-inputs.spacesos.url = "github:mattatgit/SpacesOS/codex/unified-launch";
+inputs.spacesos.url = "github:mattatgit/SpacesOS/codex/first-independent-space";
 inputs.spacesos.inputs.nixpkgs.follows = "nixpkgs";
 ```
 
