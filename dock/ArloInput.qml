@@ -21,6 +21,7 @@ Item {
     readonly property Item requestTarget: expanded ? request : null
     readonly property Item replyTarget: expanded ? reply : null
     property bool historyOpen: false
+    property bool recovering: false
     property real sent: 1
     property real answered: 1
     property int previousId: -1
@@ -30,7 +31,9 @@ Item {
     objectName: "arlo-input"
 
     function focusInput(): void {
-        if (visible && !historyOpen) field.forceActiveFocus(Qt.OtherFocusReason);
+        if (!visible || historyOpen) return;
+        field.forceActiveFocus(Qt.OtherFocusReason);
+        field.cursorPosition = field.length;
     }
     function toggleHistory(): void {
         historyOpen = !historyOpen;
@@ -62,10 +65,19 @@ Item {
     Connections {
         target: input.controller
         function onErrorChanged() {
-            if (input.visible && input.controller.error) input.historyOpen = true;
+            if (!input.visible) return;
+            if (input.controller.error) {
+                input.recovering = !input.controller.online;
+                input.historyOpen = true;
+            } else if (input.recovering && input.controller.online) {
+                input.recovering = false;
+                input.historyOpen = false;
+                input.focusInput();
+            }
         }
     }
     onVisibleChanged: {
+        recovering = visible && !!controller?.error && !controller?.online;
         historyOpen = visible && !!controller?.error;
         updateExchange(false);
         if (visible) Qt.callLater(focusInput);
@@ -132,6 +144,10 @@ Item {
                 id: field
                 objectName: "arlo-field"
                 Accessible.name: qsTr("Ask Arlo")
+                placeholderText: input.busy ? "" : input.controller?.stopped ? qsTr("Arlo is offline")
+                    : !input.controller?.online || !input.controller?.threadId
+                    ? qsTr("Connecting to Arlo…") : qsTr("Ask Arlo")
+                placeholderTextColor: "#d9ffffff"
                 padding: 0
                 leftPadding: 0; rightPadding: 0
                 verticalAlignment: TextEdit.AlignVCenter

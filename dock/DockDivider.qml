@@ -18,7 +18,6 @@ MouseArea {
     height: parent.height
     z: 1
     hoverEnabled: true
-    cursorShape: Qt.SizeVerCursor
     preventStealing: true
 
     onPressed: mouse => {

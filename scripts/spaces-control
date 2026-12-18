@@ -15,9 +15,12 @@ case "${1:-}" in
     displays) exec wdisplays ;;
     battery) exec zenity --info --title="Battery" --text="$(upower --show-info /org/freedesktop/UPower/devices/DisplayDevice | awk '/state:|percentage:|time to/{print}')" ;;
     logout|reboot|poweroff)
-        case "$1" in logout) label='Log Out';; reboot) label='Restart';; poweroff) label='Shut Down';; esac
+        case "$1" in logout) label='Sign out';; reboot) label='Restart';; poweroff) label='Shut down';; esac
         zenity --question --title="$label" --text="Save your work before continuing." --ok-label="$label" || exit 0
-        if [[ $1 == logout ]]; then exec labwc --exit; fi
+        if [[ $1 == logout ]]; then
+            if [[ -n ${SPACES_LOGIN_RUNTIME:-} ]]; then touch "$SPACES_LOGIN_RUNTIME/sign-out"; fi
+            exec labwc --exit
+        fi
         exec systemctl "$1" ;;
     *) exit 2 ;;
 esac

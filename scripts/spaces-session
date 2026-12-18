@@ -18,12 +18,18 @@ if [[ $mode == nested && $# == 0 && ${XDG_CURRENT_DESKTOP:-} == Spaces ]]; then
     set -- --candidate
 fi
 unset SPACES_CANDIDATE
+# Match GNOME's logical size. Both labwc and Qt apply the output scale.
+export XCURSOR_THEME="${XCURSOR_THEME:-Adwaita}" XCURSOR_SIZE="${XCURSOR_SIZE:-24}"
+if [[ -n ${SPACES_CURSOR_PATH:-} ]]; then
+    export XCURSOR_PATH="$SPACES_CURSOR_PATH:${XCURSOR_PATH:-$HOME/.icons:/run/current-system/sw/share/icons}"
+fi
 # Both entry points run the same shell and session configuration.
 export SPACES_SESSION_QML="$repo/dock/session.qml" SPACES_SESSION_MODE="$mode"
 export NIXOS_OZONE_WL=1 XDG_CURRENT_DESKTOP=Spaces XDG_SESSION_DESKTOP=Spaces
 export XDG_SESSION_TYPE=wayland QT_QPA_PLATFORM=wayland GDK_BACKEND=wayland
 export PATH="$repo/scripts:$PATH"
 if [[ $mode == nested ]]; then
+    unset SPACES_LOGIN_RUNTIME
     exec python3 -B "$repo/session/nested.py" "$@"
 fi
 unset DISPLAY WAYLAND_DISPLAY WLR_BACKENDS SWAYSOCK I3SOCK XDG_ACTIVATION_TOKEN DESKTOP_STARTUP_ID SPACES_NESTED

@@ -13,6 +13,8 @@ QtObject {
     property int threadId: 0
     property string draft: ""
     property string error: ""
+    property bool stopped: false
+    readonly property string offlineMessage: qsTr("The settings service stopped. Reconnect to recover your activity.")
     property var tasks: []
     property var threads: []
     readonly property var latest: tasks.length ? tasks[tasks.length - 1] : null
@@ -28,7 +30,8 @@ QtObject {
     function changeContext(): void {
         ++epoch;
         opened = false;
-        tasks = []; threads = []; draft = ""; error = ""; threadId = 0;
+        tasks = []; threads = []; draft = ""; threadId = 0;
+        error = personal && stopped ? offlineMessage : "";
         send("context", {space: personal ? "home" : "unavailable"});
     }
     onPersonalChanged: changeContext()
@@ -39,7 +42,18 @@ QtObject {
     function ask(): void {
         if (personal && draft.trim() && !busy) send("ask", {text: draft});
     }
-    function reconnect(): void { if (!process.running) process.running = true; }
+    function reconnect(): void {
+        if (!process.running) {
+            stopped = false;
+            error = qsTr("Reconnecting to the settings service…");
+            process.running = true;
+        }
+    }
+    readonly property Timer handshake: Timer {
+        interval: 6000
+        running: arlo.personal && process.running && (!arlo.online || !arlo.threadId)
+        onTriggered: process.running = false
+    }
     function receive(line: string): void {
         const data = JSON.parse(line);
         heightConfirmed(data.height);
@@ -62,8 +76,10 @@ QtObject {
         stdout: SplitParser { onRead: line => arlo.receive(line) }
         onExited: {
             arlo.online = false;
+            arlo.draft = "";
             arlo.tasks = []; arlo.threads = []; arlo.threadId = 0;
-            arlo.error = qsTr("The settings service stopped. Reconnect to recover your activity.");
+            arlo.stopped = true;
+            arlo.error = arlo.personal ? arlo.offlineMessage : "";
         }
     }
 }

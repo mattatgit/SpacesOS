@@ -41,6 +41,8 @@ DockState {
         location: StandardPaths.writableLocation(StandardPaths.GenericConfigLocation) + "/SpacesOS/navigation.ini"
     }
 
+    arloUnavailable: independent && !workspaceConfirmed && navigation.inside
+        ? qsTr("Waiting for the desktop. Select Home to retry.") : qsTr("Switch to Home to use Arlo")
     arlo: ArloController {
         personal: desktop.personal
         onHeightConfirmed: height => desktop.profile = height

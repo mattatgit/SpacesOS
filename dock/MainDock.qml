@@ -61,15 +61,20 @@ Item {
             width: box[2] + 12
             height: dock.height
             objectName: modelData.id
-            enabled: modelData.id !== "bot" || !dock.dockState.arlo || dock.dockState.arlo.personal
-            label: modelData.label
+            readonly property bool blocked: modelData.id === "bot" && !!dock.dockState.arlo && !dock.dockState.arlo.personal
+            label: blocked ? dock.dockState.arloUnavailable : modelData.label
+            notice: blocked && feedback.running ? label : ""
+            Timer { id: feedback; interval: 2500 }
             description: isBin ? (dock.dockState.binFull ? "Full" : "Empty") : ""
             tooltipFont: dock.tooltipFont
             tooltipLayer: tooltips
 
             onMoveFocus: step => buttons.itemAt((index + step + buttons.count) % buttons.count)
                 .forceActiveFocus(step > 0 ? Qt.TabFocusReason : Qt.BacktabFocusReason)
-            onClicked: dock.dockState.activate(modelData.id)
+            onClicked: {
+                if (blocked) feedback.restart();
+                else dock.dockState.activate(modelData.id);
+            }
 
             background: Rectangle {
                 x: 6

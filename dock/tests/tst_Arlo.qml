@@ -10,6 +10,7 @@ Item {
         property bool personal: true
         property bool opened: false
         property bool online: true
+        property bool stopped: false
         property int threadId: 7
         property string draft: ""
         property string error: ""
@@ -36,6 +37,9 @@ Item {
         function init() {
             service.opened = false;
             service.personal = true;
+            service.online = true;
+            service.stopped = false;
+            service.error = "";
             service.tasks = [];
             service.draft = "";
             events.clear();
@@ -43,6 +47,36 @@ Item {
             state.reducedMotion = true;
             state.activate("bot");
             tryVerify(() => findChild(view, "arlo-field").activeFocus);
+        }
+        function test_realClickAndHomeBoundary() {
+            keyClick(Qt.Key_Escape);
+            const bot = findChild(view, "bot");
+            service.personal = false;
+            mouseClick(bot);
+            verify(!service.opened);
+            compare(bot.notice, state.arloUnavailable);
+            service.personal = true;
+            mouseClick(bot);
+            tryVerify(() => findChild(view, "arlo-field").activeFocus);
+            keyClick(Qt.Key_X);
+            keyClick(Qt.Key_Escape);
+            mouseClick(bot);
+            tryVerify(() => findChild(view, "arlo-field").activeFocus);
+            keyClick(Qt.Key_Y);
+            compare(service.draft, "xy");
+        }
+        function test_serviceRecovery() {
+            service.online = false;
+            service.stopped = true;
+            service.error = "Reconnect";
+            tryVerify(() => view.activityTarget !== null);
+            service.stopped = false;
+            service.online = true;
+            service.draft = "restored";
+            service.error = "";
+            tryVerify(() => view.activityTarget === null);
+            keyClick(Qt.Key_Z);
+            compare(service.draft, "restoredz");
         }
         function test_resizeAndFollowup() {
             const field = findChild(view, "arlo-field");

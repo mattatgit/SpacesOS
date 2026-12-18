@@ -151,7 +151,6 @@ Item {
         anchors.bottom: parent.bottom
         height: view.edgeInset + 4 * spaces.sizeFactor
         hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
         visible: view.dockState.subDockOpen
 
         onClicked: view.closeSpaces(Qt.MouseFocusReason)

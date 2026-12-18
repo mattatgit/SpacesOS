@@ -7,6 +7,19 @@
     packages.x86_64-linux.session = import ./session/package.nix {
       pkgs = nixpkgs.legacyPackages.x86_64-linux; src = self;
     };
+    packages.x86_64-linux.login = import ./session/launcher.nix {
+      pkgs = nixpkgs.legacyPackages.x86_64-linux;
+      session = self.packages.x86_64-linux.session;
+    };
+    packages.x86_64-linux.sessionCheck =
+      let pkgs = nixpkgs.legacyPackages.x86_64-linux; in
+      pkgs.writeShellApplication {
+        name = "spaces-check";
+        runtimeInputs = with pkgs; [ sway wayland-utils python3 dbus ];
+        text = ''
+          exec dbus-run-session -- python3 -B ${./session/test_nested.py} "$1" --smoke
+        '';
+      };
     packages.x86_64-linux.file-drop = import ./file-drop/package.nix {
       pkgs = nixpkgs.legacyPackages.x86_64-linux;
     };
@@ -16,9 +29,12 @@
       demo = true;
     };
     nixosModules.session = { pkgs, lib, ... }:
-    let session = import ./session/package.nix { inherit pkgs; src = self; }; in {
-      services.displayManager.sessionPackages = lib.mkAfter [ session ];
-      environment.systemPackages = [ session ];
+    let
+      session = import ./session/package.nix { inherit pkgs; src = self; };
+      login = import ./session/launcher.nix { inherit pkgs session; };
+    in {
+      services.displayManager.sessionPackages = lib.mkAfter [ login ];
+      environment.systemPackages = [ session login ];
       security.pam.services.swaylock = {};
       security.polkit.enable = true;
       services.gnome.gnome-keyring.enable = true;
@@ -51,6 +67,7 @@
       in
       pkgs.mkShell {
         SPACES_DOCK_DEVSHELL = "1";
+        SPACES_CURSOR_PATH = "${pkgs.adwaita-icon-theme}/share/icons";
         SPACES_NESTED_LABWC = "${import ./session/nested-compositor.nix pkgs}/bin/labwc";
         SPACES_POLKIT_AGENT = "${pkgs.polkit_gnome}/libexec/polkit-gnome-authentication-agent-1";
         GI_TYPELIB_PATH = import ./session/typelib-path.nix pkgs;

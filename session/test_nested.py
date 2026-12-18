@@ -45,7 +45,7 @@ def find_window(node, app_id):
             return result
 
 
-def check_launcher(package):
+def check_launcher(package, smoke=False):
     launcher = package / "bin/spaces-session"
     with (
         tempfile.TemporaryDirectory(prefix="spaces-launch-") as folder,
@@ -102,14 +102,16 @@ def check_launcher(package):
             assert process.wait(timeout=10) == 0
 
         primary = "org.spacesos.Spaces"
-        session = start(stack, [launcher, "nested"], env)
-        outer = window(primary)
+        args = ["--disposable"] if smoke else []
+        session = start(stack, [launcher, "nested", *args], env)
+        outer = window("org.spacesos.Test" if smoke else primary)
         assert outer["fullscreen_mode"] and (
             outer["rect"]["width"],
             outer["rect"]["height"],
         ) == (1280, 800)
+        pattern = "spaces-test-*" if smoke else "spaces-nested/run-*"
         display = wait_for(
-            lambda: next(runtime.glob("spaces-nested/run-*/runtime/wayland-0"), None)
+            lambda: next(runtime.glob(pattern + "/runtime/wayland-0"), None)
         )
         nested_env = env | {
             "XDG_RUNTIME_DIR": str(display.parent),
@@ -125,6 +127,12 @@ def check_launcher(package):
 
         wait_for(correctly_scaled)
         activity = Path(".local/state/SpacesOS/arlo/activity.sqlite")
+        wait_for((display.parent / "spaces-shell-ready").is_file)
+        if smoke:
+            wait_for((display.parent.parent / "home" / activity).is_file)
+            close_window(outer, session)
+            assert not display.parent.exists()
+            return
         saved = root / "state/SpacesOS/nested" / activity
         wait_for(saved.is_file)
         subprocess.run([launcher, "nested"], env=env, check=True, timeout=5)
@@ -139,7 +147,10 @@ def check_launcher(package):
         close_window(test_window, disposable)
         assert not temporary.exists() and window(primary)["id"] == outer["id"]
         # The live login has a short runtime path and a compositor-owned socket.
-        surrounding = env | {"WAYLAND_DISPLAY": str(display), "XDG_CURRENT_DESKTOP": "Spaces"}
+        surrounding = env | {
+            "WAYLAND_DISPLAY": str(display),
+            "XDG_CURRENT_DESKTOP": "Spaces",
+        }
         candidate = start(stack, [launcher, "nested", "--candidate"], surrounding)
         candidate_display = wait_for(
             lambda: next(runtime.glob("spaces-candidate/run-*/runtime/wayland-0"), None)
@@ -160,5 +171,10 @@ def check_launcher(package):
 
 
 if __name__ == "__main__":
-    check_launcher(Path(sys.argv[1]).resolve(strict=True))
-    print("Passed fullscreen geometry, reuse, profile separation, close and reopen.")
+    smoke = sys.argv[2:] == ["--smoke"]
+    check_launcher(Path(sys.argv[1]).resolve(strict=True), smoke)
+    print(
+        "Passed disposable desktop startup at 150% and clean exit."
+        if smoke
+        else "Passed fullscreen geometry, reuse, profile separation, close and reopen."
+    )
