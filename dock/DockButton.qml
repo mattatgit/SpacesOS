@@ -26,12 +26,6 @@ AbstractButton {
     Keys.onReturnPressed: button.click()
     Keys.onEnterPressed: button.click()
 
-    MouseArea {
-        anchors.fill: parent
-        acceptedButtons: Qt.NoButton
-        cursorShape: Qt.PointingHandCursor
-    }
-
     Loader {
         parent: button.tooltipLayer
         active: button.tooltipLayer !== null && button.visible && button.tooltipVisible

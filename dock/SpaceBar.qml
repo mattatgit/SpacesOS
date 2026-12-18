@@ -45,59 +45,63 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         spacing: 8
         BarButton {
+            id: mark
             width: 32
             Accessible.name: qsTr("Spaces system menu")
             contentItem: Item {
                 Image { anchors.centerIn: parent; width: 18; height: 18; source: "assets/menu-spaces.svg" }
             }
-            onClicked: systemMenu.open()
-            BarMenu {
+            checked: systemMenu.opened || settingsMenu.opened
+            onClicked: systemMenu.present(mark)
+
+            readonly property var workspaceActions: [
+                [qsTr("Show Overview"), "overview", bar.desktop.navigation.inside],
+                [qsTr("Open Notes"), "notes", bar.desktop.personal],
+                [qsTr("Open Icon Browser"), "icons", bar.desktop.personal]
+            ]
+            function dispatch(action: string): void {
+                switch (action) {
+                case "settings": Qt.callLater(() => settingsMenu.present(mark)); break;
+                case "overview": bar.showOverview(); break;
+                case "notes": bar.launchNotes(); break;
+                case "icons": bar.launchViewer(); break;
+                case "fullscreen": bar.toggleFullscreen(); break;
+                case "exit": bar.exitSession(); break;
+                case "candidate":
+                    if (bar.desktop.loginSession && bar.desktop.personal)
+                        Quickshell.execDetached(["spaces-candidate"]);
+                    break;
+                default:
+                    if (bar.desktop.loginSession) Quickshell.execDetached(["spaces-control", action]);
+                }
+            }
+
+            SpacesMenu {
                 id: systemMenu
-                MenuItem { text: qsTr("Show Overview"); enabled: bar.desktop.navigation.inside; onTriggered: bar.showOverview() }
-                MenuSeparator {}
-                MenuItem {
-                    visible: !bar.desktop.independent; height: visible ? implicitHeight : 0
-                    text: bar.fullscreen ? qsTr("Leave Fullscreen") : qsTr("Enter Fullscreen")
-                    onTriggered: bar.toggleFullscreen()
-                }
-                MenuItem {
-                    visible: bar.desktop.independent; height: visible ? implicitHeight : 0
-                    enabled: bar.desktop.personal
-                    text: qsTr("Open Notes"); onTriggered: bar.launchNotes()
-                }
-                MenuItem {
-                    visible: bar.desktop.independent; height: visible ? implicitHeight : 0
-                    enabled: bar.desktop.personal
-                    text: qsTr("Open Icon Browser"); onTriggered: bar.launchViewer()
-                }
-                MenuItem {
-                    visible: bar.desktop.loginSession && bar.desktop.personal
-                    height: visible ? implicitHeight : 0
-                    text: qsTr("Open Spaces Candidate")
-                    onTriggered: Quickshell.execDetached(["spaces-candidate"])
-                }
-                Menu {
-                    id: controlsMenu
-                    title: qsTr("System")
-                    enabled: bar.desktop.loginSession
-                    Instantiator {
-                        model: [["Network & Wi-Fi", "wifi"], ["Sound", "audio"], ["Displays", "displays"],
-                                ["Battery", "battery"], ["Lock Screen", "lock"], ["Suspend", "suspend"],
-                                ["Restart…", "reboot"], ["Shut Down…", "poweroff"]]
-                        MenuItem {
-                            required property var modelData
-                            text: modelData[0]
-                            onTriggered: Quickshell.execDetached(["spaces-control", modelData[1]])
-                        }
-                        onObjectAdded: (index, item) => controlsMenu.insertItem(index, item)
-                        onObjectRemoved: (index, item) => controlsMenu.removeItem(item)
-                    }
-                }
-                MenuItem {
-                    text: bar.desktop.loginSession ? qsTr("End Spaces Session")
-                        : bar.desktop.independent ? bar.desktop.returnLabel : qsTr("Quit Spaces")
-                    onTriggered: bar.exitSession()
-                }
+                font.family: bar.desktop.fontFamily
+                width: bar.desktop.loginSession ? 104 : 160
+                entries: bar.desktop.loginSession ? [
+                    [qsTr("Settings"), "settings"], [qsTr("Sleep"), "suspend"],
+                    [qsTr("Restart"), "reboot"], [qsTr("Sign out"), "exit"],
+                    [qsTr("Shut down"), "poweroff"]
+                ] : bar.desktop.independent
+                    ? mark.workspaceActions.concat([[bar.desktop.returnLabel, "exit"]])
+                    : [mark.workspaceActions[0],
+                        [bar.fullscreen ? qsTr("Leave Fullscreen") : qsTr("Enter Fullscreen"), "fullscreen"],
+                        [qsTr("Quit Spaces"), "exit"]]
+                onChosen: action => mark.dispatch(action)
+            }
+            SpacesMenu {
+                id: settingsMenu
+                font.family: bar.desktop.fontFamily
+                width: 188
+                entries: mark.workspaceActions.concat([
+                    [qsTr("Open Spaces Candidate"), "candidate", bar.desktop.personal],
+                    [qsTr("Network & Wi-Fi"), "wifi"], [qsTr("Sound"), "audio"],
+                    [qsTr("Displays"), "displays"], [qsTr("Battery"), "battery"],
+                    [qsTr("Lock Screen"), "lock"]
+                ])
+                onChosen: action => mark.dispatch(action)
             }
         }
         BarButton {
