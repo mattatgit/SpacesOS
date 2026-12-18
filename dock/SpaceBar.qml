@@ -17,28 +17,28 @@ Rectangle {
     implicitHeight: 48
     color: "#40959595"
 
-    MouseArea { anchors.fill: parent; onPressed: bar.moveWindow() }
-    component BarButton: Button {
-        id: button
-        height: 32
-        leftPadding: 8; rightPadding: 8
-        font.family: bar.desktop.fontFamily; font.pixelSize: 14; font.weight: Font.Medium
-        hoverEnabled: true
-        contentItem: Text {
-            text: button.text; font: button.font; color: "white"
-            verticalAlignment: Text.AlignVCenter; horizontalAlignment: Text.AlignHCenter
-            textFormat: Text.PlainText
-        }
-        background: Rectangle {
-            radius: 4
-            color: button.hovered || button.down || button.checked ? "#33ffffff" : "transparent"
-            border.width: button.visualFocus ? 1 : 0; border.color: "white"
-        }
+    // Native Qt popups cancel the grab on the new button as they dismiss.
+    // Remember the old anchor only through that press and the ensuing ungrab.
+    property Item dismissedAnchor: null
+    function rememberDismissal(anchor: Item): void {
+        dismissedAnchor = anchor;
+        clearDismissal.restart();
+    }
+    Timer { id: clearDismissal; interval: 32; onTriggered: bar.dismissedAnchor = null }
+
+    MouseArea { anchors.fill: parent; enabled: !bar.desktop.independent; onPressed: bar.moveWindow() }
+    component BarButton: SpaceBarButton {
+        font.family: bar.desktop.fontFamily
+        height: bar.height
+        dismissed: bar.dismissedAnchor
     }
     component BarMenu: Menu {
+        required property SpaceBarButton ownerButton
+        parent: ownerButton.popupAnchor
         y: parent.height + 4
         popupType: Popup.Window
         font.family: bar.desktop.fontFamily
+        onClosed: bar.rememberDismissal(ownerButton)
     }
     Row {
         x: 16
@@ -52,7 +52,7 @@ Rectangle {
                 Image { anchors.centerIn: parent; width: 18; height: 18; source: "assets/menu-spaces.svg" }
             }
             checked: systemMenu.opened || settingsMenu.opened || screenshots.opened
-            onClicked: systemMenu.present(mark)
+            onActivated: systemMenu.present(mark)
 
             readonly property var workspaceActions: [
                 [qsTr("Show Overview"), "overview", bar.desktop.navigation.inside],
@@ -86,6 +86,7 @@ Rectangle {
 
             SpacesMenu {
                 id: systemMenu
+                onClosed: bar.rememberDismissal(mark)
                 font.family: bar.desktop.fontFamily
                 width: bar.desktop.loginSession ? 104 : 160
                 entries: bar.desktop.loginSession ? [
@@ -101,6 +102,7 @@ Rectangle {
             }
             SpacesMenu {
                 id: screenshots
+                onClosed: bar.rememberDismissal(mark)
                 font.family: bar.desktop.fontFamily
                 width: 252
                 entries: [
@@ -117,6 +119,7 @@ Rectangle {
             }
             SpacesMenu {
                 id: settingsMenu
+                onClosed: bar.rememberDismissal(mark)
                 font.family: bar.desktop.fontFamily
                 width: 188
                 entries: !bar.desktop.loginSession
@@ -135,14 +138,16 @@ Rectangle {
             text: bar.desktop.navigation.inside ? bar.desktop.navigation.activeSpace.title : qsTr("Spaces")
             font.weight: Font.DemiBold
             checked: bar.desktop.spacesOpen
-            onClicked: bar.desktop.spacesOpen = !bar.desktop.spacesOpen
+            onActivated: bar.desktop.spacesOpen = !bar.desktop.spacesOpen
         }
         BarButton {
+            id: recentButton
             visible: !bar.applicationMenu?.identity && bar.width > 540
             text: qsTr("Recents")
-            onClicked: recents.open()
+            onActivated: recents.open()
             BarMenu {
                 id: recents
+                ownerButton: recentButton
                 Instantiator {
                     model: bar.desktop.recentIds
                     MenuItem {
@@ -156,16 +161,18 @@ Rectangle {
             }
         }
         BarButton {
+            id: helpButton
             visible: !bar.applicationMenu?.identity && bar.width > 630
             text: qsTr("Help")
-            onClicked: help.open()
+            onActivated: help.open()
             BarMenu {
                 id: help
+                ownerButton: helpButton
                 Label {
                     padding: 12
                     text: bar.desktop.independent && !bar.desktop.loginSession
                         ? qsTr("Spaces menu → %1 closes this test desktop.\nDrag a dock divider to resize.").arg(bar.desktop.returnLabel)
-                        : bar.desktop.independent ? qsTr("Drag the title bar to move a window.\nDrag a window corner to resize.\nSuper + Shift + Esc ends the session.")
+                        : bar.desktop.independent ? qsTr("Drag a title bar or hold Super and drag anywhere in a window.\nDrag a window corner to resize.\nSuper + Shift + Esc ends the session.")
                         : qsTr("F11 toggles fullscreen.\nCtrl + Q quits Spaces.\nDrag a dock divider to resize.")
                 }
             }
@@ -184,9 +191,10 @@ Rectangle {
                 id: menuButton
                 required property var modelData
                 text: modelData.label
-                onClicked: exportedMenu.open()
+                onActivated: exportedMenu.open()
                 BarMenu {
                     id: exportedMenu
+                    ownerButton: menuButton
                     Instantiator {
                         model: menuButton.modelData.items
                         MenuItem {
@@ -221,6 +229,7 @@ Rectangle {
         }
         Item {
             width: 80; height: 32
+            anchors.verticalCenter: parent.verticalCenter
             visible: bar.desktop.navigation.inside
             Rectangle {
                 x: 8; anchors.verticalCenter: parent.verticalCenter
@@ -242,7 +251,7 @@ Rectangle {
             contentItem: Item {
                 Image { anchors.centerIn: parent; width: 16; height: 16; mirror: true; source: "assets/menu-sidebar.svg" }
             }
-            onClicked: bar.desktop.sidebarOpen = !bar.desktop.sidebarOpen
+            onActivated: bar.desktop.sidebarOpen = !bar.desktop.sidebarOpen
         }
     }
 }

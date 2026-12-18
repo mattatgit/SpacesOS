@@ -1,0 +1,76 @@
+--- a/src/input/cursor.c
++++ b/src/input/cursor.c
+@@ -620,4 +620,7 @@
+ }
+ 
++/* A drag must break a sequence of clicks, including on the same title. */
++static uint32_t last_click_button;
++
+ bool
+ cursor_process_motion(struct server *server, uint32_t time, double *sx, double *sy)
+@@ -660,6 +663,12 @@
+ 			 */
+ 			mousebind->pressed_in_context = false;
++			last_click_button = 0;
+ 			actions_run(seat->pressed.ctx.view, server,
+ 				&mousebind->actions, &seat->pressed.ctx);
++			/* The first motion may also be the last before release. */
++			if (server->input_mode == LAB_INPUT_STATE_MOVE) {
++				process_cursor_move(server, time);
++				return false;
++			}
+ 		}
+ 	}
+@@ -1012,4 +1021,5 @@
+ 			case MOUSE_ACTION_RELEASE:
+ 				break;
++			case MOUSE_ACTION_DOUBLECLICK: /* deferred title action */
+ 			case MOUSE_ACTION_CLICK:
+ 				if (mousebind->pressed_in_context) {
+@@ -1030,5 +1040,4 @@
+ {
+ 	static enum lab_node_type last_type;
+-	static uint32_t last_button;
+ 	static struct view *last_view;
+ 	static struct timespec last_click;
+@@ -1039,7 +1048,7 @@
+ 		(now.tv_nsec - last_click.tv_nsec) / 1000000;
+ 	last_click = now;
+-	if (last_button != button || last_view != ctx->view
++	if (last_click_button != button || last_view != ctx->view
+ 			|| last_type != ctx->type) {
+-		last_button = button;
++		last_click_button = button;
+ 		last_view = ctx->view;
+ 		last_type = ctx->type;
+@@ -1051,5 +1060,5 @@
+ 		 * double-click
+ 		 */
+-		last_button = 0;
++		last_click_button = 0;
+ 		last_view = NULL;
+ 		last_type = LAB_NODE_NONE;
+@@ -1083,10 +1092,6 @@
+ 			case MOUSE_ACTION_DRAG: /* fallthrough */
+ 			case MOUSE_ACTION_CLICK:
+-				/*
+-				 * DRAG and CLICK actions will be processed on
+-				 * the release event, unless the press event is
+-				 * counted as a DOUBLECLICK.
+-				 */
+-				if (!double_click) {
++				/* A fast second press can still start a move or resize. */
++				if (!double_click || mousebind->mouse_event == MOUSE_ACTION_DRAG) {
+ 					/* Swallow the press event */
+ 					consumed_by_frame_context |=
+@@ -1099,4 +1104,10 @@
+ 			case MOUSE_ACTION_DOUBLECLICK:
+ 				if (!double_click) {
++					continue;
++				}
++				/* Commit title double-click only on a stationary release.
++				 * Interactive grabs bypass process_release_mousebinding. */
++				if (mousebind->context == LAB_NODE_TITLE) {
++					mousebind->pressed_in_context = true;
+ 					continue;
+ 				}

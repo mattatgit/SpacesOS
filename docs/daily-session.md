@@ -27,9 +27,11 @@ Without a Print key, open **Settings → Screenshot…** or use **Screenshot…*
 
 ## Working with windows and Spaces
 
+The menu targets extend to the top edge of the screen. The active application's name is a label. Apps that export menus, such as Notes, show their commands next to that label.
+
 | Action | Control |
 | --- | --- |
-| Move or resize | Drag the title bar or a window edge. Super+left drag moves and Super+right drag resizes from inside a client. |
+| Move or resize | Drag the middle of the title bar or a window edge. Apps with their own headers decide which areas can move the window. Use Super+left drag inside a window to move it, or Super+right drag to resize it. |
 | Maximise or restore | Double-click the title bar. Right-click a decorated title bar for window actions. |
 | Minimise and recover a window | Use its minimise control or title-bar menu. Alt+Tab cycles windows in the Space, including minimised windows. |
 | Switch Space | Click the Space name or the dock picker. Super+1 selects Home and Super+2 selects Ithos Studio. |
