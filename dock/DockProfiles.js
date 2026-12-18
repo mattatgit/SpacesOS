@@ -37,16 +37,6 @@ var profiles = {
 var dragMinimum = 64;
 var dragMaximum = 80;
 
-function withPin(profile) {
-    const pitch = profile.icons[4][0] - profile.icons[3][0];
-    return Object.assign({}, profile, {
-        width: profile.width + pitch,
-        icons: profile.icons.slice(0, 5).concat(profile.icons.slice(4).map(
-            box => [box[0] + pitch, box[1], box[2]])),
-        dividers: [profile.dividers[0], profile.dividers[1] + pitch]
-    });
-}
-
 function supportsHeight(height) {
     return height === 56 || (height >= dragMinimum && height <= dragMaximum);
 }

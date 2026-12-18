@@ -106,7 +106,7 @@ Item {
         id: main
 
         dockState: view.dockState
-        profile: view.dockState.inkpad ? DockProfiles.withPin(view.profile) : view.profile
+        profile: view.profile
         tooltipFont: view.tooltipFont
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom

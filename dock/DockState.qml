@@ -21,7 +21,6 @@ QtObject {
         // A Firefox toplevel cannot establish that a ChatGPT tab is open.
         return personalTools && !!id && id !== "firefox" && homeWindowIds.includes(id);
     }
-    readonly property var inkpad: personalTools ? applications.find(app => app.inkpad) ?? null : null
     readonly property bool subDockOpen: spacesOpen || toolsOpen
     onSpacesOpenChanged: if (spacesOpen) toolsOpen = false
     onToolsOpenChanged: if (toolsOpen) spacesOpen = false
@@ -62,9 +61,6 @@ QtObject {
             break;
         case "tools":
             state.toolsOpen = state.applications.length > 0;
-            break;
-        case "inkpad":
-            if (inkpad) state.applicationRequested(inkpad.id);
             break;
         case "bin":
             state.binFull = !state.binFull;

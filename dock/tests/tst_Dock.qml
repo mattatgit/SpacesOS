@@ -97,41 +97,40 @@ Item {
             }
         }
 
-        function test_homePin_data() { return test_profiles_data(); }
-        function test_homePin(profile) {
+        function test_appsOnlyInTools_data() { return test_profiles_data(); }
+        function test_appsOnlyInTools(profile) {
             state.setProfile(profile.height);
-            const icon = Qt.resolvedUrl("../assets/tools.png");
+            const icon = Qt.resolvedUrl("../assets/menu-spaces.svg");
             state.applications = [{ id: "ink", name: "Inkpad", icon, inkpad: true },
                                   { id: "firefox", name: "ChatGPT", icon }];
             launches.clear();
             const dock = view.currentDock;
-            const pin = findChild(dock, "inkpad");
-            verify(pin.x >= findChild(dock, "tools").x + findChild(dock, "tools").width);
-            compare(dock.width, profile.width + dock.profile.icons[4][0] - dock.profile.icons[3][0]);
-            const mark = findChild(pin, "inkpad-indicator");
+            compare(dock.width, profile.width);
+            compare(dock.items.map(item => item.id), ["bot", "spaces", "people", "tools", "files", "settings", "bin"]);
+            state.activate("tools");
+            const app = findChild(view.currentDock, "launch-ink");
+            const mark = findChild(app, "launch-ink-indicator");
             verify(!mark.visible);
+            mouseClick(app);
+            compare(launches.count, 1);
+            compare(launches.signalArguments[0][0], "ink");
             state.homeWindowIds = ["ink", "firefox", "org.gnome.Nautilus"];
             verify(mark.visible);
             compare(mark.width, profile.height / 8);
             compare(mark.height, profile.height / 16);
             compare(mark.y, 0.875 * profile.height);
-            verify(findChild(dock, "files-indicator").visible);
-            mouseClick(pin);
-            compare(launches.count, 1);
-            compare(launches.signalArguments[0][0], "ink");
-            state.activate("tools");
-            const indicator = findChild(view.currentDock, "launch-ink-indicator");
-            verify(indicator.visible);
             verify(!findChild(view.currentDock, "launch-firefox-indicator").visible);
-            const point = indicator.mapToItem(view, indicator.width/2, indicator.height/2);
+            state.homeWindowIds = [];
+            verify(!mark.visible);
+            state.homeWindowIds = ["ink"];
+            const point = mark.mapToItem(view, mark.width/2, mark.height/2);
             mouseClick(view, point.x, point.y);
             compare(launches.count, 1);
             verify(!state.toolsOpen);
-            state.homeWindowIds = [];
-            verify(!mark.visible);
-            state.personalTools = false;
+            compare(view.currentDock, dock);
             compare(dock.width, profile.width);
-            verify(!state.inkpad);
+            verify(!findChild(dock, "inkpad"));
+            verify(!findChild(dock, "files-indicator"));
         }
 
         function test_toolsKeyboardAndReturn() {

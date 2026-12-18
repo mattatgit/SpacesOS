@@ -6,7 +6,7 @@ Item {
     required property DockState dockState
     required property string tooltipFont
     required property var profile
-    readonly property var baseItems: [
+    readonly property var items: [
         { id: "bot", label: "Arlo" },
         { id: "spaces", label: "Spaces" },
         { id: "people", label: "People" },
@@ -15,9 +15,6 @@ Item {
         { id: "settings", label: "Settings" },
         { id: "bin", label: "Bin" }
     ]
-    readonly property var items: dockState.inkpad
-        ? baseItems.slice(0, 4).concat([{ id: "inkpad", label: "Inkpad", icon: dockState.inkpad.icon }], baseItems.slice(4))
-        : baseItems
 
     objectName: "mainDock"
     implicitWidth: profile.width
@@ -57,7 +54,7 @@ Item {
             id: button
             required property int index
             required property var modelData
-            readonly property var box: dock.profile.icons[index] ?? [0, 0, 0]
+            readonly property var box: dock.profile.icons[index]
             readonly property bool isBin: modelData.id === "bin"
 
             // Divide inter-icon gaps evenly, reserving each divider's drag target.
@@ -109,13 +106,6 @@ Item {
             }
 
             contentItem: Item {
-                DockIndicator {
-                    objectName: button.objectName + "-indicator"
-                    x: artwork.x + (artwork.width - width) / 2
-                    dockHeight: dock.height
-                    visible: dock.dockState.hasWindow(button.modelData.id === "files" ? "org.gnome.Nautilus"
-                        : button.modelData.id === "inkpad" ? dock.dockState.inkpad?.id ?? "" : "")
-                }
                 Image {
                     id: artwork
                     objectName: button.objectName + "-artwork"
@@ -124,8 +114,7 @@ Item {
                     width: button.box[2]
                     height: width
                     fillMode: Image.PreserveAspectFit
-                    source: button.modelData.icon || "assets/" + (button.isBin ? "bin-full" : button.modelData.id) + ".png"
-                    sourceSize: button.modelData.id === "inkpad" ? Qt.size(96, 96) : Qt.size(-1, -1)
+                    source: "assets/" + (button.isBin ? "bin-full" : button.modelData.id) + ".png"
                     visible: !button.isBin || dock.dockState.binFull
                     scale: button.hovered ? 0.96 : 1
                     mipmap: true

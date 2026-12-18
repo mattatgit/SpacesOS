@@ -8,11 +8,11 @@ In Home, **Super+Enter** opens Console even if the dock has no focus. Click the 
 
 ## Using the dock
 
-Home pins Inkpad beside Tools when the current profile has its desktop entry. Both dock locations use the white Spaces menu mark until Inkpad has its own artwork. Centaur deployments with a release label use their generated launcher. Spaces adds a titlebar to their Inkpad document windows for minimise, maximise and close. If the pin is missing, check that Inkpad is installed in that profile. Nested test homes have separate per-user installations.
+Open **Home → Tools → Inkpad**. The white Spaces menu mark stands in for Inkpad until it has its own artwork. App launchers and running marks stay in Tools, leaving the main dock unchanged. Centaur deployments with a release label use their generated launcher. Spaces adds a titlebar to their Inkpad document windows for minimise, maximise and close. If the tool is missing, check that Inkpad is installed in that profile. Nested test homes have separate per-user installations.
 
 Click People for the Sidebar or Settings for the settings menu. In Tools or Spaces, click anywhere below the icons, including the gap at either corner of the screen, to return to the main dock. The boundary stays fixed while the icons lift. Drag either divider to resize.
 
-A white mark below an app means it has an open window in Home. Minimising keeps the mark. Closing the last window clears it even if a service stays running. The window tracker uses app IDs and observed workspace activation. On labwc, a window that has never had focus may have no known Space yet. A shared Firefox window cannot reliably identify a ChatGPT tab, so it gets no ChatGPT mark.
+In Tools, a white mark below an app means it has an open window in Home. Minimising keeps the mark. Closing the last window clears it even if a service stays running. The window tracker uses app IDs and observed workspace activation. On labwc, a window that has never had focus may have no known Space yet. A shared Firefox window cannot reliably identify a ChatGPT tab, so it gets no ChatGPT mark.
 
 ## Screenshots
 
