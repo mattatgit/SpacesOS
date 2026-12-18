@@ -21,7 +21,7 @@ DockState {
     onApplicationRequested: id => manager.launch(manager.current, id)
     onDevelopmentChanged: {
         toolsOpen = false;
-        sidebarOpen = development && !manager.status.viewing;
+        sidebarOpen = false;
     }
     property bool sidebarOpen: false
     readonly property bool personal: (!independent || workspaceConfirmed) && navigation.inside && navigation.activeSpace.id === "home"
@@ -65,7 +65,7 @@ DockState {
         remember(navigation.activeSpace.id);
         binFull = Quickshell.env("SPACES_DOCK_START_BIN") !== "empty";
     }
-    function leave(): void {
+    function showOverview(): void {
         spacesOpen = false;
         toolsOpen = false;
         sidebarOpen = false;

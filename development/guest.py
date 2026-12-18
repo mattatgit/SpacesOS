@@ -108,13 +108,19 @@ def request(msg):
         return {
             "boot": BOOT,
             "volume": VOLUME,
+            "snapshot": SOURCE.name,
             "uid": os.getuid(),
             "previous": json.loads(LAST.read_text()) if LAST.is_file() else None,
             "interfaces": sorted(p.name for p in Path("/sys/class/net").iterdir()),
         }
     if action == "check":
         task = str(uuid.UUID(msg["id"]))
-        if LAST.is_file() and (saved := json.loads(LAST.read_text()))["id"] == task:
+        if (
+            LAST.is_file()
+            and (saved := json.loads(LAST.read_text()))["id"] == task
+            and saved.get("snapshot") == SOURCE.name
+            and saved.get("boot") == BOOT
+        ):
             return saved
         start = time.monotonic()
         run = subprocess.run(
@@ -127,6 +133,7 @@ def request(msg):
         )
         result = {
             "id": task,
+            "snapshot": SOURCE.name,
             "exit": run.returncode,
             "output": run.stdout[-2048:],
             "seconds": time.monotonic() - start,

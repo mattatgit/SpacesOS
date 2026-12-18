@@ -11,15 +11,25 @@ nix --extra-experimental-features 'nix-command flakes' build .#session
 ./result/bin/spaces-session nested --disposable
 ```
 
-The usual GNOME launcher and the real login use the same QML when built from this revision. To keep the test volume, use the normal nested profile or the [candidate in a Spaces login](daily-session.md#working-on-spaces). A disposable launch intentionally removes its home at exit. Stop the guest before closing that session.
+The usual GNOME launcher and the real login use the same QML when built from this revision. To keep the test volume, use the normal nested profile or the [candidate in a Spaces login](daily-session.md#working-on-spaces). Closing a disposable session removes its entire profile, including the guest disk. Save any work you need outside this experiment.
 
 1. In Home, open **Spaces menu → Open Notes**, type a line and try **Edit → Insert Timestamp**.
 2. Choose **Spaces menu → Development Check… → Run check**. Dismiss the card and switch to Ithos Studio. The check starts Development as needed. Its target stays fixed. The activity and Home Notes disappear from the shared view.
 3. Return to Home. Click the check result in the bar or reopen **Development Check…** to see the actual test output. Choose **Enter Development** or use the third thumbnail in the Spaces dock. Super+1, Super+2 and Super+3 select Home, Ithos Studio and Development.
-4. The top-right Sidebar in Development controls this environment. **Start** boots it, **Connect** opens the command channel, and **Open Notes** does both as needed. Tools also opens guest Notes. Type a different line and insert a timestamp. The guest clock uses UTC. Switching Spaces leaves the document running.
-5. **Disconnect** closes the display and command channel. Reopen Notes to resume the same guest document. **Stop… → Stop Development** powers off the guest and discards unsaved Notes text. Return to Home and edit the first document. The Development volume and latest test receipt survive starting again.
+4. Development opens immediately. Entering it does not boot the guest. Choose **Open Notes** in its Sidebar, Spaces menu or Tools. The shell starts or reconnects the guest as needed. Type a line and use **Edit → Insert Timestamp**. The guest clock uses UTC.
+5. Switch Spaces, return and choose **Return to Notes**. Close the viewer and use **Open Notes** again. The document stays open in the running guest. Powering off loses unsaved text. Return to Home to edit its separate document.
 
-The first build includes an immutable guest image. If the helper is unavailable or KVM access is missing the check fails visibly. No command is run on the host in its place. A failed guest can be stopped from its Sidebar. If the helper itself has exited, reopen the candidate. Its private boot log and activity live under `$XDG_STATE_HOME/SpacesOS/development`, defaulting to `~/.local/state/SpacesOS/development` **inside that profile**. Keep the volume when troubleshooting. Do not start another writer against it.
+## Developer recovery
+
+For a recovery test, launch the package with the following flag.
+
+```sh
+SPACES_DEVELOPMENT_RECOVERY=1 ./result/bin/spaces-session nested --disposable
+```
+
+In Development, open the Sidebar while the guest is running. **Power off…** displays an unsaved-work warning. **Cancel** keeps Notes running. **Power off Development** confirms shutdown. This option is absent from normal launches. A timeout keeps the process handle and blocks another writer until exit is confirmed. Switching Spaces never powers off the guest.
+
+The first build includes an immutable guest image. Missing KVM access or an unavailable guest fails the check visibly. The shell never runs the requested check on the host. If the helper has exited, reopen the candidate. Its private boot log and activity live under `$XDG_STATE_HOME/SpacesOS/development`, defaulting to `~/.local/state/SpacesOS/development` inside the profile. Keep a persistent volume when troubleshooting and avoid starting another writer against it.
 
 ## What the shell knows
 
@@ -29,7 +39,7 @@ The first build includes an immutable guest image. If the helper is unavailable 
 | `ithos` | Sample shared UI, no participants | Host workspace, sample presentation | No personal launchers |
 | `development` | Private, local user controls lifecycle | Isolated runtime and private ext4 volume | Guest Notes and one supported check |
 
-`SpaceNavigation.qml` keeps presentation, selection and stable IDs. The workspace bridge resolves labwc names and waits for confirmation. Overview is a place to leave a Space. It is never an execution target. `SpaceManager.qml` exposes discovery, descriptions, current context, selection, application catalogues, launch and the small set of operations. The view observes lifecycle, connectivity and the personal result independently. The host process in `development/manager.py` owns the runtime and serialized command stream. Closing a panel, leaving a Space or changing context cannot rewrite work in flight. The experiment ends with the shell session. It does not resume a running process after logout.
+`SpaceNavigation.qml` keeps presentation, selection and stable IDs. The workspace bridge resolves labwc names and waits for confirmation. Show Overview switches to the empty workspace. It is never an execution target. `SpaceManager.qml` exposes discovery, descriptions, current context, selection, application catalogues, launch and the small set of operations. The view observes lifecycle, connectivity and the personal result independently. The host process in `development/manager.py` owns the runtime and serialized command stream. Closing a panel or switching Spaces cannot rewrite work in flight. The experiment ends with the shell session. It does not resume a running process after logout.
 
 The host reserves known personal clients and the guest viewer to their originating workspaces. Console's keyboard launcher checks the active workspace. The global menu checks focus and context again at invocation. Home Notes uses the existing D-Bus owner. The Development viewer routes one declared action over its command channel to the guest's own Notes bus. This mapping relies on having exactly one supported guest application. An application ID or workspace label is a routing hint. Neither authenticates the sender or provides isolation. Home and Ithos still share the host kernel, UID, filesystem, desktop bus and credentials. There is no general containment of an arbitrary host client. The private shell UI stays outside the guest display stream.
 
@@ -37,8 +47,8 @@ The host reserves known personal clients and the guest viewer to their originati
 
 * The guest has 2 vCPUs, 1,536 MiB RAM, one sparse 1 GiB writable disk and a read-only EROFS image containing its own Nix closure. No host-store, home, clipboard, keyring, agent, desktop socket or directory is mounted. The guest has no network interface beyond loopback. The launcher passes a minimal environment. The virtual serial ports carry bounded requests and an optional display stream. The local monitor and socket endpoints stay in a private host directory. The guest service runs as the unprivileged developer user on a private bus. Its shutdown request can power off this guest only.
 * The guest contains Python, Git, ripgrep and an explicit source snapshot of the four Arlo files needed by the suite. Rebuilding refreshes that snapshot. The guest has no live checkout, credentials, model or writable host tree. Sharing an immutable host store could reduce duplicated blocks but would expose unrelated paths and add a file-sharing boundary. Keep the closure image for now.
-* The explicit Home action authorises one operation. The host checks the initiating context and exact target. The guest maps a request ID to the fixed argument vector `python3 -B arlo/test_service.py` in the snapshot. It takes no caller-selected command, environment, path or arguments. Guest responses are size and time bounded. The manager checks task ID, boot ID, user and exit status. This proves routing under the tested setup, without attesting to a compromised guest.
-* The personal activity records initiating UID, interface, UUID, execution Space, permission, resource, visibility, timestamps, status and receipt. The private UI shows the latest check. Older records go to the history directory. Interrupted checks are marked as such on recovery. The guest atomically saves the last completed receipt and a volume identity independently. Arlo conversations and the settings service remain separate. There is no implicit agent authority.
+* The explicit Home action authorises one operation. The host checks the initiating context and exact target. The guest maps a request ID to the fixed argument vector `python3 -B arlo/test_service.py` in the snapshot. It takes no caller-selected command, environment, path or arguments. Guest responses are size and time bounded. The manager checks task ID, boot ID, user, exit status and the immutable Nix source identity. The exact runner advertises the snapshot before boot. The guest reports it on connection and with each receipt. A missing or different identity marks a saved result **Historical**. Run a new check to verify the current source. This proves routing under the tested setup, without attesting to a compromised guest.
+* The personal activity records initiating UID, interface, UUID, execution Space, permission, resource, visibility, timestamps, status and receipt. Only Home receives personal activity. The shell clears it on every context change, rejects stale responses by context number and requests a fresh result on return. The private UI shows the latest check. Older records go to the history directory. Interrupted checks are marked as such on recovery. The guest atomically saves the last completed receipt and a volume identity independently. Arlo conversations and the settings service remain separate. There is no implicit agent authority.
 * The owner lock, private directory and restricted operation set protect against accidents across sessions. Other programs running as the same host UID remain trusted, including the shell and viewer. The host can read the guest disk. The disk is neither encrypted separately nor backed up here. The display decoder, QEMU and guest software are security-sensitive. This experiment makes no production containment claim.
 
 ## Repeat the checks
@@ -51,7 +61,7 @@ SPACES_TEST_KVM=1 python3 -B development/test_manager.py
 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software scripts/dock test
 ```
 
-The fast suite rejects unsupported contexts, operations, unavailable runtimes and mismatched receipts. The opt-in test uses temporary storage. It checks for a KVM descriptor, a distinct kernel boot ID, loopback only, absence of a randomly named host marker, reconnect without reboot, and a new boot with the same volume ID and exact previous result. Only that measurement harness deliberately times the same suite on the host, separately from its guest request.
+The fast suite covers invalid contexts and operations, failed shutdown, unavailable runtimes, stale receipts, source identity and the Home activity boundary. The opt-in test uses temporary storage. It checks for a KVM descriptor, a distinct kernel boot ID, loopback only, absence of a randomly named host marker, reconnect without reboot, and a new boot with the same volume ID and exact previous result. Only that measurement harness deliberately times the same suite on the host, separately from its guest request.
 
 ## Framework observations
 
