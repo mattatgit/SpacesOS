@@ -6,7 +6,7 @@ In Home, drag a dock divider up to 80 px. Click **Arlo**, the first dock item, t
 
 Press Escape with a draft, switch Spaces, then return to Home and click Arlo again. An ordinary click starts with a blank, focused input. The previous exchange stays in History and supplies no context to a new request. Keep the composer open to ask a follow-up in the same conversation. Switching away during a request hides the composer and keeps its result in Home.
 
-Click your portrait or press Ctrl+H, then choose **Conversations** in History to resume an earlier chat or unsent draft. A draft without a sent request appears with a **Draft** prefix. Empty inputs stay out of History. **New** or Ctrl+N starts another conversation. Working requests offer **Cancel** and failed, cancelled or interrupted requests offer **Retry**. Human messaging remains in the upper-right Sidebar. Files still opens in its own window.
+Click your portrait or press Ctrl+H, then choose **Conversations** in History to resume an earlier chat or unsent draft. Arlo’s robot appears in place of the portrait when an account image is unavailable. A draft without a sent request appears with a **Draft** prefix. Empty inputs stay out of History. **New** or Ctrl+N starts another conversation. Working requests offer **Cancel** and failed, cancelled or interrupted requests offer **Retry**. Human messaging remains in the upper-right Sidebar. Files still opens in its own window.
 
 A divider drag operates on the same setting. The authored sizes are 56, 64 and 80 logical pixels, with integer interpolation from 64 through 80. If you resize the dock after a change, that activity loses its Undo action. Returning to the same number by dragging also counts as a later edit.
 

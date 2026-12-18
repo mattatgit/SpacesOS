@@ -52,6 +52,11 @@ Item {
             tryVerify(() => findChild(view, "arlo-field").activeFocus);
         }
         function test_realClickAndHomeBoundary() {
+            const fallback = findChild(view.currentDock, "arlo-fallback");
+            verify(fallback.visible);
+            verify(fallback.source.toString().endsWith("assets/bot.png"));
+            tryCompare(fallback, "status", Image.Ready);
+            compare(fallback.width, 48);
             keyClick(Qt.Key_Escape);
             const bot = findChild(view, "bot");
             service.personal = false;

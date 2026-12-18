@@ -28,6 +28,7 @@ TestCase {
         compare(PersonalTools.catalogue([app])[0].id, app.id);
         verify(PersonalTools.catalogue([app])[0].inkpad);
         compare(PersonalTools.catalogue([Object.assign({}, app, { id: "unrelated" })]).length, 0);
-        compare(PersonalTools.catalogue([Object.assign({}, app, { icon: "" })]).length, 0);
+        verify(PersonalTools.catalogue([Object.assign({}, app, { icon: "" })])[0].inkpad);
+        compare(PersonalTools.catalogue([{ id: "", name: "Inkpad" }]).length, 0);
     }
 }

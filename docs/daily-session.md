@@ -8,7 +8,7 @@ In Home, **Super+Enter** opens Console even if the dock has no focus. Click the 
 
 ## Using the dock
 
-Home pins Inkpad beside Tools when the current profile has its desktop entry and icon. Centaur deployments with a release label use the generated launcher and artwork. If the pin is missing, check that Inkpad is installed in that profile. Nested test homes have separate per-user installations.
+Home pins Inkpad beside Tools when the current profile has its desktop entry. Both dock locations use the white Spaces menu mark until Inkpad has its own artwork. Centaur deployments with a release label use their generated launcher. Spaces adds a titlebar to their Inkpad document windows for minimise, maximise and close. If the pin is missing, check that Inkpad is installed in that profile. Nested test homes have separate per-user installations.
 
 Click People for the Sidebar or Settings for the settings menu. In Tools or Spaces, click anywhere below the icons, including the gap at either corner of the screen, to return to the main dock. The boundary stays fixed while the icons lift. Drag either divider to resize.
 

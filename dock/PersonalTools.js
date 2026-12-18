@@ -6,8 +6,8 @@ function catalogue(entries) {
     if (browser)
         result.push({ id: browser.id, name: "ChatGPT", icon: find("chatgpt")?.icon || browser.icon });
     // Centaur deployments append a release label and have a stable, generated ID.
-    const inkpad = entries.find(entry => entry.icon && /^Inkpad$/i.test(entry.name))
-        || entries.find(entry => entry.icon && /^org\.centaur\.App[0-9a-f]{32}$/.test(entry.id)
+    const inkpad = entries.find(entry => entry.id && /^Inkpad$/i.test(entry.name))
+        || entries.find(entry => /^org\.centaur\.App[0-9a-f]{32}$/.test(entry.id)
             && /^Inkpad[ -].+/i.test(entry.name));
     const available = [
         find("org.gnome.Console"),

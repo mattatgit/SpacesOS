@@ -20,7 +20,10 @@ DockState {
         if (!personal) return [];
         const installed = PersonalTools.catalogue(DesktopEntries.applications.values);
         return installed.map(entry => ({ id: entry.id, name: entry.name, inkpad: !!entry.inkpad,
-            icon: entry.icon.startsWith("/") ? "file://" + entry.icon : Quickshell.iconPath(entry.icon) }));
+            // The deployment icon belongs to Centaur. Share the menu mark
+            // between the Home pin and Tools until Inkpad has its own artwork.
+            icon: entry.inkpad ? Qt.resolvedUrl("assets/menu-spaces.svg")
+                : entry.icon.startsWith("/") ? "file://" + entry.icon : Quickshell.iconPath(entry.icon) }));
     }
     onApplicationRequested: desktopId => {
         if (!personal || !applications.some(app => app.id === desktopId)) return;

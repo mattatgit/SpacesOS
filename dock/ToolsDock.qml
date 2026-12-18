@@ -47,6 +47,7 @@ Item {
                     anchors.verticalCenterOffset: (dock.height - button.height) / 2 - (dock.returnHovered ? 4 : 0)
                     width: dock.iconSize; height: width
                     source: button.modelData.icon
+                    sourceSize: button.modelData.inkpad ? Qt.size(96, 96) : Qt.size(-1, -1)
                     fillMode: Image.PreserveAspectFit; mipmap: true
                     scale: button.hovered ? 0.96 : 1
                     Behavior on scale { NumberAnimation { duration: 100 } }

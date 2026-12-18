@@ -27,6 +27,9 @@
     <windowRule identifier="org.gnome.Nautilus"><action name="SendToDesktop" to="1" follow="no" /></windowRule>
     <windowRule identifier="org.spacesos.filedrop"><action name="SendToDesktop" to="1" follow="no" /></windowRule>
     <windowRule identifier="org.centaur.Gtk4"><action name="SendToDesktop" to="1" follow="no" /></windowRule>
+    <!-- The generated Inkpad client hides its GTK titlebar. Keep normal
+         compositor controls for its document windows, including unnamed ones. -->
+    <windowRule identifier="org.centaur.App*" title="*Inkpad*" serverDecoration="yes" />
     <windowRule identifier="firefox"><action name="SendToDesktop" to="1" follow="no" /></windowRule>
     <windowRule identifier="org.spacesos.Notes"><action name="SendToDesktop" to="1" follow="no" /></windowRule>
   </windowRules>

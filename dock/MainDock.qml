@@ -125,6 +125,7 @@ Item {
                     height: width
                     fillMode: Image.PreserveAspectFit
                     source: button.modelData.icon || "assets/" + (button.isBin ? "bin-full" : button.modelData.id) + ".png"
+                    sourceSize: button.modelData.id === "inkpad" ? Qt.size(96, 96) : Qt.size(-1, -1)
                     visible: !button.isBin || dock.dockState.binFull
                     scale: button.hovered ? 0.96 : 1
                     mipmap: true
