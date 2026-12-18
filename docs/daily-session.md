@@ -6,6 +6,25 @@ Boot the generation that includes Spaces. At GDM, select your user, open the gea
 
 In Home, **Super+Enter** opens Console even if the dock has no focus. Click the Spaces mark and choose **Sign out** to return to GDM. Choose **GNOME** from the gear to use the fallback desktop. GDM can remember your own last selection. The module leaves the configured default alone.
 
+## Using the dock
+
+Home pins Inkpad beside Tools when the current profile has its desktop entry and icon. Centaur deployments with a release label use the generated launcher and artwork. If the pin is missing, check that Inkpad is installed in that profile. Nested test homes have separate per-user installations.
+
+Click People for the Sidebar or Settings for the settings menu. In Tools or Spaces, click anywhere below the icons, including the gap at either corner of the screen, to return to the main dock. The boundary stays fixed while the icons lift. Drag either divider to resize.
+
+A white mark below an app means it has an open window in Home. Minimising keeps the mark. Closing the last window clears it even if a service stays running. The window tracker uses app IDs and observed workspace activation. On labwc, a window that has never had focus may have no known Space yet. A shared Firefox window cannot reliably identify a ChatGPT tab, so it gets no ChatGPT mark.
+
+## Screenshots
+
+| Shortcut | Capture |
+| --- | --- |
+| Print | Drag to select an area. Escape cancels without saving or copying. |
+| Shift+Print | Capture the screen immediately. |
+| Ctrl+Print | Capture the screen with the pointer, including an open menu or tooltip. |
+| Alt+Print | Capture the focused window when its bounds are available. The packaged labwc session currently prompts for an area. |
+
+Without a Print key, open **Settings → Screenshot…** or use **Screenshot…** directly in the nested desktop’s Spaces menu. The menu’s pointer option gives you three seconds to move back to the target. Each capture saves a new PNG under **Pictures/Screenshots** and copies the image to the session clipboard. Both stay inside the current profile. A disposable profile loses its captures on exit.
+
 ## Working with windows and Spaces
 
 | Action | Control |
@@ -15,6 +34,7 @@ In Home, **Super+Enter** opens Console even if the dock has no focus. Click the 
 | Minimise and recover a window | Use its minimise control or title-bar menu. Alt+Tab cycles windows in the Space, including minimised windows. |
 | Switch Space | Click the Space name or the dock picker. Super+1 selects Home and Super+2 selects Ithos Studio. |
 | Return to an application | Switch back to its originating Space. Its windows keep their positions during the login. |
+| Return to the Space menus | Click exposed wallpaper. Windows remain in place. Click a window to restore its keyboard focus and menus. |
 | Show Overview | Spaces mark → Settings → Show Overview. The compositor moves to an empty overview workspace. Choose a Space to return. |
 | Open My Devices | Select Home, then the far-right Sidebar button. The private view is enabled only after the compositor confirms Home. |
 | Return from Tools or the Space picker | Click the strip below the icons or press Escape. |

@@ -33,7 +33,7 @@ Rectangle {
             width: parent.width; height: card.titleHeight; spacing: 0
             Text { text: qsTr("History"); Layout.leftMargin: 4; Layout.fillWidth: true; font.family: card.family; font.pixelSize: 16; font.bold: true; color: "#171717" }
             Link {
-                text: qsTr("Conversations"); visible: (card.controller?.threads.length || 0) > 1
+                text: qsTr("Conversations"); visible: (card.controller?.threads.length || 0) > 0
                 onClicked: history.open()
                 Menu {
                     id: history
@@ -44,14 +44,14 @@ Rectangle {
                         MenuItem {
                             required property var modelData
                             text: modelData.title.replace(/&/g, "&&")
-                            onTriggered: { card.controller.send("open", {thread:modelData.id}); card.closed(); }
+                            onTriggered: { card.controller.selectConversation(modelData.id); card.closed(); }
                         }
                         onObjectAdded: (i,obj) => history.insertItem(i,obj)
                         onObjectRemoved: (i,obj) => history.removeItem(obj)
                     }
                 }
             }
-            Link { text: qsTr("New"); enabled: !!card.controller?.threadId; onClicked: { card.controller.send("new"); card.closed(); } }
+            Link { text: qsTr("New"); enabled: !!card.controller?.threadId; onClicked: { card.controller.selectConversation(0); card.closed(); } }
             Link { text: qsTr("Done"); onClicked: card.closed() }
         }
         Text {

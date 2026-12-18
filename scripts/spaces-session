@@ -18,6 +18,9 @@ if [[ $mode == nested && $# == 0 && ${XDG_CURRENT_DESKTOP:-} == Spaces ]]; then
     set -- --candidate
 fi
 unset SPACES_CANDIDATE
+if [[ $mode == nested && ${1:-} == --disposable && ${XDG_CURRENT_DESKTOP:-} == Spaces ]]; then
+    export SPACES_CANDIDATE=1
+fi
 # Match GNOME's logical size. Both labwc and Qt apply the output scale.
 export XCURSOR_THEME="${XCURSOR_THEME:-Adwaita}" XCURSOR_SIZE="${XCURSOR_SIZE:-24}"
 if [[ -n ${SPACES_CURSOR_PATH:-} ]]; then

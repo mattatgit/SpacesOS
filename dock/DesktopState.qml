@@ -19,7 +19,7 @@ DockState {
     applications: {
         if (!personal) return [];
         const installed = PersonalTools.catalogue(DesktopEntries.applications.values);
-        return installed.map(entry => ({ id: entry.id, name: entry.name,
+        return installed.map(entry => ({ id: entry.id, name: entry.name, inkpad: !!entry.inkpad,
             icon: entry.icon.startsWith("/") ? "file://" + entry.icon : Quickshell.iconPath(entry.icon) }));
     }
     onApplicationRequested: desktopId => {
@@ -51,6 +51,8 @@ DockState {
         sidebarOpen = false;
         toolsOpen = false;
     }
+    personalTools: personal
+    onPeopleRequested: if (navigation.inside) sidebarOpen = !sidebarOpen
     onFilesRequested: {
         if (!personal) return;
         const folder = independent && Quickshell.env("SPACES_NESTED") === "1"

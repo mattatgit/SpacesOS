@@ -10,6 +10,8 @@ QtObject {
     property int epoch: 0
     property int serial: 0
     property int draftSerial: 0
+    property int selectionSerial: 0
+    property bool pendingNew: false
     property int threadId: 0
     property string draft: ""
     property string error: ""
@@ -30,11 +32,24 @@ QtObject {
     function changeContext(): void {
         ++epoch;
         opened = false;
+        pendingNew = false;
         tasks = []; threads = []; draft = ""; threadId = 0;
         error = personal && stopped ? offlineMessage : "";
         send("context", {space: personal ? "home" : "unavailable"});
     }
     onPersonalChanged: changeContext()
+    function selectConversation(id: int): void {
+        if (!personal) return;
+        // Clear the old exchange before the first visible frame. Ignore
+        // snapshots from earlier edits until this selection is acknowledged.
+        threadId = 0;
+        draft = "";
+        tasks = [];
+        pendingNew = !online && !id;
+        if (!online) return;
+        error = "";
+        selectionSerial = id ? send("open", {thread: id}) : send("new");
+    }
     function edit(text: string): void {
         draft = text;
         draftSerial = send("draft", {text});
@@ -60,9 +75,10 @@ QtObject {
         if (!online) {
             online = true;
             send("context", {space: personal ? "home" : "unavailable"});
+            if (pendingNew) selectConversation(0);
             return;
         }
-        if (data.epoch !== epoch || !personal || data.thread === undefined) return;
+        if (data.epoch !== epoch || !personal || data.thread === undefined || data.serial < selectionSerial) return;
         threadId = data.thread;
         if (data.serial >= draftSerial) draft = data.draft;
         if (JSON.stringify(tasks) !== JSON.stringify(data.tasks)) tasks = data.tasks;
@@ -76,6 +92,7 @@ QtObject {
         stdout: SplitParser { onRead: line => arlo.receive(line) }
         onExited: {
             arlo.online = false;
+            arlo.selectionSerial = 0;
             arlo.draft = "";
             arlo.tasks = []; arlo.threads = []; arlo.threadId = 0;
             arlo.stopped = true;

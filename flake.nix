@@ -81,7 +81,7 @@
         packages = with pkgs; [
           cmake
           git
-          grim
+          grim slurp wlr-randr xdg-user-dirs libnotify
           gjs
           glib
           gtk3

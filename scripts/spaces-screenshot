@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""Capture locally. Never silently expand an ambiguous area to the full output."""
+
+from datetime import datetime
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+
+
+def pictures():
+    folder = subprocess.run(
+        ["xdg-user-dir", "PICTURES"], capture_output=True, text=True
+    )
+    path = Path(folder.stdout.strip())
+    if folder.returncode or not path.is_absolute() or path == Path.home():
+        path = Path.home() / "Pictures"
+    return path / "Screenshots"
+
+
+def scale():
+    # wl_output rounds 150% up to 2. Use the actual fractional output scale.
+    try:
+        data = subprocess.check_output(["wlr-randr", "--json"], timeout=2)
+        return max(float(o["scale"]) for o in json.loads(data) if o["enabled"])
+    except (OSError, subprocess.SubprocessError, KeyError, ValueError, TypeError):
+        return None
+
+
+def capture(mode):
+    args = ["grim", "-l", "2"]
+    if mode == "pointer":
+        args.append("-c")
+    elif mode in ("area", "window"):
+        geometry = ""
+        if mode == "window":
+            helper = Path(__file__).resolve().parents[1] / "session/focused-geometry.js"
+            result = subprocess.run(["gjs", helper], text=True, capture_output=True)
+            if result.returncode == 0:
+                geometry = result.stdout.strip()
+        if not geometry:
+            selection = subprocess.run(["slurp"], stdout=subprocess.PIPE, text=True)
+            if selection.returncode or not selection.stdout.strip():
+                return
+            geometry = selection.stdout.strip()
+        args.extend(["-g", geometry])
+    elif mode != "screen":
+        raise ValueError("Choose area, screen, pointer or window.")
+
+    factor = scale()
+    if factor:
+        args.extend(["-s", str(factor)])
+    data = subprocess.check_output([*args, "-"], timeout=15)
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError("No PNG received.")
+
+    directory = pictures()
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("Screenshot %Y-%m-%d at %H.%M.%S")
+    with tempfile.NamedTemporaryFile(
+        dir=directory, prefix=stamp + "-", suffix=".png", delete=False
+    ) as image:
+        image.write(data)
+    subprocess.run(
+        ["wl-copy", "--type", "image/png"], input=data, check=True, timeout=10
+    )
+
+
+if __name__ == "__main__":
+    try:
+        if sys.argv[2:] == ["--delay"]:
+            time.sleep(3)
+        capture(sys.argv[1])
+    except (IndexError, OSError, ValueError, subprocess.SubprocessError) as error:
+        subprocess.run(["notify-send", "Screenshot failed", str(error)], check=False)
+        sys.exit(1)

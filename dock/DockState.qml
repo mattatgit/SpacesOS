@@ -14,7 +14,14 @@ QtObject {
     property bool binFull: true
     property bool spacesOpen: false
     property bool toolsOpen: false
+    property bool personalTools: true
     property var applications: []
+    property var homeWindowIds: []
+    function hasWindow(id: string): bool {
+        // A Firefox toplevel cannot establish that a ChatGPT tab is open.
+        return personalTools && !!id && id !== "firefox" && homeWindowIds.includes(id);
+    }
+    readonly property var inkpad: personalTools ? applications.find(app => app.inkpad) ?? null : null
     readonly property bool subDockOpen: spacesOpen || toolsOpen
     onSpacesOpenChanged: if (spacesOpen) toolsOpen = false
     onToolsOpenChanged: if (toolsOpen) spacesOpen = false
@@ -22,6 +29,8 @@ QtObject {
 
     signal applicationRequested(string desktopId)
     signal filesRequested()
+    signal peopleRequested()
+    signal settingsRequested()
     signal createSpaceRequested()
 
     function setProfile(height: int): bool {
@@ -36,14 +45,26 @@ QtObject {
     function activate(id: string): void {
         switch (id) {
         case "bot":
-            if (arlo?.personal) arlo.opened = true;
+            if (arlo?.personal && !arlo.opened) {
+                arlo.selectConversation(0);
+                arlo.opened = true;
+            }
             break;
         case "spaces":
             if (arlo) arlo.opened = false;
             state.spacesOpen = true;
             break;
+        case "people":
+            state.peopleRequested();
+            break;
+        case "settings":
+            state.settingsRequested();
+            break;
         case "tools":
             state.toolsOpen = state.applications.length > 0;
+            break;
+        case "inkpad":
+            if (inkpad) state.applicationRequested(inkpad.id);
             break;
         case "bin":
             state.binFull = !state.binFull;

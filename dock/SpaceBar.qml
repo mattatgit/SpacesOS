@@ -51,7 +51,7 @@ Rectangle {
             contentItem: Item {
                 Image { anchors.centerIn: parent; width: 18; height: 18; source: "assets/menu-spaces.svg" }
             }
-            checked: systemMenu.opened || settingsMenu.opened
+            checked: systemMenu.opened || settingsMenu.opened || screenshots.opened
             onClicked: systemMenu.present(mark)
 
             readonly property var workspaceActions: [
@@ -59,9 +59,17 @@ Rectangle {
                 [qsTr("Open Notes"), "notes", bar.desktop.personal],
                 [qsTr("Open Icon Browser"), "icons", bar.desktop.personal]
             ]
+            Connections {
+                target: bar.desktop
+                function onSettingsRequested(): void {
+                    if (settingsMenu.visible) settingsMenu.close();
+                    else settingsMenu.present(mark);
+                }
+            }
             function dispatch(action: string): void {
                 switch (action) {
                 case "settings": Qt.callLater(() => settingsMenu.present(mark)); break;
+                case "screenshots": Qt.callLater(() => screenshots.present(mark)); break;
                 case "overview": bar.showOverview(); break;
                 case "notes": bar.launchNotes(); break;
                 case "icons": bar.launchViewer(); break;
@@ -85,17 +93,36 @@ Rectangle {
                     [qsTr("Restart"), "reboot"], [qsTr("Sign out"), "exit"],
                     [qsTr("Shut down"), "poweroff"]
                 ] : bar.desktop.independent
-                    ? mark.workspaceActions.concat([[bar.desktop.returnLabel, "exit"]])
+                    ? mark.workspaceActions.concat([[qsTr("Screenshot…"), "screenshots"], [bar.desktop.returnLabel, "exit"]])
                     : [mark.workspaceActions[0],
                         [bar.fullscreen ? qsTr("Leave Fullscreen") : qsTr("Enter Fullscreen"), "fullscreen"],
                         [qsTr("Quit Spaces"), "exit"]]
                 onChosen: action => mark.dispatch(action)
             }
             SpacesMenu {
+                id: screenshots
+                font.family: bar.desktop.fontFamily
+                width: 252
+                entries: [
+                    [qsTr("Select area     ·     Print"), "area"],
+                    [qsTr("Full screen     ·     Shift + Print"), "screen"],
+                    [qsTr("Include pointer in 3s     ·     Ctrl + Print"), "pointer"],
+                    [qsTr("Window or area     ·     Alt + Print"), "window"]
+                ]
+                onChosen: action => {
+                    const args = ["spaces-screenshot", action];
+                    if (action === "pointer") args.push("--delay");
+                    Quickshell.execDetached(args);
+                }
+            }
+            SpacesMenu {
                 id: settingsMenu
                 font.family: bar.desktop.fontFamily
                 width: 188
-                entries: mark.workspaceActions.concat([
+                entries: !bar.desktop.loginSession
+                    ? mark.workspaceActions.concat([[qsTr("Screenshot…"), "screenshots"]])
+                    : mark.workspaceActions.concat([
+                    [qsTr("Screenshot…"), "screenshots"],
                     [qsTr("Open Spaces Candidate"), "candidate", bar.desktop.personal],
                     [qsTr("Network & Wi-Fi"), "wifi"], [qsTr("Sound"), "audio"],
                     [qsTr("Displays"), "displays"], [qsTr("Battery"), "battery"],

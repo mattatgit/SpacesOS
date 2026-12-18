@@ -10,6 +10,10 @@ Item {
     readonly property var profile: DockProfiles.atHeight(dockState.profile)
     readonly property Item currentDock: dockState.arloOpen ? commandInput : dockState.spacesOpen ? spaces : dockState.toolsOpen ? tools : main
     readonly property alias returnTarget: returnArea
+    // The resting artwork defines a fixed boundary. Hover lift must never
+    // move the hit region or expose an application under the pointer.
+    readonly property int returnHeight: dockState.subDockOpen
+        ? edgeInset + (dockState.toolsOpen ? tools.height - tools.hitHeight : spaces.height - spaces.hitHeight) : 0
     implicitWidth: Math.max(main.implicitWidth, spaces.implicitWidth, tools.implicitWidth)
     readonly property Item activityTarget: activity.visible ? activity : null
     property real availableHeight: 480
@@ -102,12 +106,12 @@ Item {
         id: main
 
         dockState: view.dockState
-        profile: view.profile
+        profile: view.dockState.inkpad ? DockProfiles.withPin(view.profile) : view.profile
         tooltipFont: view.tooltipFont
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: view.edgeInset
-        visible: !view.dockState.subDockOpen && opacity > 0
+        visible: !view.dockState.subDockOpen && (!view.dockState.arloOpen || opacity > 0)
         enabled: !view.dockState.arloOpen
         opacity: view.dockState.arloOpen ? 0 : 1
         Behavior on opacity {
@@ -146,10 +150,12 @@ Item {
         id: returnArea
 
         objectName: "spacesReturn"
-        anchors.left: view.currentDock.left
-        anchors.right: view.currentDock.right
+        z: 10
+        anchors.left: parent.left
+        anchors.right: parent.right
         anchors.bottom: parent.bottom
-        height: view.edgeInset + 4 * spaces.sizeFactor
+        height: view.returnHeight
+        preventStealing: true
         hoverEnabled: true
         visible: view.dockState.subDockOpen
 

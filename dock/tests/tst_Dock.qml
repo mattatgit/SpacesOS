@@ -22,6 +22,8 @@ Item {
             state.setProfile(64);
             state.binFull = true;
             state.applications = [];
+            state.personalTools = true;
+            state.homeWindowIds = [];
             state.toolsOpen = false;
             state.spacesOpen = false;
             state.navigation.restore("home");
@@ -46,6 +48,91 @@ Item {
         }
 
         SignalSpy { id: launches; target: state; signalName: "applicationRequested" }
+
+        SignalSpy { id: people; target: state; signalName: "peopleRequested" }
+        SignalSpy { id: settings; target: state; signalName: "settingsRequested" }
+        SignalSpy { id: selections; target: state.navigation; signalName: "entered" }
+
+        function test_singleDispatch() {
+            for (const [name, spy] of [["people", people], ["settings", settings]]) {
+                const button = findChild(view.currentDock, name);
+                spy.clear();
+                for (const x of [1, button.width / 2, button.width - 1, button.width / 2])
+                    mouseClick(button, x, button.height / 2);
+                compare(spy.count, 4);
+            }
+        }
+
+        function test_returnBand_data() { return test_profiles_data(); }
+        function test_returnBand(profile) {
+            state.setProfile(profile.height);
+            state.applications = [{id: "sample", name: "Sample", icon: Qt.resolvedUrl("../assets/tools.png")}];
+            for (const sub of ["tools", "spaces"]) {
+                state.activate(sub);
+                const top = view.height - view.edgeInset - profile.height + Math.ceil(profile.height * 52 / 64);
+                const band = view.returnTarget;
+                compare(band.width, view.width);
+                compare(band.y, top);
+                const icon = sub === "tools" ? findChild(view.currentDock, "launch-sample")
+                                             : findChild(view.currentDock, "space-ithos");
+                const center = icon.mapToItem(view, icon.width / 2, 0).x;
+                launches.clear();
+                selections.clear();
+                for (const [x, y] of [[0,top], [center,top], [center,top + 4], [view.width/2,top+2],
+                                      [view.width-1,top], [1,view.height-1], [center,view.height-1],
+                                      [view.width-1,view.height-1]]) {
+                    if (!state.subDockOpen) state.activate(sub);
+                    mouseMove(view, x, y);
+                    compare(band.y, top);
+                    mouseClick(view, x, y);
+                    verify(!state.subDockOpen);
+                    compare(view.returnHeight, 0);
+                    compare(launches.count, 0);
+                    compare(selections.count, 0);
+                }
+                state.activate(sub);
+                mouseClick(view, center, top - 1);
+                compare(sub === "tools" ? launches.count : selections.count, 1);
+                mouseClick(band);
+            }
+        }
+
+        function test_homePin_data() { return test_profiles_data(); }
+        function test_homePin(profile) {
+            state.setProfile(profile.height);
+            const icon = Qt.resolvedUrl("../assets/tools.png");
+            state.applications = [{ id: "ink", name: "Inkpad", icon, inkpad: true },
+                                  { id: "firefox", name: "ChatGPT", icon }];
+            launches.clear();
+            const dock = view.currentDock;
+            const pin = findChild(dock, "inkpad");
+            verify(pin.x >= findChild(dock, "tools").x + findChild(dock, "tools").width);
+            compare(dock.width, profile.width + dock.profile.icons[4][0] - dock.profile.icons[3][0]);
+            const mark = findChild(pin, "inkpad-indicator");
+            verify(!mark.visible);
+            state.homeWindowIds = ["ink", "firefox", "org.gnome.Nautilus"];
+            verify(mark.visible);
+            compare(mark.width, profile.height / 8);
+            compare(mark.height, profile.height / 16);
+            compare(mark.y, 0.875 * profile.height);
+            verify(findChild(dock, "files-indicator").visible);
+            mouseClick(pin);
+            compare(launches.count, 1);
+            compare(launches.signalArguments[0][0], "ink");
+            state.activate("tools");
+            const indicator = findChild(view.currentDock, "launch-ink-indicator");
+            verify(indicator.visible);
+            verify(!findChild(view.currentDock, "launch-firefox-indicator").visible);
+            const point = indicator.mapToItem(view, indicator.width/2, indicator.height/2);
+            mouseClick(view, point.x, point.y);
+            compare(launches.count, 1);
+            verify(!state.toolsOpen);
+            state.homeWindowIds = [];
+            verify(!mark.visible);
+            state.personalTools = false;
+            compare(dock.width, profile.width);
+            verify(!state.inkpad);
+        }
 
         function test_toolsKeyboardAndReturn() {
             state.applications = [{id: "sample", name: "Sample", icon: Qt.resolvedUrl("../assets/tools.png")}];
@@ -102,6 +189,7 @@ Item {
         }
 
         function test_mainDockHover(profile) {
+            state.applications = [{ id: "test", name: "Test", icon: "assets/files.png" }];
             state.setProfile(profile.height);
             const dock = findChild(view, "mainDock");
             const tools = findChild(dock, "tools");
@@ -113,7 +201,7 @@ Item {
             mouseClick(tools);
             mouseMove(view, 8, 8);
             tryCompare(artwork, "scale", 1);
-            verify(findChild(dock, "tooltip-tools") === null);
+            tryVerify(() => findChild(dock, "tooltip-tools") === null);
         }
 
         function test_pointerAndBin() {

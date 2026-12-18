@@ -100,6 +100,41 @@ class ActivityTests(unittest.TestCase):
             self.store.snapshot(self.thread)["tasks"][-1]["state"], "failed"
         )
 
+    def test_blank_composer_after_restart_preserves_drafts_and_context(self):
+        for _ in range(3):
+            self.send("new")
+        self.assertEqual(self.service.thread, self.thread)
+        self.assertEqual(self.store.snapshot(self.thread)["threads"], [])
+        self.service.finish(self.ask("Dock size?"), {"op": "read"}, "")
+        self.send("draft", text="continue")
+        self.send("new")
+        draft = self.service.thread
+        self.service.handle(dict(action="draft", epoch=1, thread=draft, text="later"))
+
+        recovered = Store(self.path)
+        self.addCleanup(recovered.db.close)
+        service = Service(recovered, queue.Queue())
+        service.handle(dict(action="context", space="home", epoch=2))
+        self.assertEqual(service.thread, draft)
+        for _ in range(5):
+            service.handle(dict(action="new", epoch=2))
+        blank = service.thread
+        snapshot = recovered.snapshot(blank)
+        self.assertEqual((snapshot["draft"], snapshot["tasks"]), ("", []))
+        self.assertEqual([t["id"] for t in snapshot["threads"]], [draft, self.thread])
+        self.assertEqual(
+            recovered.db.execute("SELECT count(*) FROM threads").fetchone()[0], 3
+        )
+        with recovered.transaction():
+            _, _, context = recovered.begin(blank, "What size?")
+            self.assertEqual(context, [])
+        for thread, text in [(draft, "later"), (self.thread, "continue")]:
+            service.handle(dict(action="open", epoch=2, thread=thread))
+            self.assertEqual(recovered.snapshot(service.thread)["draft"], text)
+        with recovered.transaction():
+            _, _, history = recovered.begin(self.thread, "continue")
+            self.assertEqual(len(history), 1)
+
     def test_recovery_drafts_history_and_no_replay(self):
         self.send("draft", text="private draft")
         self.send("new")

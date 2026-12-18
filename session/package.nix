@@ -6,7 +6,7 @@ let
   paths = with pkgs; [ bash coreutils dbus gjs glib gtk3 gtk3.dev labwc nautilus quickshell nix util-linux
     python3 (import ../arlo/model.nix { inherit pkgs; })
     brightnessctl gnome-console kanshi libsecret mako networkmanager pavucontrol swayidle swaylock
-    systemd upower wdisplays wireplumber wl-clipboard xdg-utils zenity gawk ];
+    systemd upower wdisplays wireplumber grim slurp wlr-randr xdg-user-dirs libnotify wl-clipboard xdg-utils zenity gawk ];
 in
 pkgs.runCommand "spaces-wayland-session" {
   nativeBuildInputs = [ pkgs.makeWrapper ];
