@@ -26,7 +26,7 @@ The top bar and dock reserve room for maximised windows. The desktop uses labwc 
 
 Home also offers conversational dock settings with persistent activity and undo. [Try Arlo](arlo.md).
 
-The [Development experiment](independent-space.md) adds one private guest. Its Sidebar controls connection and shutdown. Switching Spaces leaves the guest running.
+The [Development experiment](independent-space.md) adds one private guest. Open Notes or run a Development Check from Home to start it on demand. Switching Spaces leaves the guest running.
 
 ## Working on Spaces
 

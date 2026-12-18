@@ -27,6 +27,12 @@ class Runtime:
     def __init__(self, directory, runner):
         self.directory = directory
         self.runner = runner
+        self.stopping = False
+        # Read the source identity from this exact Nix runner even while offline.
+        manifest = Path(runner).parent.parent / "snapshot-id" if runner else None
+        self.snapshot = (
+            manifest.read_text().strip() if manifest and manifest.is_file() else None
+        )
         self.process = self.channel = self.viewer = self.hello = None
 
     @property
@@ -45,10 +51,16 @@ class Runtime:
             raise
 
     def start(self):
+        if self.stopping:
+            raise RuntimeError(
+                "Shutdown is incomplete. Wait for exit or retry recovery."
+            )
         if self.alive:
             return
         if not self.runner or not os.access(self.runner, os.X_OK):
             raise RuntimeError("Development is unavailable. Check the guest package.")
+        if not self.snapshot:
+            raise RuntimeError("Development source identity is unavailable.")
         if not os.access("/dev/kvm", os.R_OK | os.W_OK):
             raise RuntimeError("Development requires access to KVM.")
         self.disconnect()
@@ -96,6 +108,10 @@ class Runtime:
             raise
 
     def connect(self):
+        if self.stopping:
+            raise RuntimeError(
+                "Shutdown is incomplete. Wait for exit or retry recovery."
+            )
         if self.channel and self.alive and self.hello:
             return
         self.start()
@@ -104,6 +120,8 @@ class Runtime:
             info = self.request("hello")
             for key in ("boot", "volume"):
                 uuid.UUID(str(info[key]))
+            if not self.snapshot or info.get("snapshot") != self.snapshot:
+                raise RuntimeError("Development source differs from this build.")
             if info["uid"] != 1000 or info["interfaces"] != ["lo"]:
                 raise RuntimeError(
                     "Unexpected guest identity or network configuration."
@@ -117,19 +135,26 @@ class Runtime:
         self.connect()
         self.request("notes")
         if self.viewer and self.viewer.poll() is None:
-            return
+            try:
+                self.viewer.stdin.write(b"present\n")
+                self.viewer.stdin.flush()
+                return
+            except BrokenPipeError:
+                self.viewer.wait(timeout=4)
         with self.socket("screen") as stream:
             stream.setblocking(True)
             self.viewer = subprocess.Popen(
                 ["gjs", HERE / "viewer.js", str(stream.fileno())],
                 pass_fds=(stream.fileno(),),
-                stdin=subprocess.DEVNULL,
+                stdin=subprocess.PIPE,
             )
 
     def disconnect(self):
         if self.viewer and self.viewer.poll() is None:
             self.viewer.terminate()
             self.viewer.wait(timeout=4)
+        if self.viewer:
+            self.viewer.stdin.close()
         self.viewer = None
         if self.channel:
             self.channel.close()
@@ -138,9 +163,10 @@ class Runtime:
     def stop(self):
         if self.alive:
             try:
-                self.connect()
-                self.request("stop")
-                self.process.wait(timeout=12)
+                if not self.stopping:
+                    self.connect()
+                    self.request("stop")
+                    self.process.wait(timeout=12)
             finally:
                 if self.alive:
                     self.process.terminate()
@@ -151,17 +177,23 @@ class Runtime:
         try:
             self.stop()
         finally:
-            self.process = None
-            if hasattr(self, "dirfd"):
+            # Keep ownership and the process handle across timeouts, including
+            # a failed forced shutdown. Do not reopen the volume until poll confirms exit.
+            self.stopping = self.alive
+            if not self.stopping:
+                self.process = None
+            if not self.stopping and hasattr(self, "dirfd"):
                 os.close(self.dirfd)
                 del self.dirfd
 
 
 class Manager:
-    def __init__(self, runtime, emit):
+    def __init__(self, runtime, emit, *, recovery=False):
         self.runtime = runtime
+        self.recovery = recovery
         self.emit = emit
         self.context = ""
+        self.epoch = 0
         self.error = ""
         self.busy = False
         self.file = runtime.directory / "activity.json"
@@ -173,16 +205,24 @@ class Manager:
 
     def report(self, state=None):
         vm = self.runtime
-        self.emit(
-            dict(
-                state=state or ("Running" if vm.alive else "Stopped"),
-                connected=bool(vm.alive and vm.hello),
-                viewing=bool(vm.viewer and vm.viewer.poll() is None),
-                busy=self.busy,
-                error=self.error,
-                task=self.task,
-            )
+        if self.context not in ("home", TARGET):
+            self.emit(dict(epoch=self.epoch, error="", busy=False))
+            return
+        data = dict(
+            epoch=self.epoch,
+            state=state or ("Running" if vm.alive else "Stopped"),
+            connected=bool(vm.alive and vm.hello),
+            viewing=bool(vm.viewer and vm.viewer.poll() is None),
+            busy=self.busy,
+            error=self.error,
         )
+        if self.context == "home" and self.task:
+            receipt = self.task.get("result") or {}
+            historical = not vm.snapshot or self.task.get("snapshot") != vm.snapshot
+            if self.task["state"] == "Passed" or "exit" in receipt:
+                historical |= receipt.get("snapshot") != vm.snapshot
+            data["task"] = dict(self.task, historical=historical)
+        self.emit(data)
 
     def record(self, state, result=None):
         self.task.update(state=state, result=result, updated=time.time())
@@ -205,6 +245,7 @@ class Manager:
             origin="home/development-activity",
             space=TARGET,
             operation="arlo-tests",
+            snapshot=self.runtime.snapshot,
             resource="guest-snapshot/arlo",
             permission="run-test-suite",
             visibility="personal",
@@ -216,7 +257,9 @@ class Manager:
         self.record("Running")
         result = vm.request("check", id=task_id)
         if (
-            result.get("id") != task_id
+            not vm.snapshot
+            or result.get("snapshot") != vm.snapshot
+            or result.get("id") != task_id
             or result.get("boot") != vm.hello["boot"]
             or result.get("uid") != vm.hello["uid"]
             or type(result.get("exit")) is not int
@@ -229,44 +272,30 @@ class Manager:
         action = msg.get("action")
         if action == "context":
             self.context = msg.get("space")
+            self.epoch = msg.get("epoch", self.epoch + 1)
+            self.error = ""
+            self.report()
             return
         vm = self.runtime
         self.error = ""
         self.busy = True
         try:
+            if msg.get("epoch", self.epoch) != self.epoch:
+                raise RuntimeError("Space context changed.")
             if msg.get("space") != TARGET:
                 raise RuntimeError("Unknown execution Space.")
             if action == "check" and self.context == "home":
                 self.run_check()
-            elif self.context == TARGET and action in (
-                "start",
-                "connect",
-                "disconnect",
-                "stop",
-                "notes",
-                "timestamp",
-            ):
-                self.report(
-                    {
-                        "notes": "Opening Notes",
-                        "start": "Starting",
-                        "connect": "Connecting",
-                        "stop": "Stopping",
-                    }.get(action)
-                )
-                if action == "notes":
-                    vm.open_notes()
-                elif action == "timestamp":
-                    if not vm.viewer or vm.viewer.poll() is not None:
-                        raise RuntimeError("Open Development Notes first.")
-                    vm.request("timestamp")
-                else:
-                    {
-                        "start": vm.start,
-                        "connect": vm.connect,
-                        "disconnect": vm.disconnect,
-                        "stop": vm.close,
-                    }[action]()
+            elif self.context == TARGET and action == "notes":
+                self.report("Opening Notes")
+                vm.open_notes()
+            elif self.context == TARGET and action == "timestamp":
+                if not vm.viewer or vm.viewer.poll() is not None:
+                    raise RuntimeError("Open Development Notes first.")
+                vm.request("timestamp")
+            elif self.context == TARGET and action == "stop" and self.recovery:
+                self.report("Stopping")
+                vm.close()
             else:
                 raise RuntimeError("Operation unavailable in this Space.")
         except (
@@ -295,7 +324,11 @@ def main():
     lock = (directory / "owner.lock").open("a")
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     vm = Runtime(directory, os.getenv("SPACES_DEVELOPMENT_RUNNER"))
-    controller = Manager(vm, lambda obj: print(json.dumps(obj), flush=True))
+    controller = Manager(
+        vm,
+        lambda obj: print(json.dumps(obj), flush=True),
+        recovery=os.getenv("SPACES_DEVELOPMENT_RECOVERY") == "1",
+    )
     controller.report()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:
@@ -313,19 +346,27 @@ def main():
                         line, buffer = buffer.split(b"\n", 1)
                         controller.handle(json.loads(line))
                 if vm.process and not vm.alive:
+                    recovering = vm.stopping
                     vm.close()
-                    vm.process = None
-                    controller.error = "Development stopped unexpectedly."
+                    controller.error = (
+                        "" if recovering else "Development stopped unexpectedly."
+                    )
                     controller.report()
                 if vm.viewer and vm.viewer.poll() is not None:
                     if vm.viewer.returncode:
                         controller.error = (
                             "The Notes display disconnected. Reopen Notes to retry."
                         )
+                    vm.viewer.stdin.close()
                     vm.viewer = None
                     controller.report()
     finally:
-        vm.close()
+        try:
+            vm.close()
+        finally:
+            # Keep owner.lock until even a slow QEMU has released the disk.
+            if vm.alive:
+                vm.process.wait()
 
 
 if __name__ == "__main__":

@@ -1,19 +1,18 @@
 { nixpkgs, microvm, system }:
 let
+  pkgs = nixpkgs.legacyPackages.${system};
+  snapshot = pkgs.runCommand "development-source" {} ''
+    mkdir -p $out/arlo
+    cp ${../arlo/test_service.py} $out/arlo/test_service.py
+    cp ${../arlo/service.py} $out/arlo/service.py
+    cp ${../arlo/store.py} $out/arlo/store.py
+    cp ${../arlo/provider.py} $out/arlo/provider.py
+  '';
   guest = nixpkgs.lib.nixosSystem {
     inherit system;
     modules = [
       microvm.nixosModules.microvm
-      ({ pkgs, ... }:
-        let
-          snapshot = pkgs.runCommand "development-source" {} ''
-            mkdir -p $out/arlo
-            cp ${../arlo/test_service.py} $out/arlo/test_service.py
-            cp ${../arlo/service.py} $out/arlo/service.py
-            cp ${../arlo/store.py} $out/arlo/store.py
-            cp ${../arlo/provider.py} $out/arlo/provider.py
-          '';
-        in {
+      ({ ... }: {
         networking.hostName = "spaces-development";
         system.stateVersion = "26.05";
         networking.useDHCP = false;
@@ -84,4 +83,10 @@ let
       })
     ];
   };
-in guest.config.microvm.declaredRunner
+in pkgs.symlinkJoin {
+  name = "spaces-development";
+  paths = [ guest.config.microvm.declaredRunner ];
+  postBuild = ''
+    echo ${builtins.baseNameOf (toString snapshot)} > "$out/snapshot-id"
+  '';
+}

@@ -21,7 +21,7 @@ DockState {
     onApplicationRequested: id => manager.launch(manager.current, id)
     onDevelopmentChanged: {
         toolsOpen = false;
-        sidebarOpen = development && !manager.status.viewing;
+        sidebarOpen = false;
     }
     property bool sidebarOpen: false
     readonly property bool personal: (!independent || workspaceConfirmed) && navigation.inside && navigation.activeSpace.id === "home"

@@ -10,6 +10,8 @@ Rectangle {
     readonly property var task: personal ? manager.activity : null
     property bool confirming: false
     onVisibleChanged: confirming = false
+    onPersonalChanged: confirming = false
+    onStatusChanged: if (status.state !== "Running") confirming = false
     implicitHeight: body.implicitHeight + 40
     radius: 16
     color: "#f2fafafa"
@@ -67,13 +69,22 @@ Rectangle {
         }
         Copy {
             text: panel.personal ? qsTr("Run the Arlo tests on the source snapshot in SpacesOS Development.")
-                : qsTr("Private environment  ·  %1").arg(!panel.status.busy && panel.status.connected ? qsTr("Connected") : panel.status.state)
+                : panel.status.state === "Opening Notes" ? qsTr("Opening Notes…")
+                : panel.status.state === "Stopping" ? qsTr("Powering off…")
+                : qsTr("Your Notes document stays open when you switch Spaces.")
             color: "#565b56"
         }
         Copy {
             visible: !!panel.task
             font.weight: Font.DemiBold
-            text: panel.task ? qsTr("Arlo tests  ·  %1").arg(panel.task.state) : ""
+            text: !panel.task ? "" : panel.task.historical
+                ? qsTr("Historical result  ·  %1").arg(panel.task.state)
+                : qsTr("Arlo tests  ·  %1").arg(panel.task.state)
+        }
+        Copy {
+            visible: !!panel.task?.historical
+            text: qsTr("This check belongs to a different or unknown source snapshot. Run it again for this build.")
+            color: "#565b56"
         }
         Copy {
             visible: text.length > 0
@@ -90,7 +101,7 @@ Rectangle {
         }
         Copy {
             visible: panel.confirming
-            text: qsTr("Stopping closes Notes and discards unsaved text. The development volume is kept.")
+            text: qsTr("Powering off closes Notes. Unsaved text will be lost.")
         }
         Flow {
             width: body.width; spacing: 8
@@ -106,19 +117,12 @@ Rectangle {
             }
             Action {
                 visible: !panel.personal && !panel.confirming
-                primary: true; text: qsTr("Open Notes")
+                primary: true; text: panel.status.viewing ? qsTr("Return to Notes") : qsTr("Open Notes")
                 onClicked: panel.manager.launch("development", "notes")
             }
             Action {
-                visible: !panel.personal && !panel.confirming
-                text: panel.status.connected ? qsTr("Disconnect")
-                    : panel.status.state === "Stopped" ? qsTr("Start") : qsTr("Connect")
-                onClicked: panel.manager.send("development", panel.status.connected ? "disconnect"
-                    : panel.status.state === "Stopped" ? "start" : "connect")
-            }
-            Action {
-                visible: !panel.personal && panel.status.state === "Running"
-                text: panel.confirming ? qsTr("Stop Development") : qsTr("Stop…")
+                visible: !panel.personal && panel.manager.recovery && panel.status.state === "Running"
+                text: panel.confirming ? qsTr("Power off Development") : qsTr("Power off…")
                 onClicked: {
                     if (panel.confirming) panel.manager.send("development", "stop");
                     panel.confirming = !panel.confirming;

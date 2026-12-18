@@ -12,7 +12,10 @@ QtObject {
     property var status: ({state: "Unavailable", connected: false, busy: true})
     property bool ready: false
     property bool activityOpen: false
-    readonly property var activity: desktop.personal ? status.task : null
+    readonly property bool recovery: Quickshell.env("SPACES_DEVELOPMENT_RECOVERY") === "1"
+    property int epoch: 0
+    property var personalTask: null
+    readonly property var activity: desktop.personal && current === "home" ? personalTask : null
     readonly property var personalTools: PersonalTools.catalogue(DesktopEntries.applications.values)
         .map(entry => ({id: entry.id, name: entry.name,
             icon: entry.icon.startsWith("/") ? "file://" + entry.icon : Quickshell.iconPath(entry.icon)}))
@@ -54,33 +57,43 @@ QtObject {
     function send(id: string, action: string): void {
         if (!ready || status.busy || id !== "development") return;
         if (action === "check" ? current !== "home" : current !== id) return;
-        service.write(JSON.stringify({space: id, action}) + "\n");
+        if (!["notes", "timestamp", "check"].includes(action) && !(recovery && action === "stop")) return;
+        service.write(JSON.stringify({space: id, action, epoch}) + "\n");
     }
     function context(): void {
+        // A synchronous guest request can still be running when the compositor
+        // switches. Invalidate queued replies before requesting the new context.
+        ++epoch;
+        personalTask = null;
         activityOpen = false;
-        if (ready) service.write(JSON.stringify({action: "context", space: current}) + "\n");
+        status = {state: "", busy: !ready, connected: false, viewing: false};
+        if (ready) service.write(JSON.stringify({action: "context", space: current, epoch}) + "\n");
+    }
+    function receive(data: var): void {
+        if (!ready) {
+            ready = true;
+            context();
+            return;
+        }
+        if (data.epoch !== epoch || (current !== "home" && current !== "development")) return;
+        const opening = status.state === "Opening Notes";
+        personalTask = current === "home" ? data.task ?? null : null;
+        status = {state: data.state, connected: data.connected, viewing: data.viewing,
+                  busy: data.busy, error: data.error};
+        if (current === "development") {
+            if (status.error) desktop.sidebarOpen = true;
+            else if (opening && status.viewing) desktop.sidebarOpen = false;
+        }
     }
     onCurrentChanged: context()
     readonly property Process service: Process {
         command: ["python3", "-B", Quickshell.shellPath("../development/manager.py")]
         running: manager.desktop.independent
         stdinEnabled: true
-        stdout: SplitParser {
-            onRead: line => {
-                const opening = manager.status.state === "Opening Notes";
-                manager.status = JSON.parse(line);
-                if (opening && manager.status.viewing && manager.current === "development")
-                    manager.desktop.sidebarOpen = false;
-                if (!manager.ready) {
-                    manager.ready = true;
-                    manager.context();
-                }
-                if (manager.status.error && manager.current === "development")
-                    manager.desktop.sidebarOpen = true;
-            }
-        }
+        stdout: SplitParser { onRead: line => manager.receive(JSON.parse(line)) }
         onExited: {
             manager.ready = false;
+            manager.personalTask = null;
             manager.status = {state: "Unavailable", connected: false, busy: true,
                 error: qsTr("The Development helper stopped. Reopen Spaces to reconnect.")};
         }

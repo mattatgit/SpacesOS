@@ -187,7 +187,8 @@ Rectangle {
         spacing: 8
         BarButton {
             visible: bar.desktop.personal && !!bar.desktop.manager.activity && bar.width > (bar.desktop.candidate ? 1080 : 820)
-            text: qsTr("Check · %1").arg(bar.desktop.manager.activity?.state ?? "")
+            text: bar.desktop.manager.activity?.historical ? qsTr("Check · Historical")
+                : qsTr("Check · %1").arg(bar.desktop.manager.activity?.state ?? "")
             onClicked: {
                 bar.desktop.sidebarOpen = false;
                 bar.desktop.manager.activityOpen = !bar.desktop.manager.activityOpen;
