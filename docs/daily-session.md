@@ -4,7 +4,7 @@
 
 Boot the generation that includes Spaces. At GDM, select your user, open the gear and choose **Spaces OS** before entering your password. The password login starts the regular user keyring. In Home, open **Tools** for ChatGPT, Console, Centaur GTK4, Wormhole, Files and Inkpad. Each appears when installed. ChatGPT opens chatgpt.com in a new Firefox window using the current browser profile. Wormhole uses the installed desktop entry and reopens its existing window. Closing the window keeps the receiver running. Ctrl+Q quits it. LocalSend appears only when Wormhole is absent. Personal applications and transfers are available from Home.
 
-**Super+Enter** opens Console even if the dock has no focus. Click the Spaces mark and choose **End Spaces Session** to return to GDM. Choose **GNOME** from the gear to use the fallback desktop. GDM can remember your own last selection. The module leaves the configured default alone.
+In Home, **Super+Enter** opens Console even if the dock has no focus. Click the Spaces mark and choose **End Spaces Session** to return to GDM. Choose **GNOME** from the gear to use the fallback desktop. GDM can remember your own last selection. The module leaves the configured default alone.
 
 ## Working with windows and Spaces
 

@@ -67,6 +67,7 @@ Rectangle {
                 }
                 MenuItem {
                     visible: bar.desktop.independent; height: visible ? implicitHeight : 0
+                    enabled: bar.desktop.personal
                     text: qsTr("Open Icon Browser"); onTriggered: bar.launchViewer()
                 }
                 MenuItem {

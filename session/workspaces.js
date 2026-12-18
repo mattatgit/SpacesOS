@@ -9,6 +9,12 @@ const group = manager.list_workspace_groups()[0];
 if (!group || !group.list_workspaces().some(ws => ids.has(ws.get_name())))
     throw new Error('Spaces workspaces unavailable');
 
+if (ARGV[0] === 'console') {
+    if (group.get_active_workspace()?.get_name() === 'Home')
+        Gio.Subprocess.new(['kgx'], Gio.SubprocessFlags.NONE);
+    imports.system.exit(0);
+}
+
 function report() {
     print(ids.get(group.get_active_workspace()?.get_name()) ?? 'unknown');
 }
