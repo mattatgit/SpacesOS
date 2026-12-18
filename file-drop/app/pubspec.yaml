@@ -104,7 +104,19 @@ dependency_overrides:
 flutter:
   uses-material-design: true
 
+  fonts:
+    - family: Inter Tight
+      fonts:
+        - asset: assets/wormhole/InterTight-Variable.ttf
+    - family: Inter
+      fonts:
+        - asset: assets/wormhole/Inter-Medium.ttf
+          weight: 500
+
   assets:
+    - assets/wormhole/plane.png
+    - assets/wormhole/online.png
+    - assets/wormhole/offline.png
     - assets/img/
     - assets/web/
     - assets/CHANGELOG.md

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:localsend_app/file_drop/lan/text_transfer.dart';
 import 'package:localsend_app/file_drop/lan/transport.dart';
+import 'package:localsend_app/file_drop/style.dart';
 import 'package:window_manager/window_manager.dart';
 
 class TextComposer extends StatefulWidget {
@@ -25,16 +26,16 @@ class TextComposer extends StatefulWidget {
 class _TextComposerState extends State<TextComposer> with WindowListener {
   final _editor = TextEditingController();
   final _focus = FocusNode();
-  ReceivedText? _copied;
-  ReceivedText? _dismissed;
+  bool _copied = false;
+  bool _dismissed = false;
+  bool _showPastedPreview = false;
   bool _busy = false;
   bool _sent = false;
   String? _error;
   int _revision = 0;
   Timer? _restoreDraft;
 
-  ReceivedText? get _preview =>
-      widget.received != _dismissed ? widget.received : null;
+  ReceivedText? get _preview => _dismissed ? null : widget.received;
 
   bool get _canAct =>
       !_busy &&
@@ -45,6 +46,19 @@ class _TextComposerState extends State<TextComposer> with WindowListener {
     super.initState();
     windowManager.addListener(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => onWindowFocus());
+  }
+
+  @override
+  void didUpdateWidget(TextComposer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Two receipts may contain identical text. Every delivery needs its own Copy action.
+    if (!identical(widget.received, oldWidget.received)) {
+      _restoreDraft?.cancel();
+      _copied = false;
+      _dismissed = false;
+      _sent = false;
+      _error = null;
+    }
   }
 
   @override
@@ -68,7 +82,7 @@ class _TextComposerState extends State<TextComposer> with WindowListener {
       _revision++;
       _sent = false;
       _error = null;
-      _dismissed = text.isEmpty ? _copied : widget.received;
+      _dismissed = text.isNotEmpty || _copied;
     });
   }
 
@@ -84,12 +98,12 @@ class _TextComposerState extends State<TextComposer> with WindowListener {
       if (preview != null) {
         await Clipboard.setData(ClipboardData(text: preview.text));
         if (mounted && widget.received == preview) {
-          _copied = preview;
+          _copied = true;
           _restoreDraft?.cancel();
           if (_editor.text.isNotEmpty) {
             _restoreDraft = Timer(const Duration(seconds: 1), () {
               if (mounted && _preview == preview) {
-                setState(() => _dismissed = preview);
+                setState(() => _dismissed = true);
               }
             });
           }
@@ -98,12 +112,13 @@ class _TextComposerState extends State<TextComposer> with WindowListener {
         await widget.send(_editor.text);
         if (mounted && revision == _revision) {
           _editor.clear();
+          _showPastedPreview = false;
           _dismissed = _copied;
           _sent = true;
         }
       }
     } catch (error) {
-      if (mounted && revision == _revision) {
+      if (mounted && revision == _revision && preview == _preview) {
         _error = preview != null
             ? 'Couldn’t copy. Try again.'
             : error is PeerResponse && error.status == 404
@@ -117,6 +132,12 @@ class _TextComposerState extends State<TextComposer> with WindowListener {
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
     final key = event.logicalKey;
+    if (event is KeyDownEvent &&
+        _showPastedPreview &&
+        key != LogicalKeyboardKey.enter &&
+        key != LogicalKeyboardKey.numpadEnter) {
+      _showEditor();
+    }
     if ((key != LogicalKeyboardKey.enter &&
             key != LogicalKeyboardKey.numpadEnter) ||
         HardwareKeyboard.instance.isShiftPressed ||
@@ -127,34 +148,60 @@ class _TextComposerState extends State<TextComposer> with WindowListener {
     return KeyEventResult.handled;
   }
 
+  void _showEditor() {
+    if (_showPastedPreview) setState(() => _showPastedPreview = false);
+  }
+
   Widget _buildInput(ReceivedText? preview) {
-    const style =
-        TextStyle(fontSize: 14, height: 1.25, color: Color(0xFF242622));
-    final textField = TextField(
-      focusNode: _focus,
-      controller: _editor,
-      onChanged: _edit,
-      minLines: 1,
-      maxLines: 2,
-      keyboardType: TextInputType.multiline,
-      textInputAction: TextInputAction.newline,
-      style: style,
-      decoration: const InputDecoration(
-        isCollapsed: true,
-        border: InputBorder.none,
-        hintText: 'Paste text here',
-        hintStyle: TextStyle(color: Color(0xFF686C64)),
-      ),
+    const style = TextStyle(
+      fontFamily: 'Inter',
+      letterSpacing: 0,
+      fontWeight: FontWeight.w500,
+      fontSize: 10,
+      height: 1.2,
+      color: ink,
     );
+    final snippet = preview?.text ?? (_showPastedPreview ? _editor.text : null);
     return Focus(
       canRequestFocus: false,
       onKeyEvent: _key,
       child: Stack(
         alignment: Alignment.centerLeft,
         children: [
-          // Retain the draft, focus and selection underneath the receipt.
-          Opacity(opacity: preview == null ? 1 : 0, child: textField),
-          if (preview != null)
+          // Keep the multiline editor and its selection alive under the one-line preview.
+          Opacity(
+            opacity: snippet == null ? 1 : 0,
+            child: TextField(
+              focusNode: _focus,
+              controller: _editor,
+              onChanged: _edit,
+              onTap: _showEditor,
+              inputFormatters: [
+                TextInputFormatter.withFunction((previous, next) {
+                  final replaced = previous.selection.isValid
+                      ? previous.selection.end - previous.selection.start
+                      : 0;
+                  _showPastedPreview = next.composing.isCollapsed &&
+                      next.text.length - previous.text.length + replaced > 1;
+                  return next;
+                }),
+              ],
+              minLines: 1,
+              maxLines: 2,
+              keyboardType: TextInputType.multiline,
+              textInputAction: TextInputAction.newline,
+              cursorColor: ink,
+              cursorWidth: 1,
+              style: style,
+              decoration: const InputDecoration(
+                isCollapsed: true,
+                border: InputBorder.none,
+                hintText: 'Paste text here to send',
+                hintStyle: TextStyle(color: muted),
+              ),
+            ),
+          ),
+          if (snippet != null)
             Positioned.fill(
               child: IgnorePointer(
                 child: Align(
@@ -162,7 +209,7 @@ class _TextComposerState extends State<TextComposer> with WindowListener {
                   child: Semantics(
                     liveRegion: true,
                     child: Text(
-                      _snippet(preview.text),
+                      _snippet(snippet),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: style,
@@ -187,7 +234,7 @@ class _TextComposerState extends State<TextComposer> with WindowListener {
   Widget build(BuildContext context) {
     final preview = _preview;
     final label = preview != null
-        ? (preview == _copied ? 'Copied' : 'Copy')
+        ? (_copied ? 'Copied' : 'Copy')
         : _busy
             ? 'Sending…'
             : _sent
@@ -200,50 +247,42 @@ class _TextComposerState extends State<TextComposer> with WindowListener {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        ListenableBuilder(
-          listenable: _focus,
-          builder: (context, child) => DecoratedBox(
-            decoration: BoxDecoration(
-              color: const Color(0xFFFAFAFA),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                  color: _focus.hasFocus
-                      ? const Color(0xFFBDC7B6)
-                      : const Color(0xFFE4E4DF)),
-            ),
-            child: child,
+        Container(
+          height: 48,
+          decoration: BoxDecoration(
+            color: ice,
+            borderRadius: BorderRadius.circular(12),
           ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(13, 6, 7, 6),
-            child: Row(
-              children: [
-                Expanded(child: _buildInput(preview)),
-                const SizedBox(width: 8),
-                FilledButton(
-                  onPressed: _canAct ? _act : null,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF32372F),
-                    foregroundColor: Colors.white,
-                    disabledBackgroundColor: const Color(0xFFEBECE8),
-                    disabledForegroundColor: const Color(0xFF6C7068),
-                    minimumSize: const Size(58, 32),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(7)),
-                  ),
-                  child: Semantics(liveRegion: true, child: Text(label)),
-                ),
-              ],
+          padding: const EdgeInsets.fromLTRB(15, 8, 8, 8),
+          child: Row(children: [
+            Expanded(child: _buildInput(preview)),
+            const SizedBox(width: 7),
+            TextButton(
+              onPressed: _canAct ? _act : null,
+              style: TextButton.styleFrom(
+                fixedSize: const Size(56, 32),
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+              ),
+              child: Semantics(
+                liveRegion: true,
+                child: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
+              ),
             ),
-          ),
+          ]),
         ),
         if (error != null)
-          Semantics(
+          SizedBox(
+            height: 16,
+            child: Semantics(
               liveRegion: true,
-              child: Text(error,
-                  style:
-                      const TextStyle(fontSize: 12, color: Color(0xFF894537)))),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child:
+                    Text(error, style: captionStyle.copyWith(color: errorInk)),
+              ),
+            ),
+          ),
       ],
     );
   }

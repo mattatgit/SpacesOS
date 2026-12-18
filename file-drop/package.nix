@@ -24,12 +24,15 @@ pkgs.localsend.overrideAttrs (old: {
     (pkgs.makeDesktopItem {
       name = if demo then "org.spacesos.filedrop.Demo" else "org.spacesos.filedrop";
       exec = "file_drop";
-      icon = "folder";
+      icon = "org.spacesos.filedrop";
       desktopName = if demo then "Wormhole Demo" else "Wormhole";
       categories = [ "Utility" "FileTransfer" ];
     })
   ];
-  postInstall = "";
+  postInstall = ''
+    install -Dm644 ${./app/linux/wormhole.svg} \
+      "$out/share/icons/hicolor/scalable/apps/org.spacesos.filedrop.svg"
+  '';
   extraWrapProgramArgs = ''
     ''${gappsWrapperArgs[@]} --prefix LD_LIBRARY_PATH : $out/app/file-drop/lib
   '';
