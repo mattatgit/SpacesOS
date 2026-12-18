@@ -13,7 +13,7 @@ class MainFlutterWindow: NSWindow {
     isOpaque = false
     backgroundColor = .clear
     hasShadow = true
-    setContentSize(NSSize(width: 408, height: 248))
+    setContentSize(NSSize(width: 240, height: 160))
     center()
 
     let desktop = FlutterMethodChannel(name: "file-drop/desktop", binaryMessenger: flutterViewController.engine.binaryMessenger)

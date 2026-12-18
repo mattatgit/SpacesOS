@@ -23,7 +23,11 @@ static void my_application_activate(GApplication* application) {
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
   gtk_window_set_title(window, "Wormhole");
-  gtk_window_set_default_size(window, 408, 248);
+  gtk_window_set_icon_name(window, "org.spacesos.filedrop");
+  // Request the content size explicitly to avoid GTK's 200px fallback height.
+  constexpr int width = 240;
+  constexpr int height = 160;
+  gtk_widget_set_size_request(GTK_WIDGET(window), width, height);
   gtk_window_set_resizable(window, FALSE);
 
   // Flutter draws the rounded surface. GTK supplies the client-side shadow.
@@ -41,6 +45,7 @@ static void my_application_activate(GApplication* application) {
   gtk_style_context_add_provider(gtk_widget_get_style_context(GTK_WIDGET(window)),
                                  GTK_STYLE_PROVIDER(style),
                                  GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+
   gtk_widget_realize(GTK_WIDGET(window));
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
@@ -49,6 +54,7 @@ static void my_application_activate(GApplication* application) {
   FlView* view = fl_view_new(project);
   const GdkRGBA transparent = {0.0, 0.0, 0.0, 0.0};
   fl_view_set_background_color(view, &transparent);
+  gtk_widget_set_size_request(GTK_WIDGET(view), width, height);
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
   gtk_widget_show(GTK_WIDGET(view));
 

@@ -32,15 +32,15 @@ With Xcode, CocoaPods and rustup installed, double-click **Build Wormhole.comman
 
 Open Wormhole on both computers on the same Wi-Fi. Choose **Pair a computer** on either screen, click the other computer’s name, compare all four groups of characters and click **Approve** on both screens. Drop one or more files onto either window. **Sent** follows the receiver’s confirmation. Open Downloads with **Show in folder**. Existing names gain a numbered suffix.
 
-Focus the paired window and paste or type up to 100,000 Unicode characters. Press Enter or click **Send**. Shift+Enter inserts a line break. The receiving window shows a short preview and **Copy** puts the entire original message on the clipboard. The latest received text stays in memory while Wormhole is running, including when the window is closed. If a draft is open, it returns after copying the message. Typing also resumes the draft. Both computers need the Wormhole update for text.
+Focus the paired window and paste or type up to 100,000 Unicode characters. Press Enter or click **Send**. Shift+Enter inserts a line break. The receiving window shows a short preview and **Copy** puts the entire original message on the clipboard. Each arrival resets **Copied** to **Copy**, even for identical text. The latest received text stays in memory while Wormhole is running, including when the window is closed. If a draft is open, it returns after copying the message. Typing also resumes the draft. Both computers need the Wormhole update for text.
 
-Click the X to keep receiving. Reopen from the Dock on Mac or repeat the launch command on the Framework. Quit with ⌘Q on Mac or Ctrl+Q on Linux. Click the paired computer’s name for **Forget device**. An offline peer learns about revocation on its next authenticated connection.
+The dot is green when the peer is online and red when it is offline. Hover over the dot and click the X to hide the window and keep receiving. Reopen from the Dock on Mac or repeat the launch command on the Framework. Quit with ⌘Q on Mac or Ctrl+Q on Linux. Click the paired computer’s name for **Forget device**. An offline peer learns about revocation on its next authenticated connection.
 
 ## Check the handoff
 
 1. Send a small file in each direction and compare its contents. Send the same filename again and check both copies.
 2. Close the receiving window, send a file, reopen and choose **Show in folder**.
-3. Sleep and wake one machine, wait for **Drop files here**, then send again.
+3. Sleep and wake one machine, wait for the green dot, then send again.
 4. Interrupt Wi-Fi during a large transfer. Restore Wi-Fi and click **Retry**. Check the finished file and the existing downloads.
 5. Forget on one screen and verify both return to **Pair a computer**. Another send requires fresh approval on both.
 
