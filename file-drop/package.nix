@@ -25,7 +25,7 @@ pkgs.localsend.overrideAttrs (old: {
       name = if demo then "org.spacesos.filedrop.Demo" else "org.spacesos.filedrop";
       exec = "file_drop";
       icon = "folder";
-      desktopName = if demo then "File Drop Demo" else "File Drop";
+      desktopName = if demo then "Wormhole Demo" else "Wormhole";
       categories = [ "Utility" "FileTransfer" ];
     })
   ];
@@ -34,7 +34,7 @@ pkgs.localsend.overrideAttrs (old: {
     ''${gappsWrapperArgs[@]} --prefix LD_LIBRARY_PATH : $out/app/file-drop/lib
   '';
   meta = old.meta // {
-    description = "Drop files onto your paired computer";
+    description = "Send files and text to your paired computer";
     mainProgram = "file_drop";
   };
 })

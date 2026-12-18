@@ -28,6 +28,6 @@ fi
 "$flutter_dir/bin/flutter" config --no-analytics
 "$flutter_dir/bin/flutter" pub get
 "$flutter_dir/bin/flutter" build macos --release
-app='build/macos/Build/Products/Release/File Drop.app'
+app='build/macos/Build/Products/Release/Wormhole.app'
 codesign --verify --deep --strict "$app"
 if [[ "${CI:-}" != true ]]; then open "$app"; fi

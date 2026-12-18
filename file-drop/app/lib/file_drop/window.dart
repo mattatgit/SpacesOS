@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:localsend_app/file_drop/connection.dart';
 import 'package:localsend_app/file_drop/lan/node.dart';
 import 'package:localsend_app/file_drop/real_connection.dart';
+import 'package:localsend_app/file_drop/text_composer.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
 import 'package:localsend_app/util/native/open_folder.dart';
 import 'package:path/path.dart' as path;
@@ -25,7 +26,7 @@ Future<void> runFileDrop(FileDropConnection connection) async {
   if (Platform.isLinux) await windowManager.setPreventClose(true);
   runApp(
     MaterialApp(
-      title: 'File Drop',
+      title: 'Wormhole',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         scaffoldBackgroundColor: Colors.transparent,
@@ -252,7 +253,8 @@ class _FileDropWindowState extends State<_FileDropWindow> with WindowListener {
                       const _WindowControls(),
                       Expanded(
                         child: Padding(
-                          padding: const EdgeInsets.fromLTRB(30, 16, 30, 15),
+                          padding: EdgeInsets.fromLTRB(30,
+                              peer == null ? 16 : 3, 30, peer == null ? 15 : 8),
                           child: node != null &&
                                   (node.choosing || node.pairing != null)
                               ? _PairingPanel(node)
@@ -261,8 +263,8 @@ class _FileDropWindowState extends State<_FileDropWindow> with WindowListener {
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     Container(
-                                      width: 42,
-                                      height: 42,
+                                      width: peer == null ? 42 : 36,
+                                      height: peer == null ? 42 : 36,
                                       decoration: BoxDecoration(
                                         color: dropping
                                             ? const Color(0xFFDFE9DA)
@@ -278,7 +280,7 @@ class _FileDropWindowState extends State<_FileDropWindow> with WindowListener {
                                         color: dropping ? _accent : _ink,
                                       ),
                                     ),
-                                    const SizedBox(height: 17),
+                                    SizedBox(height: peer == null ? 17 : 7),
                                     if (peer == null) ...[
                                       FilledButton(
                                         onPressed: _pairing ? null : _pair,
@@ -336,7 +338,7 @@ class _FileDropWindowState extends State<_FileDropWindow> with WindowListener {
                                               height: 1.13,
                                             )),
                                       ),
-                                      const SizedBox(height: 9),
+                                      const SizedBox(height: 3),
                                       Semantics(
                                         liveRegion: !sending,
                                         child: Row(children: [
@@ -398,7 +400,7 @@ class _FileDropWindowState extends State<_FileDropWindow> with WindowListener {
                                         ]),
                                       ),
                                     ],
-                                    const SizedBox(height: 14),
+                                    SizedBox(height: peer == null ? 14 : 3),
                                     SizedBox(
                                       height: 3,
                                       child: sending && !offline
@@ -415,6 +417,18 @@ class _FileDropWindowState extends State<_FileDropWindow> with WindowListener {
                                             )
                                           : null,
                                     ),
+                                    if (peer != null) ...[
+                                      const SizedBox(height: 7),
+                                      TextComposer(
+                                        key: ValueKey(node?.store.agreement
+                                                ?.favorite.fingerprint ??
+                                            peer.name),
+                                        online: peer.isOnline,
+                                        received:
+                                            widget.connection.receivedText,
+                                        send: widget.connection.sendText,
+                                      ),
+                                    ],
                                   ],
                                 ),
                         ),
@@ -453,7 +467,7 @@ class _WindowControls extends StatelessWidget {
                     ? const Align(
                         alignment: Alignment.centerLeft,
                         child: Text(
-                          'File Drop',
+                          'Wormhole',
                           style: TextStyle(
                             color: _muted,
                             fontSize: 12,
@@ -501,7 +515,7 @@ class _PairingPanel extends StatelessWidget {
       Expanded(
           child: proposal == null
               ? node.nearby.isEmpty
-                  ? const Text('Looking for File Drop on your network…')
+                  ? const Text('Looking for Wormhole on your network…')
                   : ListView(children: [
                       for (final device in node.nearby.values)
                         Align(

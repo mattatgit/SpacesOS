@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:localsend_app/file_drop/connection.dart';
 import 'package:localsend_app/file_drop/lan/identity.dart';
 import 'package:localsend_app/file_drop/lan/node.dart';
+import 'package:localsend_app/file_drop/lan/text_transfer.dart';
 import 'package:localsend_app/file_drop/lan/transfers.dart';
 import 'package:localsend_app/model/cross_file.dart';
 import 'package:path_provider/path_provider.dart';
@@ -42,8 +43,8 @@ class RealConnection extends FileDropConnection {
     } on SocketException {
       startupError = 'Can’t listen on port 53318';
     } catch (error) {
-      stderr.writeln('File Drop startup: $error');
-      startupError = 'Couldn’t open File Drop';
+      stderr.writeln('Wormhole startup: $error');
+      startupError = 'Couldn’t open Wormhole';
     }
     notifyListeners();
   }
@@ -61,6 +62,12 @@ class RealConnection extends FileDropConnection {
     await initialize();
     node?.choose();
   }
+
+  @override
+  ReceivedText? get receivedText => node?.receivedText;
+
+  @override
+  Future<void> sendText(String text) => node!.sendText(text);
 
   int get retryCount =>
       _batchGrant != null && _batchGrant == node?.store.agreement?.grant

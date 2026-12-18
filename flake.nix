@@ -10,6 +10,7 @@
     packages.x86_64-linux.file-drop = import ./file-drop/package.nix {
       pkgs = nixpkgs.legacyPackages.x86_64-linux;
     };
+    packages.x86_64-linux.wormhole = self.packages.x86_64-linux.file-drop;
     packages.x86_64-linux.file-drop-demo = import ./file-drop/package.nix {
       pkgs = nixpkgs.legacyPackages.x86_64-linux;
       demo = true;

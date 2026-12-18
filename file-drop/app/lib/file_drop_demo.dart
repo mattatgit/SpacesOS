@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:localsend_app/file_drop/connection.dart';
+import 'package:localsend_app/file_drop/lan/text_transfer.dart';
 import 'package:localsend_app/file_drop/window.dart';
 import 'package:localsend_app/model/cross_file.dart';
 
@@ -41,6 +42,15 @@ class _DemoConnection extends FileDropConnection {
     await Future<void>.delayed(const Duration(milliseconds: 350));
     _paired = true;
     notifyListeners();
+  }
+
+  @override
+  ReceivedText? get receivedText => null;
+
+  @override
+  Future<void> sendText(String text) async {
+    await Future<void>.delayed(const Duration(milliseconds: 350));
+    if (!online || fail) throw StateError('Simulated transfer failure');
   }
 
   @override

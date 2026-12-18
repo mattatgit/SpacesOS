@@ -1,4 +1,4 @@
-# File Drop
+# Wormhole
 
 A standalone macOS and NixOS app based on LocalSend 1.17.0.
 
@@ -10,7 +10,7 @@ Run these commands in Terminal on this Framework. The two firewall commands allo
 sudo nixos-firewall-tool open udp 53318
 sudo nixos-firewall-tool open tcp 53318
 cd /home/matt/Projects/SpacesOS
-nix --extra-experimental-features 'nix-command flakes' run path:.#file-drop
+nix --extra-experimental-features 'nix-command flakes' run path:.#wormhole
 ```
 
 For permanent access on this Framework, add the following to the NixOS configuration and rebuild. Replace the interface name when using another machine.
@@ -24,13 +24,15 @@ networking.firewall.interfaces.wlp192s0 = {
 
 ## Mac
 
-Download the **File-Drop-macOS** artifact from the green **File Drop macOS** Actions run for the same Git revision. Unzip the artifact and its inner ZIP, move **File Drop.app** to Applications, then open it. Allow local network access when macOS prompts. This development build uses ad hoc signing. If macOS requires individual approval, use **System Settings → Privacy & Security → Open Anyway** for this app.
+Download the **Wormhole-macOS** artifact from the green **Wormhole macOS** Actions run for the same Git revision. Unzip the artifact and its inner ZIP, move **Wormhole.app** to Applications, then open it. Allow local network access when macOS prompts. This development build uses ad hoc signing. If macOS requires individual approval, use **System Settings → Privacy & Security → Open Anyway** for this app.
 
-With Xcode, CocoaPods and rustup installed, double-click **Build File Drop.command** in the source folder to build and open the app locally. It downloads the pinned Flutter 3.29.3 SDK on first launch. The resulting bundle is in `app/build/macos/Build/Products/Release/File Drop.app`.
+With Xcode, CocoaPods and rustup installed, double-click **Build Wormhole.command** in the source folder to build and open the app locally. It downloads the pinned Flutter 3.29.3 SDK on first launch. The resulting bundle is in `app/build/macos/Build/Products/Release/Wormhole.app`.
 
 ## Pair and send
 
-Open File Drop on both computers on the same Wi-Fi. Choose **Pair a computer** on either screen, click the other computer’s name, compare all four groups of characters and click **Approve** on both screens. Drop one or more files onto either window. **Sent** follows the receiver’s confirmation. Open Downloads with **Show in folder**. Existing names gain a numbered suffix.
+Open Wormhole on both computers on the same Wi-Fi. Choose **Pair a computer** on either screen, click the other computer’s name, compare all four groups of characters and click **Approve** on both screens. Drop one or more files onto either window. **Sent** follows the receiver’s confirmation. Open Downloads with **Show in folder**. Existing names gain a numbered suffix.
+
+Focus the paired window and paste or type up to 100,000 Unicode characters. Press Enter or click **Send**. Shift+Enter inserts a line break. The receiving window shows a short preview and **Copy** puts the entire original message on the clipboard. The latest received text stays in memory while Wormhole is running, including when the window is closed. If a draft is open, it returns after copying the message. Typing also resumes the draft. Both computers need the Wormhole update for text.
 
 Click the X to keep receiving. Reopen from the Dock on Mac or repeat the launch command on the Framework. Quit with ⌘Q on Mac or Ctrl+Q on Linux. Click the paired computer’s name for **Forget device**. An offline peer learns about revocation on its next authenticated connection.
 

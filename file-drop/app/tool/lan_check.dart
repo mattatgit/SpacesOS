@@ -3,7 +3,9 @@ import 'dart:typed_data';
 
 import 'package:localsend_app/file_drop/lan/identity.dart';
 import 'package:localsend_app/file_drop/lan/node.dart';
+import 'package:localsend_app/file_drop/lan/text_transfer.dart';
 import 'package:localsend_app/file_drop/lan/transfers.dart';
+import 'package:localsend_app/file_drop/lan/transport.dart';
 import 'package:logging/logging.dart';
 
 void check(bool ok, String message) {
@@ -61,6 +63,34 @@ Future<void> main() async {
     final a = await start('a', 'Framework');
     var b = await start('b', 'Test Mac');
     await pair(a, b);
+    final handoff = '🌌' * (maxTextCharacters - 10) + '  line\n二\t ';
+    await a.sendText(handoff);
+    check(b.receivedText?.text == handoff, 'full Unicode handoff at limit');
+    const reply = '  reply\n\nα 🪐\t ';
+    await b.sendText(reply);
+    check(a.receivedText?.text == reply, 'text in reverse');
+    final first = a.receivedText;
+    await b.sendText(reply);
+    check(a.receivedText != first, 'repeat receipt');
+    final receiver = a.nearby[b.fingerprint]!;
+    Future<void> rejectText(String? grant, String body, int status) async {
+      final client = PinnedClient(receiver, grant);
+      try {
+        await client.call('/file-drop/v1/text', {'text': body});
+        throw StateError('Unexpected text acceptance');
+      } on PeerResponse catch (error) {
+        check(error.status == status, 'expected rejection');
+      } finally {
+        client.close();
+      }
+    }
+
+    await rejectText(null, 'unpaired', 403);
+    await rejectText(a.store.agreement!.grant, '${handoff}x', 400);
+    await rejectText(a.store.agreement!.grant, '  \n', 400);
+    check(b.receivedText?.text == handoff, 'rejected text preserved receipt');
+    stdout.writeln(
+        'Passed exact long text, reverse and repeated receipts, pairing and size checks');
     final source = File('${root.path}/example.txt')
       ..writeAsStringSync('forward');
     final item = OutgoingFile(source, 'example.txt', source.lengthSync());
@@ -133,7 +163,19 @@ Future<void> main() async {
     b = await start('b', 'Test Mac');
     await waitFor(() => b.store.agreement == null, 'offline revocation');
     await pair(b, a);
+    await a.sendText('before forgetting');
+    final revoked = a.store.agreement!.grant;
+    final oldPeer = PinnedClient(a.nearby[b.fingerprint]!, revoked);
     await b.forget();
+    try {
+      await oldPeer.call('/file-drop/v1/text', {'text': 'after forgetting'});
+      throw StateError('Forgotten peer could send text');
+    } on PeerResponse catch (error) {
+      check(error.status == 403, 'forgotten text rejected');
+    } finally {
+      oldPeer.close();
+    }
+    check(a.receivedText == null && b.receivedText == null, 'receipts cleared');
     check(a.store.agreement == null && b.store.agreement == null,
         'online revocation');
     stdout.writeln(

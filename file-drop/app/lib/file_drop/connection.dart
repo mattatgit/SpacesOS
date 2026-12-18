@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:localsend_app/file_drop/lan/text_transfer.dart';
 import 'package:localsend_app/model/cross_file.dart';
 
 class PairedComputer {
@@ -14,6 +15,9 @@ abstract class FileDropConnection extends ChangeNotifier {
   PairedComputer? get peer;
 
   Future<void> pair();
+
+  ReceivedText? get receivedText;
+  Future<void> sendText(String text);
 
   /// Emits progress from 0 to 1. Completes only after successful delivery.
   Stream<double> send(List<CrossFile> files);

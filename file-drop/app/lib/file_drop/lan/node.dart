@@ -12,6 +12,7 @@ import 'package:common/model/dto/prepare_upload_request_dto.dart';
 import 'package:dart_mappable/dart_mappable.dart';
 import 'package:localsend_app/file_drop/lan/discovery.dart';
 import 'package:localsend_app/file_drop/lan/identity.dart';
+import 'package:localsend_app/file_drop/lan/text_transfer.dart';
 import 'package:localsend_app/file_drop/lan/transfers.dart';
 import 'package:localsend_app/file_drop/lan/transport.dart';
 import 'package:localsend_app/model/persistence/favorite_device.dart';
@@ -63,6 +64,7 @@ class LanNode {
   bool choosing = false;
   Pairing? pairing;
   File? receipt;
+  ReceivedText? receivedText;
   String? message;
   PinnedClient? _sending;
   int get port => _server.port;
@@ -278,6 +280,7 @@ class LanNode {
     pairing = null;
     choosing = false;
     receipt = null;
+    receivedText = null;
     incoming.reset();
     changed();
   }
@@ -406,6 +409,14 @@ class LanNode {
       _clear();
       return {};
     }
+    if (path == '$_prefix/text') {
+      final text = (await readObject(request))['text'];
+      if (!authorized()) throw PeerResponse(403);
+      if (text is! String || !isSendableText(text)) throw PeerResponse(400);
+      receivedText = ReceivedText(text);
+      changed();
+      return {'received': true};
+    }
     if (path == ApiRoute.prepareUpload.v2) {
       final dto = PrepareUploadRequestDto.fromJson(await readObject(request));
       if (!authorized()) throw PeerResponse(403);
@@ -420,6 +431,17 @@ class LanNode {
       return {};
     }
     throw PeerResponse(404);
+  }
+
+  Future<void> sendText(String text) async {
+    final saved = store.agreement;
+    if (!online || saved == null) throw StateError('Peer unavailable');
+    if (!isSendableText(text)) throw const FormatException('Invalid text');
+    final response = await _call(_destination(saved), 'text',
+        grant: saved.grant, body: {'text': text});
+    if (response['received'] != true || store.agreement?.grant != saved.grant) {
+      throw StateError('Delivery unconfirmed');
+    }
   }
 
   Future<void> send(
