@@ -80,6 +80,17 @@ class EverydayTests(unittest.TestCase):
         (self.app.state / "good").unlink()
         self.assertEqual(self.app.choices(), [self.bundled])
 
+    def test_unversioned_host_and_corrupt_selection(self):
+        everyday.write(self.bundled / "spaces-revision", "source-" + "k" * 32)
+        self.assertEqual(everyday.resolve(self.bundled), self.bundled)
+        bad = self.package("c")
+        self.select(bad)
+        everyday.write(bad / "spaces-revision", "not a revision")
+        self.assertEqual(self.app.choices(), [self.good, self.bundled])
+        everyday.write(bad / "spaces-revision", "c" * 40)
+        (bad / "bin/spaces-session").chmod(0o600)
+        self.assertEqual(self.app.choices(), [self.good, self.bundled])
+
     def test_crash_and_timeout_recover_once(self):
         bad = self.package("c", "exit 1")
         self.select(bad)

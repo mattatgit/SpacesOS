@@ -15,7 +15,7 @@ import time
 NIX = ["nix", "--extra-experimental-features", "nix-command flakes"]
 STORE = Path("/nix/store")
 PACKAGE = re.compile(r"[0-9a-z]{32}-spaces-wayland-session")
-REVISION = re.compile(r"[a-f0-9]{40}")
+REVISION = re.compile(r"(?:[a-f0-9]{40}|source-[a-z0-9]{32})")
 STARTUP_SECONDS = 30
 
 
@@ -116,7 +116,20 @@ class Everyday:
                 if not package or revision(package) != rev:
                     raise ValueError("The built session does not identify this commit.")
                 check = build("sessionCheck") / "bin/spaces-check"
-                subprocess.run([check, package], check=True, timeout=100)
+                # Keep compositor diagnostics available on failure without drowning
+                # the revision summary in expected headless desktop warnings.
+                try:
+                    subprocess.run(
+                        [check, package],
+                        check=True,
+                        timeout=100,
+                        stderr=subprocess.PIPE,
+                        text=True,
+                    )
+                except subprocess.CalledProcessError as error:
+                    if error.stderr:
+                        print(error.stderr, file=sys.stderr)
+                    raise
                 if output("git", "-C", repo, "rev-parse", "HEAD") != rev:
                     raise ValueError(
                         "HEAD changed during verification. Run finish again."
