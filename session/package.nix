@@ -11,6 +11,8 @@ pkgs.runCommand "spaces-wayland-session" {
 } ''
   mkdir -p $out/lib/spaces $out/bin $out/share/wayland-sessions
   cp -R ${src}/{arlo,dock,scripts,session,messaging,flake.nix,flake.lock} $out/lib/spaces
+  mkdir -p $out/lib/spaces/file-drop/app/assets/wormhole
+  cp ${src}/file-drop/app/assets/wormhole/{Inter-Medium.ttf,Inter-LICENSE.txt} $out/lib/spaces/file-drop/app/assets/wormhole/
   patchShebangs $out/lib/spaces/scripts
   makeWrapper $out/lib/spaces/scripts/spaces-session $out/bin/spaces-session \
     --set SPACES_DOCK_DEVSHELL 1 \

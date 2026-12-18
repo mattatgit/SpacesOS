@@ -13,7 +13,23 @@ Item {
     implicitWidth: Math.max(main.implicitWidth, spaces.implicitWidth, tools.implicitWidth)
     readonly property Item activityTarget: activity.visible ? activity : null
     property real availableHeight: 480
-    implicitHeight: Math.max(120 + edgeInset, activity.visible ? currentDock.height + edgeInset + activity.height + 18 : 0)
+    readonly property Item requestTarget: commandInput.requestTarget
+    readonly property Item replyTarget: commandInput.replyTarget
+    readonly property real contentHeight: activity.visible ? currentDock.height + activity.height + 12
+        : commandInput.visible ? commandInput.stackHeight : currentDock.height
+    implicitHeight: Math.max(120 + edgeInset, contentHeight + edgeInset + 18)
+    property bool unobstructed: false
+    // Only reconstruct the shell's own wallpaper. Never sample other clients.
+    readonly property Item backdrop: home.status === Image.Ready && home.source.toString() ? home : null
+    Image {
+        id: home
+        visible: false
+        width: view.width; height: view.availableHeight + 48
+        source: view.unobstructed && view.dockState.arloOpen ? view.dockState.navigation.activeSpace.wallpaper : ""
+        sourceClipRect: view.dockState.navigation.activeSpace.viewport
+        fillMode: Image.PreserveAspectCrop
+        mipmap: true
+    }
 
     function focusSpaces(reason: int): void { main.focusSpaces(reason); }
 
@@ -38,6 +54,8 @@ Item {
 
     DockSurface {
         anchors.fill: view.currentDock
+        backdrop: view.backdrop
+        bottomOffset: view.edgeInset
         tint: view.profile.tint
         outline: view.profile.outline
         shadowColor: view.profile.shadow
@@ -45,25 +63,34 @@ Item {
 
     ArloInput {
         id: commandInput
-        controller: view.dockState.arlo
-        profile: view.dockState.profile
-        family: view.tooltipFont
+        dockState: view.dockState
+        profile: view.profile
+        family: dockState.arloFamily
+        backdrop: view.backdrop
+        inset: view.edgeInset
+        availableHeight: view.availableHeight
         width: Math.min(implicitWidth, view.width - 16)
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: view.edgeInset
         visible: view.dockState.arloOpen
+        onVisibleChanged: if (visible && !dockState.reducedMotion) arrive.restart()
+        NumberAnimation { id: arrive; target: commandInput; property: "opacity"; from: 0; to: 1; duration: 160; easing.type: Easing.OutCubic }
     }
     ArloActivity {
         id: activity
         controller: view.dockState.arlo
-        family: view.tooltipFont
-        maximumListHeight: Math.max(42, Math.min(202, view.availableHeight - view.currentDock.height - 142))
-        visible: !!controller?.personal && (view.dockState.arloOpen || (hasActivity && !view.dockState.subDockOpen))
-        width: expanded ? Math.min(commandInput.width, 420) : 148
+        family: commandInput.family
+        maximumListHeight: Math.max(42, Math.min(250, view.availableHeight - view.currentDock.height - 168))
+        visible: commandInput.visible && commandInput.historyOpen
+        width: commandInput.width
         anchors.horizontalCenter: view.currentDock.horizontalCenter
         anchors.bottom: view.currentDock.top
-        anchors.bottomMargin: 8
+        anchors.bottomMargin: 12
+        onClosed: {
+            commandInput.historyOpen = false;
+            commandInput.focusInput();
+        }
     }
     Shortcut {
         sequence: "Escape"
@@ -80,7 +107,13 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: view.edgeInset
-        visible: !view.dockState.subDockOpen && !view.dockState.arloOpen
+        visible: !view.dockState.subDockOpen && opacity > 0
+        enabled: !view.dockState.arloOpen
+        opacity: view.dockState.arloOpen ? 0 : 1
+        Behavior on opacity {
+            enabled: !view.dockState.reducedMotion
+            NumberAnimation { duration: 125; easing.type: Easing.OutCubic }
+        }
     }
 
     SpacesDock {

@@ -7,11 +7,10 @@ Rectangle {
     required property var controller
     required property string family
     property real maximumListHeight: 202
-    readonly property bool expanded: controller?.opened ?? false
-    readonly property bool hasActivity: !!controller?.latest
+    signal closed()
     readonly property real titleHeight: 38
-    implicitHeight: expanded ? header.height + scope.height + list.height + errorRow.height + 13 : 32
-    radius: expanded ? 16 : 10
+    implicitHeight: header.height + scope.height + list.height + errorRow.height + 13
+    radius: 16
     color: "#f2fafafa"
     border.color: "#66ffffff"; border.width: 1
     function status(state: string): string {
@@ -19,7 +18,6 @@ Rectangle {
                  cancelled:"Cancelled",interrupted:"Interrupted"})[state] || state;
     }
     onVisibleChanged: if (!visible) history?.close()
-    onExpandedChanged: if (!expanded) history?.close()
     component Link: Button {
         id: link
         font.family: card.family; font.pixelSize: 12; font.weight: Font.Medium
@@ -28,39 +26,33 @@ Rectangle {
         contentItem: Text { text: link.text; font: link.font; color: link.enabled ? "#323232" : "#777f78"; verticalAlignment: Text.AlignVCenter; horizontalAlignment: Text.AlignHCenter }
         background: Rectangle { radius: 6; color: link.hovered ? "#e4e8e4" : "transparent"; border.color: "#777f78"; border.width: link.visualFocus ? 1 : 0 }
     }
-    Link {
-        anchors.fill: parent; visible: !card.expanded
-        text: card.hasActivity ? "Arlo · " + card.status(card.controller.latest.state) + "  ›" : "Arlo"
-        Accessible.name: qsTr("Reopen Arlo activity")
-        onClicked: card.controller.opened = true
-    }
     Column {
-        visible: card.expanded
         x: 12; width: parent.width - 24; y: 5
         RowLayout {
             id: header
             width: parent.width; height: card.titleHeight; spacing: 0
-            Text { text: "Arlo"; Layout.leftMargin: 4; Layout.fillWidth: true; font.family: card.family; font.pixelSize: 16; font.bold: true; color: "#171717" }
+            Text { text: qsTr("History"); Layout.leftMargin: 4; Layout.fillWidth: true; font.family: card.family; font.pixelSize: 16; font.bold: true; color: "#171717" }
             Link {
-                text: qsTr("History"); visible: (card.controller?.threads.length || 0) > 1
+                text: qsTr("Conversations"); visible: (card.controller?.threads.length || 0) > 1
                 onClicked: history.open()
                 Menu {
                     id: history
-                    y: parent.height
+                    popupType: Popup.Window
+                    y: -height
                     Instantiator {
                         model: card.controller?.threads || []
                         MenuItem {
                             required property var modelData
-                            text: modelData.title
-                            onTriggered: card.controller.send("open", {thread:modelData.id})
+                            text: modelData.title.replace(/&/g, "&&")
+                            onTriggered: { card.controller.send("open", {thread:modelData.id}); card.closed(); }
                         }
                         onObjectAdded: (i,obj) => history.insertItem(i,obj)
                         onObjectRemoved: (i,obj) => history.removeItem(obj)
                     }
                 }
             }
-            Link { text: qsTr("New"); enabled: !!card.controller?.threadId; onClicked: card.controller.send("new") }
-            Link { text: qsTr("Hide"); onClicked: card.controller.opened = false }
+            Link { text: qsTr("New"); enabled: !!card.controller?.threadId; onClicked: { card.controller.send("new"); card.closed(); } }
+            Link { text: qsTr("Done"); onClicked: card.closed() }
         }
         Text {
             id: scope

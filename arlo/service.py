@@ -105,7 +105,13 @@ class Service:
                 )
                 job = task, request, height, history
             elif op == "undo":
-                self.store.undo(msg.get("id"), self.thread)
+                # Keep the actual confirmation visible even after a later read.
+                confirmation, _, _ = self.store.begin(self.thread, "Undo", clear_draft=False)
+                result = self.store.undo(msg.get("id"), self.thread)
+                db.execute(
+                    "UPDATE tasks SET state='completed', result=? WHERE id=?",
+                    (result, confirmation),
+                )
             elif op == "cancel":
                 changed = db.execute(
                     """UPDATE tasks SET state='cancelled',result='Cancelled before applying a change.'

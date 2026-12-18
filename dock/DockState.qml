@@ -5,6 +5,9 @@ QtObject {
     id: state
 
     property var arlo: null
+    property string arloFamily: "sans-serif"
+    property url portrait: ""
+    property bool reducedMotion: false
     readonly property bool arloOpen: !!arlo?.opened && !!arlo?.personal
     property int profile: 64
     property bool binFull: true

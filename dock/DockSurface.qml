@@ -5,6 +5,8 @@ import QtQuick.Shapes
 Item {
     id: surface
 
+    property Item backdrop: null
+    property real bottomOffset: 0
     required property color tint
     property color outline: "transparent"
     property color shadowColor: "#26000000"
@@ -41,6 +43,35 @@ Item {
             anchors.fill: parent
             anchors.margins: surface.shadowMargin
             radius: 16
+        }
+    }
+
+    Loader {
+        anchors.fill: parent
+        active: surface.backdrop !== null
+        sourceComponent: Component {
+            Item {
+                ShaderEffectSource {
+                    id: sample
+                    anchors.fill: parent
+                    visible: false
+                    sourceItem: surface.backdrop
+                    sourceRect: sourceItem ? Qt.rect((sourceItem.width - width) / 2,
+                        sourceItem.height - surface.bottomOffset - height, width, height) : Qt.rect(0, 0, 0, 0)
+                }
+                Rectangle {
+                    id: rounded
+                    anchors.fill: parent
+                    visible: false; layer.enabled: true; radius: 16
+                }
+                MultiEffect {
+                    anchors.fill: parent
+                    source: sample
+                    autoPaddingEnabled: false
+                    blurEnabled: true; blurMax: 48; blur: 0.9
+                    maskEnabled: true; maskSource: rounded
+                }
+            }
         }
     }
 
