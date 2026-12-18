@@ -11,6 +11,8 @@ There are two ways to open the native desktop.
 
 In the Spaces login, choose **Open Spaces Candidate** from Home’s Spaces menu to test a checkout while keeping your desktop open. Both launch paths run the same native shell. From Home, open **Arlo** to change the dock height, reopen an activity or undo a change. [Arlo and its local model](docs/arlo.md).
 
+[Try SpacesOS Development](docs/independent-space.md) to run an offline Arlo check in a separate NixOS guest and compare Home and guest Notes.
+
 Home’s right-hand Sidebar connects to an encrypted Matrix conversation shared with Element on a Mac. [Connect and test My Devices](docs/messaging.md).
 
 ## How we'll work

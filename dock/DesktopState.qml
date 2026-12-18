@@ -1,7 +1,6 @@
 import QtQuick
 import QtCore
 import Quickshell
-import "PersonalTools.js" as PersonalTools
 
 DockState {
     id: desktop
@@ -16,16 +15,13 @@ DockState {
     readonly property bool loginSession: independent && Quickshell.env("SPACES_SESSION_MODE") === "login"
     readonly property bool candidate: independent && Quickshell.env("SPACES_CANDIDATE") === "1"
     readonly property string returnLabel: candidate ? qsTr("Return to Spaces") : qsTr("Return to GNOME")
-    applications: {
-        if (!personal) return [];
-        const installed = PersonalTools.catalogue(DesktopEntries.applications.values);
-        return installed.map(entry => ({ id: entry.id, name: entry.name,
-            icon: entry.icon.startsWith("/") ? "file://" + entry.icon : Quickshell.iconPath(entry.icon) }));
-    }
-    onApplicationRequested: desktopId => {
-        if (!personal || !applications.some(app => app.id === desktopId)) return;
-        if (desktopId === "firefox") Quickshell.execDetached(["firefox", "--new-window", "https://chatgpt.com/"]);
-        else Quickshell.execDetached(["gtk-launch", desktopId]);
+    readonly property SpaceManager manager: SpaceManager { desktop: desktop }
+    readonly property bool development: manager.current === "development"
+    applications: manager.applicationsFor(manager.current)
+    onApplicationRequested: id => manager.launch(manager.current, id)
+    onDevelopmentChanged: {
+        toolsOpen = false;
+        sidebarOpen = development && !manager.status.viewing;
     }
     property bool sidebarOpen: false
     readonly property bool personal: (!independent || workspaceConfirmed) && navigation.inside && navigation.activeSpace.id === "home"
@@ -41,7 +37,7 @@ DockState {
         onHeightConfirmed: height => desktop.profile = height
     }
     onPersonalChanged: {
-        sidebarOpen = false;
+        if (!development) sidebarOpen = false;
         toolsOpen = false;
     }
     onFilesRequested: {

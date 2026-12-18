@@ -20,3 +20,5 @@ The images in this directory are individual Figma exports approved for the publi
 | `menu-spaces.svg`, `menu-sidebar.svg` | Approved white menu mark and Sidebar glyph from menu instance `3569:169864`; the Sidebar instance mirrors the glyph horizontally |
 
 Inter Tight is distributed under the [SIL Open Font License](fonts/OFL.txt).
+
+The provisional Development landscape is an original SVG for the experiment. Its thumbnail uses the same artwork. The existing Files illustration stands in for Notes pending design review.

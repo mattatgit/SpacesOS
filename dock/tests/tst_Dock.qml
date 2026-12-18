@@ -164,7 +164,7 @@ Item {
             mouseClick(findChild(main, "spaces"));
             verify(state.spacesOpen);
             const subdock = findChild(view, "spacesDock");
-            compare(subdock.width, 324);
+            compare(subdock.width, 416);
             compare(subdock.height, 64);
             mouseClick(findChild(subdock, "space-ithos"));
             compare(state.navigation.activeSpace.id, "ithos");
@@ -210,7 +210,7 @@ Item {
             compare(dock.y + dock.height, bottom);
             mouseMove(view, start.x, start.y - 30);
             compare(state.profile, 80);
-            compare(dock.width, data.spaces ? 405 : 500);
+            compare(dock.width, data.spaces ? 520 : 500);
             mouseMove(view, start.x, start.y + 12);
             compare(state.profile, 64);
             mouseRelease(view, start.x, start.y + 12);

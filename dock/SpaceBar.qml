@@ -63,11 +63,12 @@ Rectangle {
                 }
                 MenuItem {
                     visible: bar.desktop.independent; height: visible ? implicitHeight : 0
-                    enabled: bar.desktop.personal
+                    enabled: bar.desktop.personal || bar.desktop.development
                     text: qsTr("Open Notes"); onTriggered: bar.launchNotes()
                 }
                 MenuItem {
                     visible: bar.desktop.independent; height: visible ? implicitHeight : 0
+                    enabled: bar.desktop.personal
                     text: qsTr("Open Icon Browser"); onTriggered: bar.launchViewer()
                 }
                 MenuItem {
@@ -75,6 +76,15 @@ Rectangle {
                     height: visible ? implicitHeight : 0
                     text: qsTr("Open Spaces Candidate")
                     onTriggered: Quickshell.execDetached(["spaces-candidate"])
+                }
+                MenuItem {
+                    visible: bar.desktop.independent && bar.desktop.personal
+                    height: visible ? implicitHeight : 0
+                    text: qsTr("Development Check…")
+                    onTriggered: {
+                        bar.desktop.sidebarOpen = false;
+                        bar.desktop.manager.activityOpen = true;
+                    }
                 }
                 Menu {
                     id: controlsMenu
@@ -177,6 +187,14 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         spacing: 8
         BarButton {
+            visible: bar.desktop.personal && !!bar.desktop.manager.activity && bar.width > (bar.desktop.candidate ? 1080 : 820)
+            text: qsTr("Check · %1").arg(bar.desktop.manager.activity?.state ?? "")
+            onClicked: {
+                bar.desktop.sidebarOpen = false;
+                bar.desktop.manager.activityOpen = !bar.desktop.manager.activityOpen;
+            }
+        }
+        BarButton {
             visible: bar.desktop.candidate
             text: qsTr("Candidate · Return to Spaces")
             onClicked: bar.exitSession()
@@ -194,11 +212,11 @@ Rectangle {
             Rectangle {
                 x: 8; anchors.verticalCenter: parent.verticalCenter
                 width: 8; height: 8; radius: 4
-                color: bar.desktop.personal ? "#17b239" : "#ffb020"
+                color: (bar.desktop.personal || bar.desktop.development) ? "#17b239" : "#ffb020"
             }
             Text {
                 x: 24; anchors.verticalCenter: parent.verticalCenter
-                text: bar.desktop.independent && !bar.desktop.workspaceConfirmed ? "…" : bar.desktop.personal ? qsTr("Private") : qsTr("Shared")
+                text: bar.desktop.independent && !bar.desktop.workspaceConfirmed ? "…" : (bar.desktop.personal || bar.desktop.development) ? qsTr("Private") : qsTr("Shared")
                 font.family: bar.desktop.fontFamily; font.pixelSize: 14; color: "white"
             }
         }
@@ -211,7 +229,7 @@ Rectangle {
             contentItem: Item {
                 Image { anchors.centerIn: parent; width: 16; height: 16; mirror: true; source: "assets/menu-sidebar.svg" }
             }
-            onClicked: bar.desktop.sidebarOpen = !bar.desktop.sidebarOpen
+            onClicked: { bar.desktop.manager.activityOpen = false; bar.desktop.sidebarOpen = !bar.desktop.sidebarOpen; }
         }
     }
 }
