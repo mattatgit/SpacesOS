@@ -73,6 +73,7 @@ Rectangle {
             }
             function dispatch(action: string): void {
                 switch (action) {
+                case "about": Qt.callLater(() => about.popup(mark, 0, mark.height)); break;
                 case "settings": Qt.callLater(() => settingsMenu.present(mark)); break;
                 case "screenshots": Qt.callLater(() => screenshots.present(mark)); break;
                 case "overview": bar.showOverview(); break;
@@ -89,17 +90,25 @@ Rectangle {
                 }
             }
 
+            AboutSpaces {
+                id: about
+                parent: mark
+                desktop: bar.desktop
+                typography: menuType
+                onClosed: bar.rememberDismissal(mark)
+            }
             SpacesMenu {
                 id: systemMenu
                 onClosed: bar.rememberDismissal(mark)
                 font: menuType.row
-                width: bar.desktop.loginSession ? 104 : 160
+                width: bar.desktop.loginSession ? 128 : 160
                 entries: bar.desktop.loginSession ? [
+                    [qsTr("About Spaces"), "about"],
                     [qsTr("Settings"), "settings"], [qsTr("Sleep"), "suspend"],
                     [qsTr("Restart"), "reboot"], [qsTr("Sign out"), "exit"],
                     [qsTr("Shut down"), "poweroff"]
                 ] : bar.desktop.independent
-                    ? mark.workspaceActions.concat([[qsTr("Screenshot…"), "screenshots"], [bar.desktop.returnLabel, "exit"]])
+                    ? [[qsTr("About Spaces"), "about"]].concat(mark.workspaceActions, [[qsTr("Screenshot…"), "screenshots"], [bar.desktop.returnLabel, "exit"]])
                     : [mark.workspaceActions[0],
                         [bar.fullscreen ? qsTr("Leave Fullscreen") : qsTr("Enter Fullscreen"), "fullscreen"],
                         [qsTr("Quit Spaces"), "exit"]]

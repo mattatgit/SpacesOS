@@ -14,6 +14,9 @@ pkgs.runCommand "spaces-wayland-session" {
 } ''
   mkdir -p $out/lib/spaces $out/bin
   echo "${revision}" > $out/spaces-revision
+  ${pkgs.lib.optionalString (src ? rev && src ? lastModified) ''
+    date -u -d "@${toString src.lastModified}" +%F > $out/spaces-source-date
+  ''}
   cp -R ${src}/{arlo,dock,scripts,session,messaging,flake.nix,flake.lock} $out/lib/spaces
   mkdir -p $out/lib/spaces/file-drop/app/assets/wormhole
   cp ${src}/file-drop/app/assets/wormhole/{Inter-Medium.ttf,Inter-LICENSE.txt} $out/lib/spaces/file-drop/app/assets/wormhole/

@@ -27,6 +27,8 @@ Without a Print key, open **Settings → Screenshot…** or use **Screenshot…*
 
 ## Working with windows and Spaces
 
+Open **Spaces → About Spaces** to see the short revision of this desktop and its source revision date in UTC when available. The panel checks the installed selection every time it opens. A different revision takes effect on a fresh login. A rollback or recovery is labelled separately. Nested desktops show their own package identity and leave the everyday selection alone. Dismiss with Done, Escape or a click outside.
+
 The menu targets extend to the top edge of the screen. The active application's name is a label. Apps that export menus, such as Notes, show their commands next to that label.
 
 Inkpad and Notes use the Spaces title bar. Its three controls at the top left are **Fold**, **Maximise or restore** and **Close**. Close asks the app to close that window, so Inkpad can prompt you to save. Apps such as Firefox and Codex keep their own headers.
@@ -45,7 +47,7 @@ Inkpad and Notes use the Spaces title bar. Its three controls at the top left ar
 | Open My Devices | Select Home, then the far-right Sidebar button. The private view is enabled only after the compositor confirms Home. |
 | Return from Tools or the Space picker | Click the strip below the icons or press Escape. |
 | Lock | Super+L or Spaces mark → Settings → Lock Screen. Unlock with the login password. |
-| Suspend or power | The Spaces mark opens Settings, Sleep, Restart, Sign out and Shut down. Sleep locks first. Restart, Sign out and Shut down ask for confirmation. Cancel keeps the session open. |
+| Suspend or power | The Spaces mark opens About Spaces, Settings, Sleep, Restart, Sign out and Shut down. Sleep locks first. Restart, Sign out and Shut down ask for confirmation. Cancel keeps the session open. |
 | Recovery when the shell stops responding | Super+Shift+Escape ends the compositor immediately. Unsaved work can be lost. |
 
 The top bar and dock reserve room for maximised windows. The desktop uses labwc for pointer and keyboard focus, clipboard, drag-and-drop and native client placement. The global menu follows the focused client. Notes exports its application actions. Third-party apps can still use their own menus. Spaces separate live windows during a login. Application relaunch and window positions across logouts depend on the application.

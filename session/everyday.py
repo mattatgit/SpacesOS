@@ -3,6 +3,7 @@
 import argparse
 import contextlib
 import fcntl
+import json
 import os
 from pathlib import Path
 import re
@@ -78,10 +79,45 @@ class Everyday:
         return resolve(read(self.state / "good")) or self.fallback
 
     def choices(self):
+        return self.selection()[1]
+
+    def selection(self):
         selected, good = resolve(self.profile), self.good()
         first = selected or good
         second = good if first != good else self.fallback
-        return list(dict.fromkeys(p for p in (first, second) if p))
+        return selected, list(dict.fromkeys(p for p in (first, second) if p))
+
+    def about(self, package, mode):
+        """Read the shell package itself, even when another login is running."""
+
+        def short(path):
+            if not path:
+                return ""
+            value = revision(path)
+            return value[:14] if value.startswith("source-") else value[:7]
+
+        def source_date(path):
+            value = read(path / "spaces-source-date") if path else ""
+            return value if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value) else ""
+
+        info = dict(revision=short(package), date=source_date(package))
+        if mode != "login":
+            return info
+        selected, choices = self.selection()
+        ready = next(iter(choices), None)
+        if not selected:
+            state = "recovery" if ready else "unavailable"
+        elif not package:
+            state = "unknown"
+        elif revision(ready) == revision(package):
+            state = "current"
+        elif ready in (resolve(read(self.state / "previous")), self.fallback):
+            state = "rollback"
+        elif source_date(ready) and info["date"] and source_date(ready) < info["date"]:
+            state = "rollback"
+        else:
+            state = "different"
+        return dict(info, state=state, ready=short(ready))
 
     def stage(self, package):
         # Nix creates a GC-rooted generation before atomically replacing the
@@ -160,14 +196,15 @@ class Everyday:
                 and Path("/proc", record.parent.name).exists()
             ):
                 active = resolve(read(record)) or active
+        selected, choices = self.selection()
         for label, package in (
             ("Running", active),
-            ("Ready for next login", next(iter(self.choices()), None)),
+            ("Ready for next login", next(iter(choices), None)),
             ("Last known good", self.good()),
             ("Bundled fallback", self.fallback),
         ):
             print(label, revision(package) if package else "none", package or "")
-        if not resolve(self.profile):
+        if not selected:
             print("No valid selection. Login uses recovery.")
 
     def remember(self, package):
@@ -255,10 +292,15 @@ class Everyday:
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--fallback", type=Path)
-    parser.add_argument("action", choices=("finish", "status", "rollback", "login"))
+    parser.add_argument(
+        "action", choices=("about", "finish", "status", "rollback", "login")
+    )
     args = parser.parse_args()
     everyday = Everyday(args.fallback)
-    if args.action == "finish":
+    if args.action == "about":
+        package = resolve(Path(__file__).resolve().parents[3])
+        print(json.dumps(everyday.about(package, os.getenv("SPACES_SESSION_MODE"))))
+    elif args.action == "finish":
         everyday.finish(Path(output("git", "rev-parse", "--show-toplevel")))
     elif args.action == "login":
         return everyday.login()
