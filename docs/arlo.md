@@ -1,4 +1,20 @@
-# Arlo v0.1
+# Arlo v0.2
+
+## Chat in Home
+
+Click Arlo to start with a blank local composer. Click **Local settings** or press Ctrl+H to see the choices. **Continue with ChatGPT** opens the browser for [OpenAI’s local app sign-in](https://developers.openai.com/siwc/token-sharing-open-source/sign-in). Your workspace must allow the connection. Choose **New ChatGPT chat** and check the ChatGPT label before pressing Enter. Connecting alone sends no messages. Local and ChatGPT conversations keep separate drafts. Changing modes starts a blank conversation. History → Conversations reopens a draft or an earlier exchange.
+
+Eligible requests use the selected ChatGPT plan. Arlo picks the first listed model in the account catalog. Each [streaming Responses request](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) sends the new text and at most four completed turns in this Home conversation, with storage disabled and no tools. Chat accepts up to 64,000 characters. Limits are checked on send. Cancel stops adding text and keeps the partial answer. An interrupted stream requires explicit Retry. Closing the composer leaves accepted work running. Disconnect cancels pending chat, removes local credentials and attempts remote revocation. Existing conversations remain readable. Reconnect the original registration to continue them.
+
+The settings worker alone can propose changes. Cloud output is plain text. The service keeps registration and rotating credentials in owner-only files under the profile’s private Arlo accounts directory. The activity database holds an opaque account reference, separate from tokens. Migration preserves original task and thread IDs. Message metadata links to canonical task content, with unknown legacy dates left empty.
+
+For an offline desktop check use a temporary profile with the separate fixture package. Its simulated provider has no network path. Never select this package for login.
+
+```sh
+"$(nix build --no-link --print-out-paths .#arlo-test)/bin/spaces-session" nested --disposable
+python3 -B arlo/test_chat.py
+```
+
 
 ## Try it in Home
 
@@ -14,7 +30,7 @@ A divider drag operates on the same setting. The authored sizes are 56, 64 and 8
 
 Arlo operates from Home. Dock height belongs to the personal shell and applies across Spaces. When the compositor leaves Home, the shell immediately hides Arlo and its history. A request already accepted in Home can finish against its original permission. Reopen Arlo in Home to see its result. Other Spaces get the resulting dock height.
 
-The shell launches a private standard-input/output service. It supplies the confirmed context on this channel, separately from the model's output. The Python service validates operations and parameters, records the initiating context and resource, and compares preference revisions before committing. The read, resize and undo operations are the entire model interface. The worker receives a bounded conversation excerpt and current height. It has no tools, shell commands, filesystem API or Matrix access.
+The shell launches a private standard-input/output service. It supplies the confirmed context on this channel, separately from the model's output. The Python service validates operations and parameters, records the initiating context and resource, and compares preference revisions before committing. Read, resize and undo are the entire local settings interface. The worker receives a bounded conversation excerpt and current height. It has no tools, shell commands, filesystem API or Matrix access.
 
 A SQLite transaction commits the preference and activity result together. A shell restart recovers completed records, conversations, drafts and height. Pending work from an exited process becomes **Interrupted** and requires an explicit retry. A cancellation committed before the result prevents a late model response from applying anything. The service uses the user's private state directory at `$XDG_STATE_HOME/SpacesOS/arlo` (normally `~/.local/state/SpacesOS/arlo`). GNOME stores the test desktop’s corresponding files under its persistent test home. The developer option `nested --disposable` uses a temporary home. [Test profiles](desktop-shell.md).
 

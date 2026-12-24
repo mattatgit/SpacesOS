@@ -1,6 +1,8 @@
 """Private stdio between the trusted shell and its settings service."""
 
 import json
+import time
+import chatgpt
 import os
 from pathlib import Path
 import queue
@@ -23,14 +25,113 @@ class Service:
             "SELECT thread FROM selection WHERE id=1"
         ).fetchone()[0]
         self.workers = {}
+        self.account = chatgpt.Account(store.directory)
+        self.connecting = False
+        self.notice = ""
 
     def emit(self, error=""):
         with self.store.transaction():
             data = self.store.snapshot(self.thread if self.home else None)
+        if self.home:
+            data.update(
+                connected=bool(self.account.key),
+                connecting=self.connecting,
+                notice=self.notice,
+                registered=bool(self.account.registration),
+                matching=self.store.account(self.thread) == self.account.key,
+            )
         print(
             json.dumps(dict(data, epoch=self.epoch, serial=self.serial, error=error)),
             flush=True,
         )
+
+    def change_account(self, action, selected):
+        try:
+            if action == "disconnect":
+                self.account.disconnect()
+                message = "Disconnected. History stays in Home."
+            else:
+                self.account.connect(action == "register", selected)
+                message = "Connected. Choose ChatGPT to start a conversation."
+        except Exception as exc:
+            if action == "disconnect" and not self.account.key:
+                message = "Disconnected locally. Check connected apps in ChatGPT."
+            else:
+                message = (
+                    str(exc)
+                    if isinstance(exc, chatgpt.Problem)
+                    else "Account change failed. Try again."
+                )
+        self.events.put(("account", message))
+
+    def chat(self, task, request, key, history, stop):
+        messages = []
+        for turn in history:
+            messages.extend(
+                [
+                    dict(role="user", content=turn["request"]),
+                    dict(role="assistant", content=turn["result"]),
+                ]
+            )
+        messages.append(dict(role="user", content=request.strip()))
+        pending = ""
+        last = 0
+        error = ""
+        try:
+            for kind, value in self.account.stream(key, messages, stop):
+                if stop.is_set():
+                    break
+                if kind == "model":
+                    self.events.put(("chat", (task, kind, value)))
+                else:
+                    pending += value
+                    if time.monotonic() - last > 0.06:
+                        self.events.put(("chat", (task, "delta", pending)))
+                        pending = ""
+                        last = time.monotonic()
+        except Exception as exc:
+            error = (
+                str(exc)
+                if isinstance(exc, chatgpt.Problem)
+                else "Connection interrupted. Retry when ready."
+            )
+        if pending:
+            self.events.put(("chat", (task, "delta", pending)))
+        self.events.put(("chat", (task, "end", error)))
+
+    def update_chat(self, task, kind, value):
+        if kind == "end":
+            self.workers.pop(task, None)
+        db = self.store.db
+        with self.store.transaction():
+            row = db.execute(
+                """SELECT result FROM tasks WHERE id=? AND owner=?
+                AND state='working' AND context='home' AND scope='chat'""",
+                (task, self.store.owner),
+            ).fetchone()
+            if not row:
+                return
+            if kind == "model":
+                db.execute("UPDATE tasks SET model=? WHERE id=?", (value, task))
+                db.execute(
+                    "UPDATE messages SET model=? WHERE task=? AND author='arlo'",
+                    (value, task),
+                )
+            elif kind == "delta":
+                db.execute(
+                    "UPDATE tasks SET result=result||? WHERE id=?", (value, task)
+                )
+            else:
+                result = row["result"]
+                if not result and not value:
+                    value = "No answer received."
+                state = (
+                    ("interrupted" if result else "failed") if value else "completed"
+                )
+                db.execute(
+                    "UPDATE tasks SET state=?,result=? WHERE id=?",
+                    (state, result or value, task),
+                )
 
     def infer(self, task, request, height, history, stop):
         try:
@@ -73,11 +174,35 @@ class Service:
             return
         if not self.home or msg.get("epoch") != self.epoch:
             raise ValueError("Arlo is available in Home.")
+        if op in ("connect", "register", "disconnect"):
+            if self.connecting or bool(self.account.key) != (op == "disconnect"):
+                raise ValueError("Check the current connection.")
+            if op == "disconnect":
+                with self.store.transaction():
+                    for row in self.store.db.execute(
+                        "SELECT id FROM tasks WHERE scope='chat' AND state='working' AND owner=?",
+                        (self.store.owner,),
+                    ).fetchall():
+                        self.workers[row[0]].set()
+                        self.store.db.execute(
+                            "UPDATE tasks SET state='cancelled' WHERE id=?", (row[0],)
+                        )
+            self.connecting = True
+            self.notice = ""
+            threading.Thread(
+                target=self.change_account,
+                args=(op, self.store.account(self.thread)),
+                daemon=True,
+            ).start()
+            return
         job = None
         db = self.store.db
         with self.store.transaction():
             if op == "new":
-                self.thread = self.store.empty_thread()
+                cloud = msg.get("cloud", False)
+                if cloud and (not self.account.key or self.connecting):
+                    raise ValueError("Connect ChatGPT first.")
+                self.thread = self.store.empty_thread(self.account.key if cloud else "")
                 db.execute("UPDATE selection SET thread=?", (self.thread,))
             elif op == "open" and self.store.thread_exists(msg.get("thread")):
                 self.thread = msg["thread"]
@@ -87,9 +212,14 @@ class Service:
             elif op == "draft" and isinstance(msg.get("text"), str):
                 db.execute(
                     "UPDATE threads SET draft=? WHERE id=?",
-                    (msg["text"][:1000], self.thread),
+                    (msg["text"], self.thread),
                 )
             elif op in ("ask", "retry"):
+                key = self.store.account(self.thread)
+                if key and (self.connecting or key != self.account.key):
+                    raise ValueError(
+                        "Reconnect the original ChatGPT account to continue."
+                    )
                 request = msg.get("text")
                 if op == "retry":
                     row = db.execute(
@@ -101,12 +231,17 @@ class Service:
                         raise ValueError("This activity cannot be retried.")
                     request = row["request"]
                 task, height, history = self.store.begin(
-                    self.thread, request, clear_draft=(op == "ask")
+                    self.thread,
+                    request,
+                    clear_draft=(op == "ask"),
+                    retry=msg.get("id") if op == "retry" else None,
                 )
-                job = task, request, height, history
+                job = task, request, key or height, history
             elif op == "undo":
                 # Keep the actual confirmation visible even after a later read.
-                confirmation, _, _ = self.store.begin(self.thread, "Undo", clear_draft=False)
+                confirmation, _, _ = self.store.begin(
+                    self.thread, "Undo", clear_draft=False
+                )
                 result = self.store.undo(msg.get("id"), self.thread)
                 db.execute(
                     "UPDATE tasks SET state='completed', result=? WHERE id=?",
@@ -114,7 +249,7 @@ class Service:
                 )
             elif op == "cancel":
                 changed = db.execute(
-                    """UPDATE tasks SET state='cancelled',result='Cancelled before applying a change.'
+                    """UPDATE tasks SET state='cancelled',result=CASE WHEN scope='chat' THEN result ELSE 'Cancelled before applying a change.' END
                     WHERE id=? AND thread=? AND state='working'""",
                     (msg.get("id"), self.thread),
                 ).rowcount
@@ -128,7 +263,9 @@ class Service:
         if job:
             stop = threading.Event()
             self.workers[job[0]] = stop
-            threading.Thread(target=self.infer, args=(*job, stop), daemon=True).start()
+            threading.Thread(
+                target=self.chat if key else self.infer, args=(*job, stop), daemon=True
+            ).start()
 
 
 def main():
@@ -163,7 +300,12 @@ def main():
             if kind == "stop":
                 break
             try:
-                if kind == "result":
+                if kind == "account":
+                    service.connecting = False
+                    service.notice = payload
+                elif kind == "chat":
+                    service.update_chat(*payload)
+                elif kind == "result":
                     service.finish(*payload)
                 else:
                     service.handle(json.loads(payload))

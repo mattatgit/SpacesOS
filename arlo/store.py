@@ -15,6 +15,7 @@ def supported(value):
 class Store:
     def __init__(self, directory):
         directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.directory = directory
         self.db = sqlite3.connect(
             directory / "activity.sqlite", isolation_level=None, timeout=4
         )
@@ -40,19 +41,67 @@ class Store:
         self.boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
         self.owner = self.process_id(os.getpid())
         with self.transaction():
+            if self.db.execute("PRAGMA user_version").fetchone()[0] == 0:
+                self.migrate()
             for row in self.db.execute(
                 "SELECT DISTINCT owner FROM tasks WHERE state='working'"
             ).fetchall():
                 owner = row["owner"]
                 if self.process_id(int(owner.split(":")[1])) != owner:
                     self.db.execute(
-                        """UPDATE tasks SET state='interrupted',result=?
+                        """UPDATE tasks SET state='interrupted',result=CASE WHEN scope='chat' THEN result ELSE ? END
                         WHERE state='working' AND owner=?""",
                         (
                             "Spaces closed before this request completed. You can retry it.",
                             owner,
                         ),
                     )
+
+    def migrate(self):
+        # Legacy dates are unknown. Never invent a timestamp for old activity.
+        for stmt in (
+            "ALTER TABLE threads ADD COLUMN account TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE tasks ADD COLUMN model TEXT",
+            "ALTER TABLE tasks ADD COLUMN retry_of INTEGER REFERENCES tasks(id)",
+            "ALTER TABLE tasks ADD COLUMN started INTEGER",
+            """CREATE TABLE messages(
+              id INTEGER PRIMARY KEY, task INTEGER NOT NULL REFERENCES tasks(id),
+              author TEXT NOT NULL, reply_to INTEGER REFERENCES messages(id),
+              created INTEGER, origin TEXT NOT NULL, visibility TEXT NOT NULL DEFAULT 'personal',
+              provider TEXT, model TEXT, UNIQUE(task,author))""",
+        ):
+            self.db.execute(stmt)
+        for row in self.db.execute("SELECT id FROM tasks ORDER BY id").fetchall():
+            self.link(row["id"])
+        self.db.execute("PRAGMA user_version=1")
+
+    def link(self, task):
+        row = self.db.execute("SELECT * FROM tasks WHERE id=?", (task,)).fetchone()
+        cloud = row["scope"] == "chat"
+        # Content and state stay canonical on the task, including partial replies.
+        prior = self.db.execute(
+            """SELECT m.id FROM tasks t JOIN messages m ON t.id=m.task
+            WHERE t.thread=? AND t.id<? AND t.state IN ('completed','undone')
+            AND m.author='arlo' ORDER BY t.id DESC LIMIT 1""",
+            (row["thread"], task),
+        ).fetchone()
+        question = self.db.execute(
+            """INSERT INTO messages(task,author,reply_to,created,origin)
+            VALUES (?,'user',?,?,?)""",
+            (task, prior[0] if prior else None, row["started"], row["context"]),
+        ).lastrowid
+        self.db.execute(
+            """INSERT INTO messages(task,author,reply_to,created,origin,provider,model)
+            VALUES (?,'arlo',?,?,?,?,?)""",
+            (
+                task,
+                question,
+                row["started"],
+                row["context"],
+                "chatgpt" if cloud else "local",
+                None if cloud else "Qwen2.5-1.5B",
+            ),
+        )
 
     def process_id(self, pid):
         try:
@@ -93,15 +142,20 @@ class Store:
             ).fetchone()
         )
 
-    def empty_thread(self):
+    def empty_thread(self, account=""):
         """Reuse a blank composer, never a draft or a conversation with context."""
-        row = self.db.execute("""
-            SELECT id FROM threads t WHERE draft=''
+        row = self.db.execute(
+            """
+            SELECT id FROM threads t WHERE draft='' AND account=?
               AND NOT EXISTS (SELECT 1 FROM tasks WHERE thread=t.id)
-            ORDER BY id DESC LIMIT 1""").fetchone()
+            ORDER BY id DESC LIMIT 1""",
+            (account,),
+        ).fetchone()
         if row:
             return row["id"]
-        return self.db.execute("INSERT INTO threads DEFAULT VALUES").lastrowid
+        return self.db.execute(
+            "INSERT INTO threads(account) VALUES (?)", (account,)
+        ).lastrowid
 
     def snapshot(self, thread):
         pref = self.preference()
@@ -109,6 +163,7 @@ class Store:
         if thread is None:
             return data
         data["thread"] = thread
+        data["cloud"] = bool(self.account(thread))
         data["draft"] = self.db.execute(
             "SELECT draft FROM threads WHERE id=?", (thread,)
         ).fetchone()[0]
@@ -124,7 +179,7 @@ class Store:
             dict(row)
             for row in self.db.execute(
                 """
-            SELECT id,request,context,scope,state,result,
+            SELECT id,request,context,scope,state,result,model,
               coalesce(applied_revision=? AND state='completed',0) AS canUndo
             FROM tasks WHERE thread=? ORDER BY id""",
                 (pref["revision"], thread),
@@ -132,27 +187,47 @@ class Store:
         ]
         return data
 
-    def begin(self, thread, request, clear_draft=True):
-        if not isinstance(request, str) or not 1 <= len(request.strip()) <= 1000:
-            raise ValueError("Enter a request of up to 1,000 characters.")
+    def account(self, thread):
+        return self.db.execute(
+            "SELECT account FROM threads WHERE id=?", (thread,)
+        ).fetchone()[0]
+
+    def begin(self, thread, request, clear_draft=True, retry=None):
+        cloud = bool(self.account(thread))
+        if not isinstance(request, str) or not 1 <= len(request.strip()) <= (
+            64000 if cloud else 1000
+        ):
+            raise ValueError(
+                "Chat accepts up to 64,000 characters."
+                if cloud
+                else "Local settings accept up to 1,000 characters. Choose ChatGPT for longer questions."
+            )
         if self.db.execute(
             "SELECT 1 FROM tasks WHERE thread=? AND state='working'", (thread,)
         ).fetchone():
             raise ValueError("Finish or cancel the current request first.")
         pref = self.preference()
         task = self.db.execute(
-            """INSERT INTO tasks(thread,request,context,scope,state,result,owner,base_revision)
-            VALUES (?,?,'home',?,'working','',?,?)""",
-            (thread, request.strip(), SCOPE, self.owner, pref["revision"]),
+            """INSERT INTO tasks(thread,request,context,scope,state,result,owner,base_revision,started,retry_of)
+            VALUES (?,?,'home',?,'working','',?,?,unixepoch(),?)""",
+            (
+                thread,
+                request.strip(),
+                "chat" if cloud else SCOPE,
+                self.owner,
+                pref["revision"],
+                retry,
+            ),
         ).lastrowid
+        self.link(task)
         if clear_draft:
             self.db.execute("UPDATE threads SET draft='' WHERE id=?", (thread,))
         history = [
             dict(row)
             for row in self.db.execute(
                 """SELECT request,result FROM tasks
-            WHERE thread=? AND id<? ORDER BY id DESC LIMIT 4""",
-                (thread, task),
+            WHERE thread=? AND id<? AND context='home' AND scope=? AND state IN ('completed','undone') ORDER BY id DESC LIMIT 4""",
+                (thread, task, "chat" if cloud else SCOPE),
             )
         ][::-1]
         return task, pref["height"], history

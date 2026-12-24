@@ -43,7 +43,7 @@ Rectangle {
                         model: card.controller?.threads || []
                         MenuItem {
                             required property var modelData
-                            text: modelData.title.replace(/&/g, "&&")
+                            text: modelData.title.replace(/[\r\n]/g, " ").replace(/&/g, "&&").replace(/</g, "‹")
                             onTriggered: { card.controller.selectConversation(modelData.id); card.closed(); }
                         }
                         onObjectAdded: (i,obj) => history.insertItem(i,obj)
@@ -51,13 +51,43 @@ Rectangle {
                     }
                 }
             }
-            Link { text: qsTr("New"); enabled: !!card.controller?.threadId; onClicked: { card.controller.selectConversation(0); card.closed(); } }
+            Link { text: qsTr("New"); enabled: !!card.controller?.threadId; onClicked: { card.controller.selectConversation(0, card.controller.cloud && card.controller.connected); card.closed(); } }
             Link { text: qsTr("Done"); onClicked: card.closed() }
         }
-        Text {
+        Column {
             id: scope
-            x: 4; height: 23; text: qsTr("Home  ·  Personal shell preference")
-            font.family: card.family; font.pixelSize: 12; color: "#525b53"
+            width: parent.width; bottomPadding: 8
+            Row {
+                Link {
+                    text: qsTr("Local settings")
+                    onClicked: { card.controller.selectConversation(0); card.closed(); }
+                }
+                Link {
+                    text: card.controller?.connected ? qsTr("New ChatGPT chat") : qsTr("Continue with ChatGPT")
+                    enabled: !!card.controller?.online && !card.controller?.connecting
+                    onClicked: {
+                        if (card.controller.connected) { card.controller.selectConversation(0, true); card.closed(); }
+                        else card.controller.send("connect");
+                    }
+                }
+                Link {
+                    visible: !!card.controller?.registered
+                    enabled: !card.controller?.connecting
+                    text: card.controller?.connected ? qsTr("Disconnect") : qsTr("Add account")
+                    onClicked: card.controller.send(card.controller.connected ? "disconnect" : "register")
+                }
+            }
+            Text {
+                x: 4; width: parent.width - 8
+                text: qsTr("ChatGPT uses your selected plan for eligible requests. Sends your question and up to four prior turns in this chat. Settings stay local.")
+                font.family: card.family; font.pixelSize: 12; color: "#525b53"; wrapMode: Text.WordWrap
+            }
+            Text {
+                x: 4; width: parent.width - 8
+                text: card.controller?.connecting ? qsTr("Waiting for ChatGPT…") : card.controller?.notice || ""
+                visible: !!text; textFormat: Text.PlainText
+                font.family: card.family; font.pixelSize: 12; color: "#30583a"; wrapMode: Text.WordWrap
+            }
         }
         ListView {
             id: list
@@ -77,7 +107,7 @@ Rectangle {
                     Text { width: parent.width; visible: text.length > 0; text: row.modelData.result; textFormat: Text.PlainText; wrapMode: Text.WordWrap; font.family: card.family; font.pixelSize: 14; color: "#323232" }
                     RowLayout {
                         width: parent.width; height: 26
-                        Text { Layout.fillWidth: true; text: card.status(row.modelData.state); font.family: card.family; font.pixelSize: 12; color: "#596159" }
+                        Text { Layout.fillWidth: true; text: card.status(row.modelData.state) + (row.modelData.model ? " · " + row.modelData.model : ""); textFormat: Text.PlainText; elide: Text.ElideRight; font.family: card.family; font.pixelSize: 12; color: "#596159" }
                         Link { text: qsTr("Undo"); visible: !!row.modelData.canUndo; onClicked: card.controller.send("undo",{id:row.modelData.id}) }
                         Link { text: qsTr("Retry"); visible: ["failed","cancelled","interrupted"].includes(row.modelData.state); enabled: !card.controller?.busy; onClicked: card.controller.send("retry",{id:row.modelData.id}) }
                         Link { text: qsTr("Cancel"); visible: row.modelData.state === "working"; onClicked: card.controller.send("cancel",{id:row.modelData.id}) }

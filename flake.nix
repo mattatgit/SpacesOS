@@ -7,6 +7,9 @@
     packages.x86_64-linux.session = import ./session/package.nix {
       pkgs = nixpkgs.legacyPackages.x86_64-linux; src = self;
     };
+    packages.x86_64-linux.arlo-test = import ./session/package.nix {
+      pkgs = nixpkgs.legacyPackages.x86_64-linux; src = self; simulated = true;
+    };
     packages.x86_64-linux.login = import ./session/launcher.nix {
       pkgs = nixpkgs.legacyPackages.x86_64-linux;
       session = self.packages.x86_64-linux.session;
@@ -97,7 +100,7 @@
           qt6.qtdeclarative
           qt6.qttools
           quickshell
-          python3 (import ./arlo/model.nix { inherit pkgs; })
+          (python3.withPackages (p: [ p.pyjwt p.cryptography ])) (import ./arlo/model.nix { inherit pkgs; })
           wayland-scanner
           wayland-utils
           xdg-utils
