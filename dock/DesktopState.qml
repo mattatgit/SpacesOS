@@ -11,6 +11,9 @@ DockState {
         preferences.setValue("recents", JSON.stringify(recentIds));
     }
     property bool independent: false
+    readonly property bool kwin: independent && Quickshell.env("SPACES_KWIN") === "1"
+    readonly property KWinBridge compositor: KWinBridge { desktop: desktop }
+    neutral: kwin
     property bool initialized: false
     property bool workspaceConfirmed: false
     readonly property bool loginSession: independent && Quickshell.env("SPACES_SESSION_MODE") === "login"
@@ -18,6 +21,10 @@ DockState {
     readonly property string returnLabel: candidate ? qsTr("Return to Spaces") : qsTr("Return to GNOME")
     applications: {
         if (!personal) return [];
+        if (kwin) return [
+            { id:"org.spacesos.Notes", name:"Notes", icon:"file://" + Quickshell.env("XCURSOR_PATH") + "/Adwaita/scalable/mimetypes/text-x-generic.svg" },
+            { id:"colour", name:"Colour study", icon:"file://" + Quickshell.env("XCURSOR_PATH") + "/Adwaita/scalable/mimetypes/image-x-generic.svg" }
+        ];
         const installed = PersonalTools.catalogue(DesktopEntries.applications.values);
         return installed.map(entry => ({ id: entry.id, name: entry.name, inkpad: !!entry.inkpad,
             // Use the menu mark until Inkpad has its own artwork.
@@ -26,7 +33,8 @@ DockState {
     }
     onApplicationRequested: desktopId => {
         if (!personal || !applications.some(app => app.id === desktopId)) return;
-        if (desktopId === "firefox") Quickshell.execDetached(["firefox", "--new-window", "https://chatgpt.com/"]);
+        if (kwin) compositor.launch(desktopId);
+        else if (desktopId === "firefox") Quickshell.execDetached(["firefox", "--new-window", "https://chatgpt.com/"]);
         else Quickshell.execDetached(["gtk-launch", desktopId]);
     }
     property bool sidebarOpen: false
@@ -56,7 +64,7 @@ DockState {
     personalTools: personal
     onPeopleRequested: if (navigation.inside) sidebarOpen = !sidebarOpen
     onFilesRequested: {
-        if (!personal) return;
+        if (!personal || kwin) return;
         const folder = independent && Quickshell.env("SPACES_NESTED") === "1"
             ? Quickshell.env("XDG_DATA_HOME") : Quickshell.env("HOME");
         Quickshell.execDetached(independent ? ["nautilus", "--new-window", folder] : ["xdg-open", folder]);

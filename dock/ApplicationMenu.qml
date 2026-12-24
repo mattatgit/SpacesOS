@@ -6,23 +6,40 @@ import Quickshell.Wayland
 QtObject {
     id: bridge
     readonly property var focused: ToplevelManager.activeToplevel?.activated ? ToplevelManager.activeToplevel : null
-    readonly property string appId: focused ? focused.appId : ""
+    property var compositor: null
+    readonly property string verified: compositor?.snapshot.owner || ""
+    readonly property string appId: compositor ? compositor.snapshot.app : focused ? focused.appId : ""
     property var applications: []
     readonly property string identity: appId === "org.spacesos.Notes" ? qsTr("Notes")
         : applications.find(app => app.inkpad && app.id === appId)?.name || appId.split(".").pop()
-    readonly property var menus: appId === "org.spacesos.Notes" ? exported.menus : []
+    readonly property var menus: appId === "org.spacesos.Notes" ? (!compositor || (verified && verified === exported.owner) ? exported.menus : []) : []
     property var exported: ({ owner: "", menus: [] })
 
+    onVerifiedChanged: {
+        exported = { owner: "", menus: [] };
+        if (watcher.running) watcher.running = false;
+        else if (verified) Qt.callLater(startWatcher);
+    }
+    function startWatcher(): void {
+        if (verified && !watcher.running) watcher.running = true;
+    }
     readonly property Process watcher: Process {
-        command: ["gjs", Quickshell.shellPath("../session/menu-export.js")]
-        running: bridge.appId === "org.spacesos.Notes"
+        command: ["gjs", Quickshell.shellPath("../session/menu-export.js"),bridge.verified]
+        running: !bridge.compositor && bridge.appId === "org.spacesos.Notes"
         stdout: SplitParser {
             onRead: line => bridge.exported = JSON.parse(line)
         }
-        onExited: bridge.exported = ({ owner: "", menus: [] })
+        onExited: {
+            bridge.exported = { owner: "", menus: [] };
+            if (bridge.verified) Qt.callLater(startWatcher);
+        }
     }
     function invoke(action: string): void {
         if (!exported.owner || !menus.some(menu => menu.items.some(item => item.action === action && item.enabled))) return;
+        if (compositor) {
+            compositor.dispatch({op:"action", id:compositor.snapshot.focused, owner:verified, action});
+            return;
+        }
         Quickshell.execDetached(["gdbus", "call", "--session", "--dest", exported.owner,
             "--object-path", "/org/spacesos/Notes", "--method", "org.gtk.Actions.Activate", action, "[]", "{}"]);
     }
