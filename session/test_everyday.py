@@ -51,6 +51,46 @@ class EverydayTests(unittest.TestCase):
         self.app.profile.unlink(missing_ok=True)
         self.app.profile.symlink_to(package)
 
+    def test_about_reads_the_launch_package_and_refreshes_selection(self):
+        everyday.write(self.good / "spaces-source-date", "2026-12-18")
+        self.assertEqual(
+            self.app.about(self.good, "login"),
+            {
+                "revision": "bbbbbbb",
+                "date": "2026-12-18",
+                "state": "current",
+                "ready": "bbbbbbb",
+            },
+        )
+        newer = self.package("c")
+        self.select(newer)
+        info = self.app.about(self.good, "login")
+        self.assertEqual((info["state"], info["ready"]), ("different", "ccccccc"))
+        self.assertEqual(self.app.profile.resolve(), newer)
+        self.app.remember(newer)
+        self.select(self.good)
+        self.assertEqual(self.app.about(newer, "login")["state"], "rollback")
+
+    def test_about_recovery_and_missing_selection(self):
+        self.app.profile.unlink()
+        info = self.app.about(self.good, "login")
+        self.assertEqual((info["state"], info["ready"]), ("recovery", "bbbbbbb"))
+        (self.app.state / "good").unlink()
+        self.assertEqual(
+            everyday.Everyday().about(self.good, "login")["state"], "unavailable"
+        )
+        self.assertFalse(self.app.profile.exists())
+
+    def test_preview_does_not_consult_host_selection(self):
+        with patch.object(self.app, "selection", side_effect=AssertionError):
+            self.assertEqual(
+                self.app.about(self.bundled, "nested"),
+                {"revision": "aaaaaaa", "date": ""},
+            )
+            self.assertEqual(
+                self.app.about(None, "nested"), {"revision": "", "date": ""}
+            )
+
     def test_offline_login_freezes_one_output(self):
         package = self.package("c", 'touch "$SPACES_LOGIN_RUNTIME/ready"; sleep 0.35')
         self.select(package)

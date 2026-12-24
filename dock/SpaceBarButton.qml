@@ -34,7 +34,6 @@ Button {
         }
     }
     leftPadding: 8; rightPadding: 8
-    font.pixelSize: 14; font.weight: Font.Medium
     hoverEnabled: true
     contentItem: Text {
         text: button.text; font: button.font; color: "white"

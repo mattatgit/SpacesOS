@@ -13,8 +13,6 @@ Menu {
     topInset: 8
     topPadding: 12; bottomPadding: 10
     leftPadding: 8; rightPadding: 8; spacing: 2
-    font.pixelSize: 12
-    font.weight: Font.Medium
     contentItem: ListView {
         model: spacesMenu.contentModel
         implicitHeight: contentHeight

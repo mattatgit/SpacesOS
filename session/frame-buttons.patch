@@ -3,8 +3,8 @@
 @@ -1069,4 +1069,8 @@
  	struct mousebind *mousebind;
  	bool double_click = is_double_click(rc.doubleclick_time, button, ctx);
-+	/* A quick press on Restore after Maximize is a new command. */
-+	if (ctx->type == LAB_NODE_BUTTON_MAXIMIZE) {
++	/* A quick restore or unfold is a new command. */
++	if (ctx->type == LAB_NODE_BUTTON_MAXIMIZE || ctx->type == LAB_NODE_BUTTON_SHADE) {
 +		double_click = false;
 +	}
  	bool consumed_by_frame_context = false;

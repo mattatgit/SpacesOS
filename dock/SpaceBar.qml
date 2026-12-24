@@ -27,8 +27,13 @@ Rectangle {
     Timer { id: clearDismissal; interval: 32; onTriggered: bar.dismissedAnchor = null }
 
     MouseArea { anchors.fill: parent; enabled: !bar.desktop.independent; onPressed: bar.moveWindow() }
+    MenuTypography {
+        id: menuType
+        tightFamily: bar.desktop.fontFamily
+        interFamily: bar.desktop.arloFamily
+    }
     component BarButton: SpaceBarButton {
-        font.family: bar.desktop.fontFamily
+        font: menuType.label
         height: bar.height
         dismissed: bar.dismissedAnchor
     }
@@ -37,7 +42,7 @@ Rectangle {
         parent: ownerButton.popupAnchor
         y: parent.height + 4
         popupType: Popup.Window
-        font.family: bar.desktop.fontFamily
+        font: menuType.label
         onClosed: bar.rememberDismissal(ownerButton)
     }
     Row {
@@ -68,6 +73,7 @@ Rectangle {
             }
             function dispatch(action: string): void {
                 switch (action) {
+                case "about": Qt.callLater(() => about.popup(mark, 0, mark.height)); break;
                 case "settings": Qt.callLater(() => settingsMenu.present(mark)); break;
                 case "screenshots": Qt.callLater(() => screenshots.present(mark)); break;
                 case "overview": bar.showOverview(); break;
@@ -84,17 +90,25 @@ Rectangle {
                 }
             }
 
+            AboutSpaces {
+                id: about
+                parent: mark
+                desktop: bar.desktop
+                typography: menuType
+                onClosed: bar.rememberDismissal(mark)
+            }
             SpacesMenu {
                 id: systemMenu
                 onClosed: bar.rememberDismissal(mark)
-                font.family: bar.desktop.fontFamily
-                width: bar.desktop.loginSession ? 104 : 160
+                font: menuType.row
+                width: bar.desktop.loginSession ? 128 : 160
                 entries: bar.desktop.loginSession ? [
+                    [qsTr("About Spaces"), "about"],
                     [qsTr("Settings"), "settings"], [qsTr("Sleep"), "suspend"],
                     [qsTr("Restart"), "reboot"], [qsTr("Sign out"), "exit"],
                     [qsTr("Shut down"), "poweroff"]
                 ] : bar.desktop.independent
-                    ? mark.workspaceActions.concat([[qsTr("Screenshot…"), "screenshots"], [bar.desktop.returnLabel, "exit"]])
+                    ? [[qsTr("About Spaces"), "about"]].concat(mark.workspaceActions, [[qsTr("Screenshot…"), "screenshots"], [bar.desktop.returnLabel, "exit"]])
                     : [mark.workspaceActions[0],
                         [bar.fullscreen ? qsTr("Leave Fullscreen") : qsTr("Enter Fullscreen"), "fullscreen"],
                         [qsTr("Quit Spaces"), "exit"]]
@@ -103,7 +117,7 @@ Rectangle {
             SpacesMenu {
                 id: screenshots
                 onClosed: bar.rememberDismissal(mark)
-                font.family: bar.desktop.fontFamily
+                font: menuType.row
                 width: 252
                 entries: [
                     [qsTr("Select area     ·     Print"), "area"],
@@ -120,7 +134,7 @@ Rectangle {
             SpacesMenu {
                 id: settingsMenu
                 onClosed: bar.rememberDismissal(mark)
-                font.family: bar.desktop.fontFamily
+                font: menuType.row
                 width: 188
                 entries: !bar.desktop.loginSession
                     ? mark.workspaceActions.concat([[qsTr("Screenshot…"), "screenshots"]])
@@ -136,7 +150,7 @@ Rectangle {
         }
         BarButton {
             text: bar.desktop.navigation.inside ? bar.desktop.navigation.activeSpace.title : qsTr("Spaces")
-            font.weight: Font.DemiBold
+            font: menuType.heading
             checked: bar.desktop.spacesOpen
             onActivated: bar.desktop.spacesOpen = !bar.desktop.spacesOpen
         }
@@ -151,6 +165,7 @@ Rectangle {
                 Instantiator {
                     model: bar.desktop.recentIds
                     MenuItem {
+                        font: menuType.label
                         required property string modelData
                         text: bar.desktop.navigation.spaces.find(space => space.id === modelData).title
                         onTriggered: bar.desktop.navigation.select(modelData)
@@ -169,6 +184,7 @@ Rectangle {
                 id: help
                 ownerButton: helpButton
                 Label {
+                    font: menuType.label
                     padding: 12
                     text: bar.desktop.independent && !bar.desktop.loginSession
                         ? qsTr("Spaces menu → %1 closes this test desktop.\nDrag a dock divider to resize.").arg(bar.desktop.returnLabel)
@@ -182,7 +198,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             text: bar.applicationMenu ? bar.applicationMenu.identity : ""
             width: Math.min(160, implicitWidth); elide: Text.ElideRight
-            font.family: bar.desktop.fontFamily; font.pixelSize: 14; font.weight: Font.DemiBold
+            font: menuType.heading
             color: "white"; textFormat: Text.PlainText
         }
         Repeater {
@@ -198,6 +214,7 @@ Rectangle {
                     Instantiator {
                         model: menuButton.modelData.items
                         MenuItem {
+                        font: menuType.label
                             required property var modelData
                             text: modelData.label
                             enabled: modelData.enabled
@@ -225,7 +242,7 @@ Rectangle {
             visible: bar.width >= (bar.desktop.candidate ? 840 : 540)
             width: 64; horizontalAlignment: Text.AlignHCenter
             text: Qt.formatTime(clock.date, "h:mm ap")
-            font.family: bar.desktop.fontFamily; font.pixelSize: 14; color: "white"
+            font: menuType.label; color: "white"
         }
         Item {
             width: 80; height: 32
@@ -239,7 +256,7 @@ Rectangle {
             Text {
                 x: 24; anchors.verticalCenter: parent.verticalCenter
                 text: bar.desktop.independent && !bar.desktop.workspaceConfirmed ? "…" : bar.desktop.personal ? qsTr("Private") : qsTr("Shared")
-                font.family: bar.desktop.fontFamily; font.pixelSize: 14; color: "white"
+                font: menuType.privacy; color: "white"
             }
         }
         BarButton {
