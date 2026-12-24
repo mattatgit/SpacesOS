@@ -11,11 +11,13 @@ class TextComposer extends StatefulWidget {
   const TextComposer({
     super.key,
     required this.online,
+    this.active = true,
     required this.received,
     required this.send,
   });
 
   final bool online;
+  final bool active;
   final ReceivedText? received;
   final Future<void> Function(String text) send;
 
@@ -51,6 +53,9 @@ class _TextComposerState extends State<TextComposer> with WindowListener {
   @override
   void didUpdateWidget(TextComposer oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => onWindowFocus());
+    }
     // Two receipts may contain identical text. Every delivery needs its own Copy action.
     if (!identical(widget.received, oldWidget.received)) {
       _restoreDraft?.cancel();
@@ -63,7 +68,7 @@ class _TextComposerState extends State<TextComposer> with WindowListener {
 
   @override
   void onWindowFocus() {
-    if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+    if (mounted && widget.active && ModalRoute.of(context)?.isCurrent == true) {
       _focus.requestFocus();
     }
   }
@@ -87,7 +92,7 @@ class _TextComposerState extends State<TextComposer> with WindowListener {
   }
 
   Future<void> _act() async {
-    if (!_canAct) return;
+    if (!widget.active || !_canAct) return;
     final preview = _preview;
     final revision = _revision;
     setState(() {

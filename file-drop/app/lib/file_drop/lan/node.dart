@@ -43,12 +43,34 @@ class Pairing {
   }
 }
 
+/// Lifetime is one approval. Re-pairing the same certificate creates a new
+/// object, so old operations cannot acquire a fresh grant.
+class PeerLink {
+  PeerLink(this.agreement, Directory downloads)
+      : incoming = IncomingFiles(downloads);
+  Agreement agreement;
+  String get id => agreement.favorite.fingerprint;
+  String get name => agreement.favorite.alias;
+  final IncomingFiles incoming;
+  bool online = false;
+  File? receipt;
+  ReceivedText? receivedText;
+  PinnedClient? sending;
+}
+
 /// All network and trust state belongs to this object, independent of window visibility.
 class LanNode {
-  LanNode(this.store, Directory downloads, this.name, {required this.changed})
-      : incoming = IncomingFiles(downloads);
+  LanNode(this.store, this.downloads, this.name, {required this.changed}) {
+    for (final saved in store.agreements.values) {
+      peers[saved.favorite.fingerprint] = PeerLink(saved, downloads);
+    }
+  }
   final IdentityStore store;
-  final IncomingFiles incoming;
+  final Directory downloads;
+  final peers = <String, PeerLink>{};
+  Iterable<Device> get available =>
+      nearby.values.where((d) => !peers.containsKey(d.fingerprint));
+  bool active(PeerLink link) => !_closed && identical(peers[link.id], link);
   final String name;
   final void Function() changed;
   String get fingerprint => store.identity.certificateHash;
@@ -60,13 +82,9 @@ class LanNode {
   Timer? _timer;
   bool _ticking = false;
   bool _closed = false;
-  bool online = false;
   bool choosing = false;
   Pairing? pairing;
-  File? receipt;
-  ReceivedText? receivedText;
   String? message;
-  PinnedClient? _sending;
   int get port => _server.port;
 
   Future<void> start(
@@ -137,8 +155,7 @@ class LanNode {
       } else if (p != null && !p.initiator && p.approved) {
         await _accept(p);
       }
-      final saved = store.agreement;
-      if (saved != null && !_closed) await _probe(saved);
+      if (!_closed) await Future.wait(peers.values.toList().map(_probe));
     } finally {
       _ticking = false;
       if (!_closed) changed();
@@ -158,33 +175,36 @@ class LanNode {
     }
   }
 
-  Future<void> _probe(Agreement saved) async {
+  Future<void> _probe(PeerLink link) async {
+    final saved = link.agreement;
     final target = _destination(saved);
     try {
       final result = await _call(target, 'status', grant: saved.grant);
-      if (store.agreement != saved || _closed) return;
-      online = result['ready'] == true;
-      if (online &&
+      if (!active(link)) return;
+      link.online = result['ready'] == true;
+      if (link.online &&
           (target.ip != saved.favorite.ip ||
               target.port != saved.favorite.port)) {
-        store.save(Agreement(
+        final updated = Agreement(
             saved.favorite.copyWith(ip: target.ip, port: target.port),
-            saved.grant));
+            saved.grant);
+        store.put(updated);
+        link.agreement = updated;
       }
     } on PeerResponse catch (e) {
-      if (store.agreement != saved || _closed) return;
-      online = false;
+      if (!active(link)) return;
+      link.online = false;
       if (e.status == 410) {
-        _clear();
-        message = 'The other computer forgot this pairing';
+        message = '${link.name} forgot this pairing';
+        _clear(link);
       }
     } on Exception {
-      if (store.agreement == saved) online = false;
+      if (active(link)) link.online = false;
     }
   }
 
   void choose() {
-    if (store.agreement != null || pairing != null) return;
+    if (pairing != null) return;
     choosing = true;
     message = null;
     changed();
@@ -192,7 +212,9 @@ class LanNode {
   }
 
   Future<void> offer(Device target) async {
-    if (store.agreement != null || pairing != null) return;
+    if (peers.containsKey(target.fingerprint) || pairing != null || _closed) {
+      return;
+    }
     choosing = false;
     final p = pairing = Pairing(target, secret(), null, initiator: true);
     changed();
@@ -247,17 +269,18 @@ class LanNode {
         DateTime.now().isAfter(p.expires)) {
       throw PeerResponse(410);
     }
-    store.save(Agreement(
+    final saved = Agreement(
         FavoriteDevice.fromValues(
             fingerprint: p.device.fingerprint,
             ip: p.device.ip,
             port: p.device.port,
             alias: p.device.alias),
-        p.grant(fingerprint)));
+        p.grant(fingerprint));
+    store.put(saved);
+    peers[p.device.fingerprint] = PeerLink(saved, downloads)..online = true;
     pairing = null;
     choosing = false;
     message = null;
-    online = true;
     changed();
   }
 
@@ -273,22 +296,22 @@ class LanNode {
     }
   }
 
-  void _clear() {
-    store.save(null);
-    _sending?.close();
-    online = false;
-    pairing = null;
-    choosing = false;
-    receipt = null;
-    receivedText = null;
-    incoming.reset();
+  void _clear(PeerLink link) {
+    if (!active(link)) return;
+    store.remove(link.id);
+    peers.remove(link.id);
+    link.sending?.close();
+    link.online = false;
+    link.receipt = null;
+    link.receivedText = null;
+    link.incoming.reset();
     changed();
   }
 
-  Future<void> forget() async {
-    final old = store.agreement;
-    if (old == null) return;
-    _clear();
+  Future<void> forget(PeerLink link) async {
+    if (!active(link)) return;
+    final old = link.agreement;
+    _clear(link);
     try {
       await _call(_destination(old), 'forget', grant: old.grant, body: {});
     } on Exception {
@@ -322,12 +345,10 @@ class LanNode {
   Future<Map<String, dynamic>> _route(HttpRequest request) async {
     final path = request.uri.path;
     final header = request.headers.value(HttpHeaders.authorizationHeader);
-    final saved = store.agreement;
-    bool authorized() =>
-        !_closed &&
-        saved != null &&
-        saved.grant == store.agreement?.grant &&
-        header == 'Bearer ${saved.grant}';
+    final link = peers.values
+        .where((peer) => header == 'Bearer ${peer.agreement.grant}')
+        .firstOrNull;
+    bool authorized() => link != null && active(link);
     if (request.method == 'GET' && path == '$_prefix/status') {
       if (authorized()) return {'ready': true};
       final p = pairing;
@@ -354,7 +375,7 @@ class LanNode {
           peer.deviceModel != fileDropModel) {
         throw PeerResponse(400);
       }
-      if (store.agreement != null) throw PeerResponse(409);
+      if (peers.containsKey(peer.fingerprint)) throw PeerResponse(409);
       final previous = pairing;
       if (previous != null) {
         if (!previous.initiator &&
@@ -406,26 +427,26 @@ class LanNode {
     }
     if (!authorized()) throw PeerResponse(403);
     if (path == '$_prefix/forget') {
-      _clear();
+      _clear(link!);
       return {};
     }
     if (path == '$_prefix/text') {
       final text = (await readObject(request))['text'];
       if (!authorized()) throw PeerResponse(403);
       if (text is! String || !isSendableText(text)) throw PeerResponse(400);
-      receivedText = ReceivedText(text);
+      link!.receivedText = ReceivedText(text);
       changed();
       return {'received': true};
     }
     if (path == ApiRoute.prepareUpload.v2) {
       final dto = PrepareUploadRequestDto.fromJson(await readObject(request));
       if (!authorized()) throw PeerResponse(403);
-      return incoming.prepare(dto, saved!.favorite.fingerprint);
+      return link!.incoming.prepare(dto, link.id);
     }
     if (path == ApiRoute.upload.v2) {
-      final file = await incoming.upload(request, authorized);
+      final file = await link!.incoming.upload(request, authorized);
       if (authorized()) {
-        receipt = file;
+        link.receipt = file;
         changed();
       }
       return {};
@@ -433,30 +454,30 @@ class LanNode {
     throw PeerResponse(404);
   }
 
-  Future<void> sendText(String text) async {
-    final saved = store.agreement;
-    if (!online || saved == null) throw StateError('Peer unavailable');
+  Future<void> sendText(PeerLink link, String text) async {
+    final saved = link.agreement;
+    if (!active(link) || !link.online) throw StateError('Peer unavailable');
     if (!isSendableText(text)) throw const FormatException('Invalid text');
     final response = await _call(_destination(saved), 'text',
         grant: saved.grant, body: {'text': text});
-    if (response['received'] != true || store.agreement?.grant != saved.grant) {
+    if (response['received'] != true || !active(link)) {
       throw StateError('Delivery unconfirmed');
     }
   }
 
-  Future<void> send(
-      List<OutgoingFile> files, void Function(double) progress) async {
-    final saved = store.agreement;
-    if (saved == null || !online || _sending != null) {
+  Future<void> send(PeerLink link, List<OutgoingFile> files,
+      void Function(double) progress) async {
+    final saved = link.agreement;
+    if (!active(link) || !link.online || link.sending != null) {
       throw StateError('Peer unavailable');
     }
     final target = _destination(saved);
-    final client = _sending = PinnedClient(target, saved.grant);
+    final client = link.sending = PinnedClient(target, saved.grant);
     final total = files.fold<int>(0, (n, f) => n + f.size);
     var done = 0;
     try {
       for (final file in files) {
-        if (store.agreement?.grant != saved.grant) {
+        if (!active(link)) {
           throw StateError('Pairing changed');
         }
         if (!file.delivered) {
@@ -469,14 +490,16 @@ class LanNode {
       progress(1);
     } finally {
       client.close();
-      _sending = null;
+      link.sending = null;
     }
   }
 
   Future<void> close() async {
     _closed = true;
     _timer?.cancel();
-    _sending?.close();
+    for (final link in peers.values) {
+      link.sending?.close();
+    }
     _discovery.close();
     await _server.close(force: true);
   }

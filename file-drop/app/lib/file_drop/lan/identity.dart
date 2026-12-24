@@ -46,7 +46,7 @@ class IdentityStore {
   IdentityStore(this.directory);
   final Directory directory;
   late StoredSecurityContext identity;
-  Agreement? agreement;
+  Map<String, Agreement> agreements = const {};
 
   void load() {
     directory.createSync(recursive: true);
@@ -58,24 +58,41 @@ class IdentityStore {
     final file = File('${directory.path}/identity.json');
     if (!file.existsSync()) {
       identity = generateSecurityContext();
-      save(null);
+      _save({});
       return;
     }
     final data = jsonDecode(file.readAsStringSync());
     identity = StoredSecurityContext.fromJson(data['identity']);
-    agreement = data['agreement'] == null
-        ? null
-        : Agreement.fromJson(data['agreement']);
+    final legacy = !data.containsKey('agreements');
+    final records = legacy
+        ? [if (data['agreement'] != null) data['agreement']]
+        : data['agreements'] as List;
+    final loaded = <String, Agreement>{};
+    for (final record in records) {
+      final agreement = Agreement.fromJson(record);
+      loaded[agreement.favorite.fingerprint] = agreement;
+    }
+    if (legacy) {
+      _save(loaded);
+    } else {
+      agreements = Map.unmodifiable(loaded);
+    }
   }
 
-  // A crash leaves either the previous complete agreement or the new one.
-  void save(Agreement? next) {
+  void put(Agreement next) =>
+      _save({...agreements, next.favorite.fingerprint: next});
+  void remove(String id) => _save({...agreements}..remove(id));
+
+  // Publish the complete set before changing the live authorization state.
+  void _save(Map<String, Agreement> next) {
     final file = File('${directory.path}/identity.new');
     file.writeAsStringSync(
-        jsonEncode(
-            {'identity': identity.toJson(), 'agreement': next?.toJson()}),
+        jsonEncode({
+          'identity': identity.toJson(),
+          'agreements': next.values.map((a) => a.toJson()).toList(),
+        }),
         flush: true);
     file.renameSync('${directory.path}/identity.json');
-    agreement = next;
+    agreements = Map.unmodifiable(next);
   }
 }

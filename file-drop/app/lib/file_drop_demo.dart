@@ -20,7 +20,7 @@ Future<void> main() {
   );
 }
 
-class _DemoConnection extends FileDropConnection {
+class _DemoConnection extends FileDropConnection implements PairedComputer {
   _DemoConnection({
     required this.name,
     required bool paired,
@@ -28,14 +28,17 @@ class _DemoConnection extends FileDropConnection {
     required this.fail,
   }) : _paired = paired;
 
+  @override
   final String name;
   final bool online;
   final bool fail;
   bool _paired;
 
   @override
-  PairedComputer? get peer =>
-      _paired ? PairedComputer(name: name, isOnline: online) : null;
+  PairedComputer? get peer => _paired ? this : null;
+
+  @override
+  bool get isOnline => online;
 
   @override
   Future<void> pair() async {
