@@ -6,6 +6,7 @@ These documents start the project as a **design-led native desktop effort**. The
 - [Architecture proposal](architecture-proposal.md): proposed technical boundaries and initial stack choices.
 - [Roadmap](roadmap.md): first working milestone, sequencing, and acceptance criteria.
 - [Decision log](decisions.md): agreed direction, working assumptions, and unresolved decisions.
+- [Arlo architecture and decisions](arlo-architecture.md) covers model choice, portable conversations, scoped memory and execution permissions.
 
 ## Source of truth
 
