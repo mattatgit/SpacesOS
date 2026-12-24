@@ -49,6 +49,86 @@ class _FileDropWindow extends StatefulWidget {
 }
 
 class _FileDropWindowState extends State<_FileDropWindow> with WindowListener {
+  RealConnection? get _real => widget.connection is RealConnection
+      ? widget.connection as RealConnection
+      : null;
+  String? _seenOffer;
+  void _changed() {
+    final proposal = _real?.node?.pairing;
+    if (proposal != null &&
+        !proposal.initiator &&
+        proposal.offer != _seenOffer) {
+      _seenOffer = proposal.offer;
+      unawaited(windowManager.show());
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.connection.addListener(_changed);
+    if (Platform.isLinux) windowManager.addListener(this);
+  }
+
+  @override
+  void onWindowClose() {
+    unawaited(windowManager.hide());
+  }
+
+  @override
+  void dispose() {
+    if (Platform.isLinux) windowManager.removeListener(this);
+
+    widget.connection.removeListener(_changed);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+      listenable: widget.connection,
+      builder: (context, _) {
+        final real = _real;
+        final node = real?.node;
+        final pairing = node != null && (node.choosing || node.pairing != null);
+        final choosing = !pairing && real?.selecting == true;
+        final current = widget.connection.peer;
+        final Iterable<PairedComputer> targets = real == null
+            ? [if (current != null) current]
+            : real.computers.values;
+        return CallbackShortcuts(
+          bindings: {
+            if (Platform.isLinux)
+              const SingleActivator(LogicalKeyboardKey.keyQ, control: true):
+                  () => unawaited(windowManager.destroy()),
+          },
+          child: Scaffold(
+              body: Stack(fit: StackFit.expand, children: [
+            // Each approval owns a stable subtree, including its editor, feedback
+            // and in-flight drop. Hidden destinations cannot take keyboard or file input.
+            for (final target in targets)
+              _Pane(
+                  key: ObjectKey(target),
+                  connection: widget.connection,
+                  target: target,
+                  active: !pairing && !choosing && target == current),
+            if (pairing || choosing || targets.isEmpty)
+              _Pane(connection: widget.connection, active: true),
+          ])),
+        );
+      });
+}
+
+class _Pane extends StatefulWidget {
+  const _Pane(
+      {super.key, required this.connection, this.target, required this.active});
+  final FileDropConnection connection;
+  final PairedComputer? target;
+  final bool active;
+  @override
+  State<_Pane> createState() => _PaneState();
+}
+
+class _PaneState extends State<_Pane> {
   bool _hovering = false;
   bool _pairing = false;
   int _fileCount = 0;
@@ -60,28 +140,32 @@ class _FileDropWindowState extends State<_FileDropWindow> with WindowListener {
   RealConnection? get _real => widget.connection is RealConnection
       ? widget.connection as RealConnection
       : null;
-  String? _seenOffer;
+  Destination? get _target =>
+      widget.target is Destination ? widget.target as Destination : null;
   File? _lastReceipt;
-  void _changed() {
-    final receipt = _real?.node?.receipt;
+
+  @override
+  void didUpdateWidget(_Pane oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.active) _hovering = false;
+    final receipt = _target?.link.receipt;
     if (receipt != _lastReceipt) {
       _lastReceipt = receipt;
-      if (receipt != null && (_real?.retryCount ?? 0) == 0) {
+      if (receipt != null && _target?.retryCount == 0) {
         _feedbackTimer?.cancel();
         _feedback = null;
       }
     }
-    final proposal = _real?.node?.pairing;
-    if (proposal != null &&
-        !proposal.initiator &&
-        proposal.offer != _seenOffer) {
-      _seenOffer = proposal.offer;
-      unawaited(windowManager.show());
-    }
+  }
+
+  @override
+  void dispose() {
+    _feedbackTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _retry() async {
-    final real = _real!;
+    final real = _target!;
     setState(() {
       _feedback = null;
       _fileCount = real.retryCount;
@@ -100,27 +184,10 @@ class _FileDropWindowState extends State<_FileDropWindow> with WindowListener {
   }
 
   bool get _canDrop =>
-      widget.connection.peer?.isOnline == true && _fileCount == 0;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.connection.addListener(_changed);
-    if (Platform.isLinux) windowManager.addListener(this);
-  }
-
-  @override
-  void onWindowClose() {
-    unawaited(windowManager.hide());
-  }
-
-  @override
-  void dispose() {
-    if (Platform.isLinux) windowManager.removeListener(this);
-    _feedbackTimer?.cancel();
-    widget.connection.removeListener(_changed);
-    super.dispose();
-  }
+      widget.active &&
+      widget.target?.isOnline == true &&
+      _fileCount == 0 &&
+      (_target?.retryCount ?? 0) == 0;
 
   Future<void> _pair() async {
     setState(() {
@@ -159,7 +226,7 @@ class _FileDropWindowState extends State<_FileDropWindow> with WindowListener {
       );
       if (!mounted) return;
 
-      await for (final fraction in widget.connection.send(files)) {
+      await for (final fraction in widget.target!.send(files)) {
         if (!mounted) return;
         setState(() => _progress = fraction.clamp(0.0, 1.0));
       }
@@ -182,7 +249,7 @@ class _FileDropWindowState extends State<_FileDropWindow> with WindowListener {
       _feedback = message;
       _failed = failed;
     });
-    if (failed && (_real?.retryCount ?? 0) > 0) return;
+    if (failed && (_target?.retryCount ?? 0) > 0) return;
     _feedbackTimer = Timer(Duration(seconds: failed ? 8 : 4), () {
       setState(() => _feedback = null);
     });
@@ -193,16 +260,27 @@ class _FileDropWindowState extends State<_FileDropWindow> with WindowListener {
       folderPath: receipt.parent.path,
       fileName: path.basename(receipt.path),
     );
-    final node = _real?.node;
+    final node = _target?.link;
     if (mounted && node?.receipt == receipt) {
       setState(() => node!.receipt = null);
     }
   }
 
   Widget _fileStatus(bool online) {
-    final receipt = _real?.node?.receipt;
+    final receipt = _target?.link.receipt;
+    final unread = _real?.computers.values
+        .where((d) => d.unread && d != _target)
+        .firstOrNull;
     final sending = _fileCount > 0;
-    final retry = !sending && (_real?.retryCount ?? 0) > 0;
+    final retry = !sending && (_target?.retryCount ?? 0) > 0;
+    if (!sending && !retry && unread != null) {
+      return InkWell(
+          onTap: _real!.showDevices,
+          child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text('Received from ${unread.name}  ›',
+                  style: actionStyle, overflow: TextOverflow.ellipsis)));
+    }
     final received = !sending && !retry && receipt != null && _feedback == null;
     final status = sending
         ? 'Sending $_fileCount ${_fileCount == 1 ? 'file' : 'files'} · ${(_progress * 100).round()}%'
@@ -224,6 +302,15 @@ class _FileDropWindowState extends State<_FileDropWindow> with WindowListener {
                 ),
               ),
             ),
+            if (retry)
+              InkWell(
+                  onTap: () => setState(() {
+                        _target!.delivery.discard();
+                        _feedback = null;
+                      }),
+                  child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+                      child: Text('Dismiss', style: captionStyle))),
             if (retry || received)
               TextButton(
                 onPressed: retry
@@ -256,9 +343,12 @@ class _FileDropWindowState extends State<_FileDropWindow> with WindowListener {
   }
 
   Widget _content(LanNode? node, PairedComputer? peer) {
-    if (node != null && (node.choosing || node.pairing != null)) {
+    if (peer == null &&
+        node != null &&
+        (node.choosing || node.pairing != null)) {
       return _PairingPanel(node);
     }
+    if (peer == null && _real?.selecting == true) return _Devices(_real!);
     if (peer == null) {
       final message = _real?.startupError ?? node?.message ?? _feedback;
       return Column(
@@ -287,21 +377,18 @@ class _FileDropWindowState extends State<_FileDropWindow> with WindowListener {
             const _WormholeIcon(),
             const SizedBox(width: 15),
             Expanded(
-              child: PopupMenuButton<String>(
-                enabled: node != null,
-                tooltip: 'Device options',
-                padding: EdgeInsets.zero,
-                onSelected: (_) => unawaited(node!.forget()),
-                itemBuilder: (_) => const [
-                  PopupMenuItem(
-                      value: 'forget',
-                      child: Text('Forget device', style: actionStyle)),
-                ],
+              child: InkWell(
+                onTap: _real?.showDevices,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const SizedBox(height: 6),
-                    const Text('Drop a file to send to', style: captionStyle),
+                    Text(
+                        (_real?.computers.length ?? 0) > 1
+                            ? 'Send to  ·  ${peer.isOnline ? "Online" : "Offline"}  ▾'
+                            : 'Drop a file to send to  ▾',
+                        style: captionStyle.copyWith(
+                            color: const Color(0xff676767))),
                     Text(peer.name,
                         style: nameStyle,
                         maxLines: 1,
@@ -314,11 +401,10 @@ class _FileDropWindowState extends State<_FileDropWindow> with WindowListener {
         ),
         SizedBox(height: 32, child: _fileStatus(peer.isOnline)),
         TextComposer(
-          key: ValueKey(
-              node?.store.agreement?.favorite.fingerprint ?? peer.name),
+          active: widget.active,
           online: peer.isOnline,
-          received: widget.connection.receivedText,
-          send: widget.connection.sendText,
+          received: peer.receivedText,
+          send: peer.sendText,
         ),
       ],
     );
@@ -326,67 +412,110 @@ class _FileDropWindowState extends State<_FileDropWindow> with WindowListener {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: widget.connection,
-      builder: (context, _) {
-        final peer = widget.connection.peer;
-        final dropping = _hovering && _canDrop;
-        return CallbackShortcuts(
-          bindings: {
-            if (Platform.isLinux)
-              const SingleActivator(LogicalKeyboardKey.keyQ, control: true):
-                  () => unawaited(windowManager.destroy()),
-          },
-          child: Focus(
-            autofocus: true,
-            child: Scaffold(
-              body: DropTarget(
-                onDragEntered: (_) => setState(() => _hovering = _canDrop),
-                onDragExited: (_) => setState(() => _hovering = false),
-                onDragDone: _drop,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 140),
-                  curve: Curves.easeOut,
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(
-                    color: dropping ? const Color(0xFFF0F8F1) : Colors.white,
-                    borderRadius: _windowRadius,
+    final peer = widget.target;
+    final dropping = _hovering && _canDrop;
+    return Offstage(
+        offstage: !widget.active,
+        child: ExcludeFocus(
+            excluding: !widget.active,
+            child: DropTarget(
+              enable: widget.active && peer != null,
+              onDragEntered: (_) => setState(() => _hovering = _canDrop),
+              onDragExited: (_) => setState(() => _hovering = false),
+              onDragDone: _drop,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 140),
+                curve: Curves.easeOut,
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: dropping ? const Color(0xFFF0F8F1) : Colors.white,
+                  borderRadius: _windowRadius,
+                ),
+                foregroundDecoration: BoxDecoration(
+                  border: Border.all(
+                    color:
+                        dropping ? const Color(0xFF8DA690) : Colors.transparent,
                   ),
-                  foregroundDecoration: BoxDecoration(
-                    border: Border.all(
-                      color: dropping
-                          ? const Color(0xFF8DA690)
-                          : Colors.transparent,
+                  borderRadius: _windowRadius,
+                ),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onPanStart: (_) =>
+                          unawaited(windowManager.startDragging()),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                        child: _content(_real?.node, peer),
+                      ),
                     ),
-                    borderRadius: _windowRadius,
-                  ),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onPanStart: (_) =>
-                            unawaited(windowManager.startDragging()),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                          child: _content(_real?.node, peer),
-                        ),
-                      ),
-                      Positioned(
-                        top: 0,
-                        right: 0,
-                        child: _CloseControl(online: peer?.isOnline),
-                      ),
-                    ],
-                  ),
+                    Positioned(
+                      top: 0,
+                      right: 0,
+                      child: _CloseControl(online: peer?.isOnline),
+                    ),
+                  ],
                 ),
               ),
-            ),
-          ),
-        );
-      },
-    );
+            )));
   }
+}
+
+class _Devices extends StatelessWidget {
+  const _Devices(this.connection);
+  final RealConnection connection;
+
+  @override
+  Widget build(BuildContext context) {
+    final current = connection.peer;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text('Send to', style: actionStyle),
+      Expanded(
+          child: ListView(padding: EdgeInsets.zero, children: [
+        for (final target in connection.computers.values)
+          InkWell(
+              onTap: () => connection.select(target),
+              child: SizedBox(
+                  height: 30,
+                  child: Row(children: [
+                    Icon(target == current ? Icons.check : Icons.computer,
+                        size: 13),
+                    const SizedBox(width: 5),
+                    Expanded(
+                        child: Text(target.name,
+                            style: actionStyle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis)),
+                    if (target.unread)
+                      const Icon(Icons.mark_email_unread_outlined, size: 14),
+                    if (target.retryCount > 0 && target.link.sending == null)
+                      const Icon(Icons.sync_problem, size: 14),
+                    Text(target.isOnline ? ' Online' : ' Offline',
+                        style: captionStyle.copyWith(
+                            color: target.isOnline
+                                ? const Color(0xff267343)
+                                : errorInk)),
+                  ]))),
+      ])),
+      _action('Pair another computer', () => unawaited(connection.pair())),
+      if (current != null)
+        _action('Forget device · ${current.name}',
+            () => unawaited(current.node.forget(current.link))),
+      const SizedBox(height: 6),
+    ]);
+  }
+
+  Widget _action(String label, VoidCallback onTap) => InkWell(
+      onTap: onTap,
+      child: SizedBox(
+          height: 26,
+          child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(label,
+                  style: actionStyle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis))));
 }
 
 class _WormholeIcon extends StatelessWidget {
@@ -476,14 +605,14 @@ class _PairingPanel extends StatelessWidget {
           ),
           Expanded(
             child: proposal == null
-                ? node.nearby.isEmpty
+                ? node.available.isEmpty
                     ? const Center(
                         child:
                             Text('Looking for Wormhole…', style: actionStyle))
                     : ListView(
                         padding: const EdgeInsets.symmetric(vertical: 4),
                         children: [
-                          for (final device in node.nearby.values)
+                          for (final device in node.available)
                             Align(
                               alignment: Alignment.centerLeft,
                               child: TextButton(
