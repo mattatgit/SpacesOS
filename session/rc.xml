@@ -3,7 +3,7 @@
   <theme>
     <name>Spaces-2027</name>
     <icon>Adwaita</icon>
-    <titlebar><layout>iconify,max,close:</layout></titlebar>
+    <titlebar><layout>shade,max,close:</layout></titlebar>
     <maximizedDecoration>titlebar</maximizedDecoration>
     <font place="ActiveWindow"><name>Inter</name><size>10</size><weight>Normal</weight></font>
     <font place="InactiveWindow"><name>Inter</name><size>10</size><weight>Normal</weight></font>

@@ -8,7 +8,7 @@ ASSETS = Path(__file__).parent
 # labwc has one integral button width and no group background. Clip the
 # same 64 × 24 group into three adjoining 22 px slots with 1 px outer gutters.
 # The painted centres stay 20 px apart. The native hit areas never overlap.
-SLOTS = {"iconify": 0, "max": 1, "max_toggled": 1, "close": 2}
+SLOTS = {"shade": 0, "shade_toggled": 0, "max": 1, "max_toggled": 1, "close": 2}
 
 
 def glyph(name, x, y, width, height, sx=1, sy=1):
@@ -37,13 +37,13 @@ def tile(mode, button, active, hover):
         f'<rect x="{start + inset}" y="{inset}" width="{64 - 2 * inset}" '
         f'height="{24 - 2 * inset}" rx="{8 - inset}" {background}/>',
     ]
-    if hover and button != "iconify":
+    if hover and not button.startswith("shade"):
         parts.append(
             f'<rect x="{x - 9}" y="3" width="18" height="18" rx="6" fill="{fg}"/>'
         )
     ink = inverse if hover else mode
     suffix = "" if active or hover else "-disabled"
-    if button == "iconify":
+    if button.startswith("shade"):
         state = "-hover" if hover else suffix
         parts.append(glyph(f"{mode}-fold{state}", x - 10, 0, 20, 24))
     elif button == "close":

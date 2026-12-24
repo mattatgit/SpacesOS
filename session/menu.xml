@@ -4,7 +4,7 @@
     <item label="Minimize"><action name="Iconify"/></item>
     <item label="Maximize"><action name="ToggleMaximize"/></item>
     <item label="Fullscreen"><action name="ToggleFullscreen"/></item>
-    <item label="Roll Up/Down"><action name="ToggleShade"/></item>
+    <item label="Fold or Unfold"><action name="ToggleShade"/></item>
     <item label="Decorations"><action name="ToggleDecorations"/></item>
     <item label="Always on Top"><action name="ToggleAlwaysOnTop"/></item>
     <item label="Close"><action name="Close"/></item>
