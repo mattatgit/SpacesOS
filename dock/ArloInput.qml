@@ -40,13 +40,13 @@ Item {
         if (!historyOpen) focusInput();
     }
     function newConversation(): void {
-        controller.selectConversation(0);
+        controller.selectConversation(0, controller.cloud && controller.connected);
         historyOpen = false;
         focusInput();
     }
     function updateExchange(animate: bool): void {
         const id = latest?.id ?? -1;
-        const working = latest?.state === "working";
+        const working = latest?.state === "working" && !latest?.result;
         const move = animate && visible && !historyOpen && !dockState.reducedMotion;
         if (id !== previousId || !animate) {
             sendTransition.stop();
@@ -115,7 +115,13 @@ Item {
         opacity: input.sent
         dockState: input.dockState; profile: input.profile; family: input.family
         assistant: true
-        message: input.busy ? qsTr("Thinking …") : input.latest?.result ?? ""
+        message: {
+            const result = input.latest?.result || "";
+            if (input.busy) return result || qsTr("Thinking …");
+            if (input.latest?.scope === "chat" && input.retryable)
+                return result + (result ? "\n\n" : "") + ({cancelled: qsTr("Cancelled"), interrupted: qsTr("Interrupted"), failed: qsTr("Failed")})[input.latest.state];
+            return result;
+        }
         maxHeight: input.rowLimit
         backdrop: input.backdrop; inset: input.inset
         action: input.busy ? qsTr("Cancel") : input.retryable ? qsTr("Retry") : input.undoable ? qsTr("Undo") : ""
@@ -136,10 +142,23 @@ Item {
         opacity: input.historyOpen ? 1 : input.answered
         dockState: input.dockState; profile: input.profile; family: input.family
         onHistoryRequested: input.toggleHistory()
+        Button {
+            id: mode
+            objectName: "arlo-mode"
+            anchors.right: parent.right; anchors.rightMargin: 12
+            anchors.verticalCenter: parent.verticalCenter
+            text: input.controller?.cloud ? qsTr("ChatGPT") : qsTr("Local settings")
+            font.family: input.family; font.pixelSize: 12
+            Accessible.name: text + qsTr(" · Choose conversation mode")
+            height: 32
+            onClicked: input.toggleHistory()
+            contentItem: Text { text: mode.text; font: mode.font; color: "white"; verticalAlignment: Text.AlignVCenter }
+            background: Rectangle { radius: 8; color: mode.hovered ? "#45ffffff" : "#25000000" }
+        }
         ScrollView {
             padding: 0
             x: composer.textX; y: 8
-            width: parent.width - x - 18
+            width: mode.x - x - 8
             height: parent.height - 16
             clip: true
             contentWidth: availableWidth
@@ -150,7 +169,8 @@ Item {
                 Accessible.name: qsTr("Ask Arlo")
                 placeholderText: input.busy ? "" : input.controller?.stopped ? qsTr("Arlo is offline")
                     : !input.controller?.online || !input.controller?.threadId
-                    ? qsTr("Connecting to Arlo…") : qsTr("Ask Arlo")
+                    ? qsTr("Connecting to Arlo…") : input.controller.cloud
+                    ? (input.controller.matching ? qsTr("Ask Arlo") : qsTr("Reconnect to reply")) : qsTr("Ask about dock size")
                 placeholderTextColor: "#d9ffffff"
                 padding: 0
                 leftPadding: 0; rightPadding: 0
@@ -161,10 +181,9 @@ Item {
                 color: "white"; selectionColor: "#476768"
                 background: null
                 text: input.controller?.draft ?? ""
-                readOnly: !input.controller?.online || !input.controller?.threadId || input.busy
+                readOnly: !input.controller?.online || !input.controller?.threadId || input.busy || (!!input.controller.cloud && !input.controller.matching)
                 onTextChanged: {
                     if (!activeFocus || readOnly || text === input.controller.draft) return;
-                    if (length > 1000) remove(1000, length);
                     input.controller.edit(text);
                 }
                 Keys.onPressed: event => {

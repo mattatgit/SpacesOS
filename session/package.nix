@@ -1,11 +1,11 @@
-{ pkgs, src }:
+{ pkgs, src, simulated ? false }:
 let
   # A local host flake can supply a path input without Git metadata. Its
   # bundled recovery copy still needs an identity. Finish requires an exact SHA.
   revision = src.rev or ("source-" + builtins.substring 0 32 (builtins.baseNameOf (toString src)));
   paths = with pkgs; [ bash coreutils dbus gjs glib gtk3 gtk3.dev
     (import ./compositor.nix { inherit pkgs; }) nautilus quickshell nix util-linux
-    python3 (import ../arlo/model.nix { inherit pkgs; })
+    (python3.withPackages (p: [ p.pyjwt p.cryptography ])) (import ../arlo/model.nix { inherit pkgs; })
     brightnessctl gnome-console kanshi libsecret mako networkmanager pavucontrol swayidle swaylock
     systemd upower wdisplays wireplumber grim slurp wlr-randr xdg-user-dirs libnotify wl-clipboard xdg-utils zenity gawk ];
 in
@@ -20,6 +20,10 @@ pkgs.runCommand "spaces-wayland-session" {
   cp -R ${src}/{arlo,dock,scripts,session,messaging,flake.nix,flake.lock} $out/lib/spaces
   mkdir -p $out/lib/spaces/file-drop/app/assets/wormhole
   cp ${src}/file-drop/app/assets/wormhole/{Inter-Medium.ttf,Inter-LICENSE.txt} $out/lib/spaces/file-drop/app/assets/wormhole/
+  ${pkgs.lib.optionalString simulated ''
+    substituteInPlace $out/lib/spaces/dock/ArloController.qml --replace-fail arlo/service.py arlo/demo.py
+    substituteInPlace $out/lib/spaces/dock/ArloInput.qml --replace-fail 'qsTr("ChatGPT")' 'qsTr("Simulation")'
+  ''}
   patchShebangs $out/lib/spaces/scripts
   makeWrapper $out/lib/spaces/scripts/spaces-session $out/bin/spaces-session \
     --set SPACES_DOCK_DEVSHELL 1 \

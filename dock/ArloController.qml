@@ -5,6 +5,12 @@ import Quickshell.Io
 QtObject {
     id: arlo
     required property bool personal
+    property bool cloud: false
+    property bool connected: false
+    property bool connecting: false
+    property bool registered: false
+    property bool matching: false
+    property string notice: ""
     property bool opened: false
     property bool online: false
     property int epoch: 0
@@ -32,13 +38,15 @@ QtObject {
     function changeContext(): void {
         ++epoch;
         opened = false;
+        cloud = connected = connecting = registered = matching = false;
+        notice = "";
         pendingNew = false;
         tasks = []; threads = []; draft = ""; threadId = 0;
         error = personal && stopped ? offlineMessage : "";
         send("context", {space: personal ? "home" : "unavailable"});
     }
     onPersonalChanged: changeContext()
-    function selectConversation(id: int): void {
+    function selectConversation(id: int, chat = false) {
         if (!personal) return;
         // Clear the old exchange before the first visible frame. Ignore
         // snapshots from earlier edits until this selection is acknowledged.
@@ -48,7 +56,7 @@ QtObject {
         pendingNew = !online && !id;
         if (!online) return;
         error = "";
-        selectionSerial = id ? send("open", {thread: id}) : send("new");
+        selectionSerial = id ? send("open", {thread: id}) : send("new", {cloud: chat});
     }
     function edit(text: string): void {
         draft = text;
@@ -79,6 +87,12 @@ QtObject {
             return;
         }
         if (data.epoch !== epoch || !personal || data.thread === undefined || data.serial < selectionSerial) return;
+        cloud = data.cloud;
+        connected = data.connected;
+        connecting = data.connecting;
+        matching = data.matching;
+        registered = data.registered;
+        notice = data.notice;
         threadId = data.thread;
         if (data.serial >= draftSerial) draft = data.draft;
         if (JSON.stringify(tasks) !== JSON.stringify(data.tasks)) tasks = data.tasks;
@@ -92,7 +106,7 @@ QtObject {
         stdout: SplitParser { onRead: line => arlo.receive(line) }
         onExited: {
             arlo.online = false;
-            arlo.selectionSerial = 0;
+            arlo.selectionSerial = arlo.draftSerial = 0;
             arlo.draft = "";
             arlo.tasks = []; arlo.threads = []; arlo.threadId = 0;
             arlo.stopped = true;

@@ -10,6 +10,9 @@ Item {
         property bool personal: true
         property bool opened: false
         property bool online: true
+        property bool cloud: false
+        property bool connected: false
+        property bool matching: true
         property bool stopped: false
         property int threadId: 7
         property string draft: ""

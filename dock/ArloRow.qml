@@ -108,16 +108,21 @@ Item {
         width: Math.max(1, nextAction.x - x - 10)
         contentWidth: width; contentHeight: Math.max(height, label.implicitHeight)
         clip: true; boundsBehavior: Flickable.StopAtBounds
-        onContentHeightChanged: contentY = 0
+        property bool following: true
+        onMovementEnded: following = atYEnd
+        onContentHeightChanged: if (row.assistant && following) Qt.callLater(() => contentY = Math.max(0, contentHeight - height))
+        onVisibleChanged: if (!visible) { following = true; contentY = 0; }
         ScrollBar.vertical: ScrollBar { policy: parent.contentHeight > parent.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
-        Text {
+        TextEdit {
             id: label
+            readOnly: true; selectByMouse: true
+            selectedTextColor: "white"; selectionColor: "#476768"
             width: parent.width
             anchors.verticalCenter: parent.verticalCenter
             text: row.message
             font.family: row.family; font.pixelSize: 13; font.weight: Font.Medium
-            color: "white"; textFormat: Text.PlainText; wrapMode: Text.Wrap
-            style: Text.Raised; styleColor: "#32000000"
+            color: "white"; textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
+
         }
     }
     Button {
