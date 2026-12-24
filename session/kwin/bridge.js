@@ -9,6 +9,7 @@ while (workspace.desktops.length < 3) {
 }
 const ids = workspace.desktops.slice(0, 3).map(d => d.id);
 const launches = {};
+let shellPid = -1;
 const owned = {};
 const lastFocused = {};
 function restoreFocus() {
@@ -60,12 +61,16 @@ function report(ack) {
 }
 function watch(w) {
     if (!w.normalWindow) return;
-    const entry = launches[w.pid];
+    // Only the editor is a normal, desktop-bound shell toplevel. Layer
+    // surfaces have no desktop membership. Never identify it by its text.
+    const editor = w.pid === shellPid && w.desktops.length === 1 && !w.popupWindow;
+    const entry = editor ? {space:"home", app:"Materials"} : launches[w.pid];
     if (entry) {
         owned[id(w)] = entry;
         if (entry.space !== here()) restore.start();
         else lastFocused[entry.space] = id(w);
         correct(w,entry);
+        if (editor) w.frameGeometry = {x:12, y:58, width:w.width, height:w.height};
         // KWin centres a client-initiated resize. Anchor the Notes title
         // when it crosses the collapsed-height boundary in either direction.
         if (entry.app === "org.spacesos.Notes") {
@@ -107,6 +112,7 @@ windows().forEach(watch);
 
 function execute(cmd) {
     const w = windows().find(w => id(w) === cmd.id);
+    if (cmd.op === "shell") shellPid = cmd.pid;
     if (cmd.op === "switch" && desktop(cmd.space)) workspace.currentDesktop = desktop(cmd.space);
     if (cmd.op === "register" && desktop(cmd.space)) launches[cmd.pid] = {space:cmd.space,app:cmd.app};
     if (cmd.op === "forget") delete launches[cmd.pid];

@@ -83,11 +83,11 @@ def virtual_pointer(folder, display):
     def now():
         return int(time.monotonic() * 1000) % 2**32
 
-    def click(x, y, move=None):
-        def position(x, y):
-            packet(6, 1, pack(now(), x, y, 1920, 1200))
-            packet(6, 4)
+    def position(x, y):
+        packet(6, 1, pack(now(), x, y, 1920, 1200))
+        packet(6, 4)
 
+    def click(x, y, move=None):
         position(x, y)
         time.sleep(0.15)
         for state in (1, 0):
@@ -102,4 +102,5 @@ def virtual_pointer(folder, display):
                     )
                     time.sleep(0.025)
 
+    click.position = position
     return click

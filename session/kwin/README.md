@@ -1,5 +1,7 @@
 # Standalone KWin candidate · #27
 
+See the [Materials editor and tuning workflow](MATERIALS.md) for #28.
+
 From the repository root in a Wayland session, run `scripts/spaces-kwin`. This builds the two locked flakes and opens one nested KWin window. Use the Spaces mark → Return to GNOME / Return to Spaces (or close the outer window) to finish. Keep the launcher running until exit. No Plasma Shell, host deployment or login change. Never select this experiment through the everyday finish workflow.
 
 Each launch creates a temporary home, XDG directories, D-Bus session without service activation and an inner Wayland socket. Only the simulated Arlo package is accepted. Home → Tools or the Spaces mark opens disposable Notes and Colour study. The shared Space can open its own Notes from the mark. Use the Spaces picker or Recents to switch. Click bare wallpaper to recover the Space menus. No real messaging, host file manager, host account or model is needed. Treat the whole nested desktop as synthetic content. This is desktop routing, **not a process sandbox or a secure capture boundary**.

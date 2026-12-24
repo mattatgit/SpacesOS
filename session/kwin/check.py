@@ -48,6 +48,10 @@ def exercise(out, env, outer, click, path):
         sp.run(["grim", out / (name + ".png")], env=outer, check=True)
 
     def press(x, y, end=None):
+        # Move across the outer surface before the final point. After idle,
+        # the first event can re-enter at the old cursor position.
+        click.position(round(x * 1.5) + 2, round(y * 1.5))
+        time.sleep(0.12)
         click(
             round(x * 1.5),
             round(y * 1.5),
@@ -97,7 +101,9 @@ def exercise(out, env, outer, click, path):
 
     def place(w, x, y, width=480, height=440):
         call("place", id=w["id"], rect=dict(x=x, y=y, width=width, height=height))
-        time.sleep(0.5)
+        # KWin can defer the final geometry until the Wayland client
+        # acknowledges the resize. Wait for the compositor snapshot.
+        until(lambda s: find(s, w["id"]).get("geometry", [])[:2] == [x, y])
 
     def hidden(s):
         return not any(
@@ -122,6 +128,11 @@ def exercise(out, env, outer, click, path):
     time.sleep(2)
     s = until(lambda s: s["personal"] and s["connected"])
     assert s["width"] == 1280
+    if env["SPACES_CHECK"] != "--check":
+        from check_materials import tune
+
+        tune(env, call, until, active, place, press, capture)
+        return
     for y in (1, 24):
         press(32, y)
         until(lambda s: s["mark"])
@@ -237,7 +248,6 @@ def exercise(out, env, outer, click, path):
     call("launch", app="colour")
     colour = active("colour")
     place(colour, 160, 395)
-    assert window(colour["id"])["geometry"][:2] == [160, 395]
     capture("dock")
     compose()
     time.sleep(1)

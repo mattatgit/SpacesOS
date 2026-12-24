@@ -1,0 +1,70 @@
+import copy
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from presets import DEFAULTS, request, validate
+
+
+class TestPresets(unittest.TestCase):
+    def test_schema(self):
+        for key, value in [
+            ("radius", None),
+            ("radius", 100),
+            ("first", "#fff"),
+            ("edge", -1),
+            ("dx", float("nan")),
+            ("gradient", 1),
+            ("tint", "url(file)"),
+            ("opacity", True),
+        ]:
+            data = copy.deepcopy(DEFAULTS)
+            data["roles"]["dock.live"][key] = value
+            with self.assertRaises(ValueError):
+                validate(data)
+        for key, value in [
+            ("version", 2),
+            ("version", True),
+            ("messages", []),
+            ("effect", {}),
+            ("roles", {}),
+        ]:
+            with self.assertRaises(ValueError):
+                validate(DEFAULTS | {key: value})
+        for strength in [0, 16, 1.5, True]:
+            with self.assertRaises(ValueError):
+                validate(
+                    DEFAULTS | {"effect": {"strength": strength, "saturation": 114}}
+                )
+
+    def test_explicit_round_trip(self):
+        example = json.loads(Path(__file__).with_name("Graphite.json").read_text())
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertFalse(request(root, dict(op="init"))["names"])
+            self.assertFalse(list(root.iterdir()))
+            for name in ("../test", "", "test/doc", "~", "a" * 41):
+                with self.assertRaises(ValueError):
+                    request(root, dict(op="save", data=example, name=name))
+            request(root, dict(op="save", name="Graphite", data=example))
+            self.assertEqual(
+                request(root, dict(op="load", name="Graphite"))["data"], example
+            )
+            with self.assertRaises(ValueError):
+                request(
+                    root, dict(op="save", name="Graphite", data=example | {"draft": ""})
+                )
+            request(root, dict(op="export", name="Review", data=example))
+            self.assertEqual(
+                (root / "presets/Graphite.json").read_bytes(),
+                (root / "exports/Review.json").read_bytes(),
+            )
+            (root / "presets/Link.json").symlink_to(root / "presets/Graphite.json")
+            with self.assertRaises(ValueError):
+                request(root, dict(op="load", name="Link"))
+            self.assertEqual(request(root, dict(op="init"))["names"], ["Graphite"])
+
+
+if __name__ == "__main__":
+    unittest.main()

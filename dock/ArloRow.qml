@@ -30,7 +30,8 @@ Item {
         bottomOffset: row.inset - row.y + row.dockState.profile - row.height
         visible: row.materialOpacity > 0
         opacity: row.materialOpacity
-        tint: row.dockState.neutral ? "#8f000000" : row.profile.tint; outline: row.profile.outline; shadowColor: row.profile.shadow
+        material: row.dockState.materials?.paint("arlo") ?? null
+        tint: row.dockState.materials ? "#323232" : row.profile.tint; outline: row.profile.outline; shadowColor: row.profile.shadow
     }
 
     Image {

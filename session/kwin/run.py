@@ -42,7 +42,7 @@ def child(stack, args, env, **options):
     return proc
 
 
-def main(binary, check):
+def main(binary, check, mode):
     assert "arlo/demo.py" in (BASE.parents[1] / "dock/ArloController.qml").read_text()
     with ExitStack() as stack:
         root = Path(
@@ -88,6 +88,14 @@ def main(binary, check):
             GTK_A11Y="none",
             NO_AT_BRIDGE="1",
         )
+        host_state = Path(
+            os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state"
+        )
+        env["SPACES_MATERIALS"] = str(
+            Path(check).resolve() / "materials"
+            if check
+            else host_state / "SpacesOS" / "materials-candidate"
+        )
         daemon = child(
             stack,
             [
@@ -127,12 +135,17 @@ def main(binary, check):
             )
             outer["WAYLAND_DISPLAY"] = str(parent)
             click = virtual_pointer(root / "outer", str(parent))
-            env["SPACES_CHECK"] = "1"
+            env["SPACES_CHECK"] = mode
         else:
             parent = Path(os.environ["XDG_RUNTIME_DIR"]) / os.environ["WAYLAND_DISPLAY"]
         (root / "config/kwinrc").write_text(
             "[Plugins]\nblurEnabled=true\nslideEnabled=false\n[Effect-blur]\nBlurStrength=6\nSaturation=114\n[Desktops]\nNumber=3\nName_1=Home\nName_2=Ithos Studio\nName_3=Overview\n"
         )
+        if mode == "--check-opaque":
+            config = root / "config/kwinrc"
+            config.write_text(
+                config.read_text().replace("blurEnabled=true", "blurEnabled=false")
+            )
         env["WAYLAND_DISPLAY"] = str(parent)
         kwin = child(
             stack,
@@ -173,6 +186,11 @@ def main(binary, check):
 
 if __name__ == "__main__":
     args = sys.argv[2:]
-    if args and (args[0] != "--check" or len(args) != 2):
-        sys.exit("Use --check OUTPUT or no arguments")
-    main(sys.argv[1], args[1] if args else "")
+    if args and (
+        args[0] not in ("--check", "--check-materials", "--check-opaque")
+        or len(args) != 2
+    ):
+        sys.exit(
+            "Use --check, --check-materials or --check-opaque with OUTPUT, or no arguments"
+        )
+    main(sys.argv[1], args[1] if args else "", args[0] if args else "")

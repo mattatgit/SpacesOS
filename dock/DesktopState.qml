@@ -13,7 +13,8 @@ DockState {
     property bool independent: false
     readonly property bool kwin: independent && Quickshell.env("SPACES_KWIN") === "1"
     readonly property KWinBridge compositor: KWinBridge { desktop: desktop }
-    neutral: kwin
+    readonly property MaterialLibrary library: MaterialLibrary { desktop: desktop }
+    materials: kwin ? library : null
     property bool initialized: false
     property bool workspaceConfirmed: false
     readonly property bool loginSession: independent && Quickshell.env("SPACES_SESSION_MODE") === "login"
@@ -23,6 +24,7 @@ DockState {
         if (!personal) return [];
         if (kwin) return [
             { id:"org.spacesos.Notes", name:"Notes", icon:"file://" + Quickshell.env("XCURSOR_PATH") + "/Adwaita/scalable/mimetypes/text-x-generic.svg" },
+            { id:"terminal", name:"Terminal study", icon:"file://" + Quickshell.env("XCURSOR_PATH") + "/Adwaita/scalable/mimetypes/text-x-script.svg" },
             { id:"colour", name:"Colour study", icon:"file://" + Quickshell.env("XCURSOR_PATH") + "/Adwaita/scalable/mimetypes/image-x-generic.svg" }
         ];
         const installed = PersonalTools.catalogue(DesktopEntries.applications.values);
@@ -58,6 +60,11 @@ DockState {
         onHeightConfirmed: height => desktop.profile = height
     }
     onPersonalChanged: {
+        if (kwin && !personal) {
+            library.editorOpen = false;
+            library.samplePending = false;
+            library.widget = false;
+        }
         sidebarOpen = false;
         toolsOpen = false;
     }

@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Effects
 import Quickshell
 
 Rectangle {
@@ -17,7 +18,20 @@ Rectangle {
     signal launchViewer()
 
     implicitHeight: 48
-    color: "#40959595"
+    readonly property var surface: desktop.materials?.paint("bar") ?? null
+    readonly property var menuSurface: desktop.materials?.paint("menu", true) ?? null
+    readonly property color ink: surface?.ink ?? "white"
+    color: surface ? "transparent" : "#40959595"
+    Loader {
+        anchors.fill: parent
+        active: !!bar.surface
+        sourceComponent: DockSurface { material: bar.surface }
+    }
+    component Glyph: Image {
+        anchors.centerIn: parent
+        layer.enabled: !!bar.surface && bar.desktop.library.appearance === "light"
+        layer.effect: MultiEffect { brightness: -1 }
+    }
 
     // Native Qt popups cancel the grab on the new button as they dismiss.
     // Remember the old anchor only through that press and the ensuing ungrab.
@@ -35,6 +49,7 @@ Rectangle {
         interFamily: bar.desktop.arloFamily
     }
     component BarButton: SpaceBarButton {
+        ink: bar.ink
         font: menuType.label
         height: bar.height
         dismissed: bar.dismissedAnchor
@@ -42,6 +57,26 @@ Rectangle {
     component BarMenu: Menu {
         required property SpaceBarButton ownerButton
         parent: ownerButton.popupAnchor
+        // A native popup must have a positive size before the first
+        // menu item has polished. Leave the normal host style untouched.
+        Component {
+            id: popupBacking
+            DockSurface {
+                implicitWidth: 200; implicitHeight: 36
+                material: bar.menuSurface
+                tint: "#fafafa"
+            }
+        }
+        Component.onCompleted: {
+            if (bar.desktop.kwin) {
+                background = popupBacking.createObject(contentItem.parent);
+                palette.text = Qt.binding(() => bar.menuSurface?.ink ?? "#171717");
+                palette.windowText = Qt.binding(() => bar.menuSurface?.ink ?? "#171717");
+                palette.buttonText = Qt.binding(() => bar.menuSurface?.ink ?? "#171717");
+                palette.light = Qt.binding(() => bar.desktop.library.appearance === "dark" ? "#452af4" : "#e3defe");
+                palette.midlight = Qt.binding(() => bar.desktop.library.appearance === "dark" ? "#3823c5" : "#d6d0f8");
+            }
+        }
         y: parent.height + 4
         popupType: Popup.Window
         font: menuType.label
@@ -56,7 +91,7 @@ Rectangle {
             width: 32
             Accessible.name: qsTr("Spaces system menu")
             contentItem: Item {
-                Image { anchors.centerIn: parent; width: 18; height: 18; source: "assets/menu-spaces.svg" }
+                Glyph { width: 18; height: 18; source: "assets/menu-spaces.svg" }
             }
             checked: systemMenu.opened || settingsMenu.opened || screenshots.opened
             property bool dismissing: false
@@ -84,6 +119,7 @@ Rectangle {
                 case "settings": Qt.callLater(() => settingsMenu.present(mark)); break;
                 case "screenshots": Qt.callLater(() => screenshots.present(mark)); break;
                 case "overview": bar.showOverview(); break;
+                case "materials": bar.desktop.library.editorOpen = !bar.desktop.library.editorOpen; break;
                 case "notes": bar.launchNotes(); break;
                 case "icons": bar.launchViewer(); break;
                 case "fullscreen": bar.toggleFullscreen(); break;
@@ -105,6 +141,7 @@ Rectangle {
                 onClosed: bar.rememberDismissal(mark)
             }
             SpacesMenu {
+                material: bar.menuSurface
                 id: systemMenu
                 onClosed: bar.rememberDismissal(mark)
                 font: menuType.row
@@ -115,13 +152,14 @@ Rectangle {
                     [qsTr("Restart"), "reboot"], [qsTr("Sign out"), "exit"],
                     [qsTr("Shut down"), "poweroff"]
                 ] : bar.desktop.independent
-                    ? [[qsTr("About Spaces"), "about"]].concat(mark.workspaceActions, (bar.desktop.kwin ? [] : [[qsTr("Screenshot…"), "screenshots"]]).concat([[bar.desktop.returnLabel, "exit"]]))
+                    ? [[qsTr("About Spaces"), "about"]].concat(mark.workspaceActions, (bar.desktop.kwin ? [[bar.desktop.library.editorOpen ? qsTr("Hide Materials") : qsTr("Materials…"), "materials", bar.desktop.personal && !!bar.desktop.library.draft]] : [[qsTr("Screenshot…"), "screenshots"]]).concat([[bar.desktop.returnLabel, "exit"]]))
                     : [mark.workspaceActions[0],
                         [bar.fullscreen ? qsTr("Leave Fullscreen") : qsTr("Enter Fullscreen"), "fullscreen"],
                         [qsTr("Quit Spaces"), "exit"]]
                 onChosen: action => mark.dispatch(action)
             }
             SpacesMenu {
+                material: bar.menuSurface
                 id: screenshots
                 onClosed: bar.rememberDismissal(mark)
                 font: menuType.row
@@ -139,6 +177,7 @@ Rectangle {
                 }
             }
             SpacesMenu {
+                material: bar.menuSurface
                 id: settingsMenu
                 onClosed: bar.rememberDismissal(mark)
                 font: menuType.row
@@ -206,7 +245,7 @@ Rectangle {
             text: bar.applicationMenu ? bar.applicationMenu.identity : ""
             width: Math.min(160, implicitWidth); elide: Text.ElideRight
             font: menuType.heading
-            color: "white"; textFormat: Text.PlainText
+            color: bar.ink; textFormat: Text.PlainText
         }
         Repeater {
             id: exports
@@ -250,7 +289,7 @@ Rectangle {
             visible: bar.width >= (bar.desktop.candidate ? 840 : 540)
             width: 64; horizontalAlignment: Text.AlignHCenter
             text: Qt.formatTime(clock.date, "h:mm ap")
-            font: menuType.label; color: "white"
+            font: menuType.label; color: bar.ink
         }
         Item {
             width: 80; height: 32
@@ -264,7 +303,7 @@ Rectangle {
             Text {
                 x: 24; anchors.verticalCenter: parent.verticalCenter
                 text: bar.desktop.independent && !bar.desktop.workspaceConfirmed ? "…" : bar.desktop.personal ? qsTr("Private") : qsTr("Shared")
-                font: menuType.privacy; color: "white"
+                font: menuType.privacy; color: bar.ink
             }
         }
         BarButton {
@@ -274,7 +313,7 @@ Rectangle {
             checked: bar.desktop.sidebarOpen
             enabled: bar.desktop.navigation.inside
             contentItem: Item {
-                Image { anchors.centerIn: parent; width: 16; height: 16; mirror: true; source: "assets/menu-sidebar.svg" }
+                Glyph { width: 16; height: 16; mirror: true; source: "assets/menu-sidebar.svg" }
             }
             onActivated: bar.desktop.sidebarOpen = !bar.desktop.sidebarOpen
         }
