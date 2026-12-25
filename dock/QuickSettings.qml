@@ -110,12 +110,19 @@ Rectangle {
         }
         function flush() {
             update.stop();
-            if (pending < 0 || !ready) return;
+            if (pending < 0 || !ready || !sameOutput) return;
             if (sound) service.setVolume(pending);
             else service.setBrightness(pending);
-            settle.restart();
+            sent = sound ? service.lastAudio : service.lastDisplay;
         }
         property int pending: -1
+        property int sent: 0
+        readonly property int received: service.readings[channel + "Sequence"] ?? 0
+        onReceivedChanged: if (received >= sent && !slider.pressed && !update.running) pending = -1
+        onReadyChanged: if (!ready) pending = -1
+        property string dragTarget: ""
+        readonly property bool sameOutput: !sound || !dragTarget || dragTarget === service.outputId
+        onSameOutputChanged: if (!sameOutput) { update.stop(); pending = -1; }
         width: 216; height: 56; radius: 16; color: "#f3f3f3"
         Choice {
             x: 7; width: 66; height: 24
@@ -138,7 +145,6 @@ Rectangle {
             id: update; interval: level.sound ? 45 : 85
             onTriggered: level.flush()
         }
-        Timer { id: settle; interval: 950; onTriggered: if (!slider.pressed) level.pending = -1 }
         Slider {
             id: slider
             x: 8; y: 24; width: 200; height: 24; padding: 0
@@ -149,15 +155,13 @@ Rectangle {
             // Sample a drag at a bounded rate. Always commit the final value,
             // even when a change back to the starting point is still in flight.
             onMoved: {
+                if (!level.sameOutput) return;
                 level.pending = Math.round(value);
                 if (!update.running) update.start();
             }
-            onPressedChanged: if (!pressed) level.flush()
-            Connections {
-                target: level
-                function onReadingChanged(): void {
-                    if (!slider.pressed && level.reading === level.pending) level.pending = -1;
-                }
+            onPressedChanged: {
+                if (pressed) level.dragTarget = service.outputId;
+                else { level.flush(); level.dragTarget = ""; }
             }
             background: Rectangle {
                 color: "white"; radius: 12; height: 24; width: slider.width

@@ -67,9 +67,10 @@ def outputs():
 
 def audio():
     sinks = outputs()
-    if not any(s["active"] for s in sinks):
+    current = next((s for s in sinks if s["active"]), None)
+    if not current:
         return dict(volume=-1, muted=False, outputs=sinks, audioState="unavailable")
-    s = run("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@")
+    s = run("wpctl", "get-volume", current["node"])
     return dict(
         volume=round(float(s.split()[1]) * 100),
         muted="[MUTED]" in s,
@@ -90,27 +91,34 @@ def display():
 
 
 def adjust(op, value, known):
+    if op in ("volume", "brightness") and (
+        type(value) is not int or not 0 <= value <= 100
+    ):
+        raise ValueError
+    if op == "brightness":
+        run("brightnessctl", "-c", "backlight", "set", f"{max(1, value)}%")
+        return
+    if op not in ("output", "mute", "volume"):
+        raise ValueError
+    # A queued drag or toggle belongs to the output the user actually saw.
+    # Use the validated node, never a default alias that could already point elsewhere.
+    token = (
+        value if op == "output" else next((s["id"] for s in known if s["active"]), None)
+    )
+    if not token or not any(s["id"] == token for s in known):
+        raise ValueError
+    live = next((s for s in outputs() if s["id"] == token), None)
+    if not live or not live["node"].isdecimal():
+        raise ValueError
     if op == "output":
-        live = next((s for s in outputs() if s["id"] == value), None)
-        if (
-            not live
-            or not any(s["id"] == value for s in known)
-            or not live["node"].isdecimal()
-        ):
-            raise ValueError
         # Let WirePlumber move default followers. Never override app routes.
         run("wpctl", "set-default", live["node"])
-    elif op == "mute":
-        run("wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle")
-    elif type(value) is int and 0 <= value <= 100:
-        if op == "volume":
-            run("wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", f"{value}%")
-        elif op == "brightness":
-            run("brightnessctl", "-c", "backlight", "set", f"{max(1, value)}%")
-        else:
-            raise ValueError
-    else:
+    elif not live["active"]:
         raise ValueError
+    elif op == "mute":
+        run("wpctl", "set-mute", live["node"], "toggle")
+    else:
+        run("wpctl", "set-volume", "-l", "1.0", live["node"], f"{value}%")
 
 
 def profile(ap, secret):
@@ -617,10 +625,18 @@ class Controls:
                 self.emit(**{name + "State": "failed"})
         return True
 
-    def request(self, op, value, secret, sequence=0):
+    def request(self, op, value, secret, sequence=0, target=None):
         if op == "brightness":
             self.screen.request(op, value, sequence)
         elif op in ("volume", "mute", "output", "stereo"):
+            # Even a rejected volume action supersedes older replies. The
+            # next successful refresh must be accepted by the panel.
+            if op == "volume":
+                self.sound.sequence = sequence
+            if op in ("volume", "mute") and not any(
+                s["active"] and s["id"] == target for s in self.sound.outputs
+            ):
+                raise ValueError
             if self.sound.failed:
                 raise ValueError
             self.sound.request(op, value, sequence)
@@ -703,7 +719,7 @@ class Fixture:
         self.emit(**self.data)
         return True
 
-    def request(self, op, value, secret, sequence=0):
+    def request(self, op, value, secret, sequence=0, target=None):
         d = self.data
         if op in ("volume", "brightness"):
             d["audioSequence" if op == "volume" else "displaySequence"] = sequence
@@ -769,6 +785,7 @@ def main():
                 msg.get("value"),
                 msg.get("secret", ""),
                 msg.get("sequence", 0),
+                msg.get("target"),
             )
         except (GLib.Error, KeyError, ValueError, TypeError, IndexError):
             service.status("Unavailable. Try again or open settings.")

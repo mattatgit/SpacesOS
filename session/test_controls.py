@@ -62,11 +62,17 @@ class ControlTests(unittest.TestCase):
             self.assertEqual(controls.main(), 1)
 
     @patch("system_controls.run")
-    def test_fixed_commands_and_ranges(self, call):
-        controls.adjust("volume", 23, [])
-        call.assert_called_with(
-            "wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "23%"
-        )
+    @patch("system_controls.outputs")
+    def test_fixed_commands_and_ranges(self, sinks, call):
+        known = [{"id": "1:23:37:test", "node": "23", "active": True}]
+        sinks.return_value = known
+        controls.adjust("volume", 23, known)
+        call.assert_called_with("wpctl", "set-volume", "-l", "1.0", "23", "23%")
+        sinks.return_value = [dict(known[0], active=False)]
+        with self.assertRaises(ValueError):
+            controls.adjust("volume", 67, known)
+        with self.assertRaises(ValueError):
+            controls.adjust("mute", None, known)
         controls.adjust("brightness", 0, [])
         call.assert_called_with("brightnessctl", "-c", "backlight", "set", "1%")
         for op, value in [
@@ -176,7 +182,7 @@ class ControlTests(unittest.TestCase):
         )
         for i in range(100):
             service.sound.refresh()
-            service.request("volume", i, "", i)
+            service.sound.request("volume", i, i)
             service.screen.refresh()
             service.request("brightness", i, "", i)
         self.pump(lambda: not service.screen.busy)
@@ -195,6 +201,35 @@ class ControlTests(unittest.TestCase):
         self.pump(lambda: not service.sound.busy)
         self.assertFalse(service.sound.failed)
         adjust.assert_called_once()
+
+    @patch("system_controls.adjust")
+    def test_backlight_release_drains_last_value_and_limits_writes(self, adjust):
+        service = controls.Controls()
+        self.addCleanup(service.worker.shutdown)
+        service.emit = Mock()
+        times = []
+        adjust.side_effect = lambda *_: times.append(time.monotonic())
+        service.request("brightness", 65, "", 1)
+        for i in range(2, 42):
+            service.request("brightness", i, "", i)
+        service.closing = Mock()
+        self.pump(lambda: not service.screen.busy)
+        self.assertEqual([c.args[1] for c in adjust.call_args_list], [65, 41])
+        self.assertGreaterEqual(times[1] - times[0], 0.07)
+        service.closing.quit.assert_called_once()
+
+    def test_rejected_volume_does_not_block_recovery(self):
+        service = controls.Controls()
+        self.addCleanup(service.worker.shutdown)
+        service.emit = Mock()
+        service.sound.read = lambda: dict(volume=32, audioState="ready")
+        with self.assertRaises(ValueError):
+            service.request("volume", 8, "", 6, "gone")
+        service.sound.refresh()
+        self.pump(lambda: not service.sound.busy)
+        service.emit.assert_called_once_with(
+            volume=32, audioState="ready", audioSequence=6
+        )
 
     def test_network_profile(self):
         ap = Mock()

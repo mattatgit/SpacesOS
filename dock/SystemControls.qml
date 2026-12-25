@@ -27,6 +27,7 @@ Process {
     readonly property var networks: wifi ? readings.networks ?? [] : []
     readonly property var devices: bluetooth ? readings.devices ?? [] : []
     readonly property var outputs: readings.outputs ?? []
+    readonly property string outputId: outputs.find(s => s.active)?.id ?? ""
     readonly property var connected: networks.find(n => n.active) ?? null
     readonly property var stereoChoices: readings.bluetoothState === "ready" && ["ready","unavailable"].includes(readings.audioState)
         ? devices.filter(d => d.active && d.paired && d.stereo
@@ -58,7 +59,7 @@ Process {
         if (op === "volume") lastAudio = ++serial;
         if (op === "brightness") lastDisplay = ++serial;
         status = "";
-        write(JSON.stringify({op,value,secret,sequence:serial}) + "\n");
+        write(JSON.stringify({op,value,secret,sequence:serial,target:outputId}) + "\n");
     }
     command: ["python3", "-B", Quickshell.shellPath("../session/system_controls.py")]
     // Retain only display summaries in Home. A fresh worker must validate
