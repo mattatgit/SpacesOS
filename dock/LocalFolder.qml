@@ -23,6 +23,7 @@ Process {
     property var snapshot: ({})
     property var results: []
     property var preview: null
+    property var openingRect: null
     signal locateImage(string key, var result)
     function artwork(row) {
         if (!row) return "";
@@ -116,6 +117,7 @@ Process {
         pointer = null;
         if (offerToken) { offerToken = ""; transfer.cancel(); }
         busy = awaiting = false;
+        openingRect = null;
         preview = null; sequence = [];
         debounce.stop();
     }
@@ -143,10 +145,11 @@ Process {
         location = storage;
         select("All files", false);
     }
-    function choose(row, collection = section) {
+    function choose(row, collection = section, rect = null) {
         if (!row) return;
         selected = row.key;
         if (row.directory) { visit(row.id, row.space); return; }
+        openingRect = row.image ? rect : null;
         // Snapshot the source ordering before viewing an image bumps Recent.
         sequence = rows(collection).filter(r => r.image).map(r => ({id:r.id,key:r.key,space:r.space}));
         request("preview", row);

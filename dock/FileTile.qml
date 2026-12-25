@@ -21,7 +21,12 @@ Item {
     }
     Accessible.role: Accessible.Button
     Accessible.name: row.name
-    Accessible.onPressAction: files.choose(row, collection)
+    function openTile() {
+        const w = thumbnail.paintedWidth, h = thumbnail.paintedHeight;
+        const p = thumbnail.mapToItem(null, (thumbnail.width-w)/2, (thumbnail.height-h)/2);
+        files.choose(row, collection, !compact && w && h ? Qt.rect(p.x, p.y, w, h) : null);
+    }
+    Accessible.onPressAction: openTile()
     Rectangle {
         id: box
         width: parent.width
@@ -88,7 +93,7 @@ Item {
                 tile.files.offer(pointer,tile.row);
             }
         }
-        onClicked: if (!moved) tile.files.choose(tile.row, tile.collection)
+        onClicked: if (!moved) tile.openTile()
         ToolTip.visible: !tile.files.preview && tile.enabled && containsMouse && !pressed && !moved
         ToolTip.delay: 900
         ToolTip.text: tile.row.name.replace(/&/g,"&amp;").replace(/</g,"&lt;")

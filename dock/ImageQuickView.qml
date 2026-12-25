@@ -18,7 +18,8 @@ Rectangle {
     property bool info: false
     // Ask only instantiated, visible thumbnails. Re-resolve on close because
     // Recent can change order while a preview is open.
-    property real progress: files.desktop.reducedMotion ? 1 : 0
+    property real progress: 0
+    property bool starting: true
     property var origin: null
     property bool closing: false
     function locate() {
@@ -33,12 +34,19 @@ Rectangle {
         closing = true;
         transition.restart();
     }
-    Component.onCompleted: {
-        if (!files.desktop.reducedMotion) {
-            locate();
-            transition.start();
-        }
+    function startWhenReady() {
+        if (!starting || closing || !row || photo.status === Image.Loading || photo.status === Image.Null) return;
+        starting = false;
+        const box = files.openingRect;
+        files.openingRect = null;
+        if (files.desktop.reducedMotion || photo.status === Image.Error) { progress = 1; return; }
+        if (box) {
+            const p = viewer.mapFromItem(null, box.x, box.y);
+            origin = Qt.rect(p.x, p.y, box.width, box.height);
+        } else locate();
+        transition.start();
     }
+    Component.onCompleted: Qt.callLater(startWhenReady)
     NumberAnimation {
         id: transition
         target: viewer; property: "progress"
@@ -154,8 +162,9 @@ Rectangle {
                 + (mix ? mix*(viewer.origin.x + (viewer.origin.width-targetWidth*fraction)/2 + pan.contentX - pan.x) : 0)
             y: (parent.height-targetHeight)/2 * (1-mix)
                 + (mix ? mix*(viewer.origin.y + (viewer.origin.height-targetHeight*fraction)/2 + pan.contentY - pan.y) : 0)
-            opacity: viewer.origin ? 1 : viewer.progress
+            opacity: viewer.starting ? 0 : viewer.origin ? 1 : viewer.progress
             retainWhileLoading: true
+            onStatusChanged: Qt.callLater(viewer.startWhenReady)
             source: viewer.row?.image ?? ""
             sourceSize: Qt.size(Math.min(viewer.row?.width ?? 1,4096), Math.min(viewer.row?.height ?? 1,4096))
             asynchronous: true; cache: false; autoTransform: true; mipmap: true
