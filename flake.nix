@@ -4,6 +4,8 @@
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
 
   outputs = { self, nixpkgs, ... }: {
+    packages.x86_64-linux.lockCheck = import ./session/lock/check.nix { pkgs = nixpkgs.legacyPackages.x86_64-linux; };
+    packages.x86_64-linux.lock-preview = (import ./session/lock { pkgs = nixpkgs.legacyPackages.x86_64-linux; }).preview;
     packages.x86_64-linux.session = import ./session/package.nix {
       pkgs = nixpkgs.legacyPackages.x86_64-linux; src = self;
     };
@@ -70,6 +72,9 @@
       in
       pkgs.mkShell {
         SPACES_DOCK_DEVSHELL = "1";
+        SPACES_IDLE_TIMER = "${(import ./session/lock { inherit pkgs; }).timer}/bin/swayidle";
+        SPACES_LOCKER = "${(import ./session/lock { inherit pkgs; }).locker}/bin/swaylock";
+        SPACES_LOCK_WALLPAPERS = (import ./session/lock { inherit pkgs; }).wallpapers;
         SPACES_FRAME_THEMES = import ./session/window-controls { inherit pkgs; };
         SPACES_CURSOR_PATH = "${pkgs.adwaita-icon-theme}/share/icons";
         SPACES_NESTED_LABWC = "${import ./session/compositor.nix { inherit pkgs; nested = true; }}/bin/labwc";
@@ -93,7 +98,7 @@
           util-linux
           (import ./session/compositor.nix { inherit pkgs; })
           nautilus
-          gnome-console kanshi mako swayidle swaylock brightnessctl pavucontrol wdisplays
+          gnome-console kanshi mako swayidle wlopm brightnessctl pavucontrol wdisplays
           networkmanager upower wireplumber wl-clipboard zenity
           ninja
           pkg-config

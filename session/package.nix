@@ -3,10 +3,11 @@ let
   # A local host flake can supply a path input without Git metadata. Its
   # bundled recovery copy still needs an identity. Finish requires an exact SHA.
   revision = src.rev or ("source-" + builtins.substring 0 32 (builtins.baseNameOf (toString src)));
+  lock = import ./lock { inherit pkgs; };
   paths = with pkgs; [ bash coreutils dbus gjs glib gtk3 gtk3.dev
     (import ./compositor.nix { inherit pkgs; }) nautilus quickshell nix util-linux
     (python3.withPackages (p: [ p.pyjwt p.cryptography ])) (import ../arlo/model.nix { inherit pkgs; })
-    brightnessctl gnome-console kanshi libsecret mako networkmanager pavucontrol swayidle swaylock
+    brightnessctl gnome-console kanshi libsecret mako networkmanager pavucontrol swayidle wlopm
     systemd upower wdisplays wireplumber grim slurp wlr-randr xdg-user-dirs libnotify wl-clipboard xdg-utils zenity gawk ];
 in
 pkgs.runCommand "spaces-wayland-session" {
@@ -27,6 +28,9 @@ pkgs.runCommand "spaces-wayland-session" {
   patchShebangs $out/lib/spaces/scripts
   makeWrapper $out/lib/spaces/scripts/spaces-session $out/bin/spaces-session \
     --set SPACES_DOCK_DEVSHELL 1 \
+    --set SPACES_IDLE_TIMER "${lock.timer}/bin/swayidle" \
+    --set SPACES_LOCKER "${lock.locker}/bin/swaylock" \
+    --set SPACES_LOCK_WALLPAPERS "${lock.wallpapers}" \
     --set SPACES_FRAME_THEMES "${import ./window-controls { inherit pkgs; }}" \
     --set SPACES_CURSOR_PATH "${pkgs.adwaita-icon-theme}/share/icons" \
     --set SPACES_NESTED_LABWC "${import ./compositor.nix { inherit pkgs; nested = true; }}/bin/labwc" \

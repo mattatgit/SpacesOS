@@ -1,0 +1,379 @@
+--- a/meson.build
++++ b/meson.build
+@@ -33,7 +33,7 @@
+ xkbcommon = dependency('xkbcommon')
+ cairo = dependency('cairo')
+ gdk_pixbuf = dependency('gdk-pixbuf-2.0', required: get_option('gdk-pixbuf'))
+-libpam = cc.find_library('pam', required: get_option('pam'))
++libpam = cc.find_library('pam', required: true)
+ crypt = cc.find_library('crypt', required: not libpam.found())
+ math = cc.find_library('m')
+ rt = cc.find_library('rt')
+@@ -83,6 +83,7 @@
+ subdir('include')
+ 
+ dependencies = [
++	dependency('pangocairo'), dependency('fontconfig'), dependency('wayland-cursor'),
+ 	cairo,
+ 	gdk_pixbuf,
+ 	math,
+--- a/include/swaylock.h
++++ b/include/swaylock.h
+@@ -12,6 +12,7 @@
+ enum auth_state {
+ 	AUTH_STATE_IDLE, // nothing happening
+ 	AUTH_STATE_VALIDATING, // currently validating password
++	AUTH_STATE_UNAVAILABLE,
+ 	AUTH_STATE_INVALID, // displaying message: password was wrong
+ };
+ 
+@@ -97,7 +98,7 @@
+ 	enum input_state input_state; // state of the password buffer and key inputs
+ 	uint32_t highlight_start; // position of highlight; 2048 = 1 full turn
+ 	int failed_attempts;
+-	bool run_display, locked;
++	bool run_display, locked, arrow_focus;
+ 	struct ext_session_lock_manager_v1 *ext_session_lock_manager_v1;
+ 	struct ext_session_lock_v1 *ext_session_lock_v1;
+ };
+@@ -136,6 +137,7 @@
+ 		xkb_keysym_t keysym, uint32_t codepoint);
+ 
+ void render(struct swaylock_surface *surface);
++void refresh_face(void *data);
+ void damage_state(struct swaylock_state *state);
+ void clear_password_buffer(struct swaylock_password *pw);
+ void schedule_auth_idle(struct swaylock_state *state);
+--- a/include/seat.h
++++ b/include/seat.h
+@@ -18,6 +18,9 @@
+ struct swaylock_seat {
+ 	struct swaylock_state *state;
+ 	struct wl_pointer *pointer;
++	struct wl_surface *cursor, *over;
++	struct wl_cursor_theme *theme;
++	double x, y;
+ 	struct wl_keyboard *keyboard;
+ 	int32_t repeat_period_ms;
+ 	int32_t repeat_delay_ms;
+--- a/seat.c
++++ b/seat.c
+@@ -7,6 +7,7 @@
+ #include "swaylock.h"
+ #include "seat.h"
+ #include "loop.h"
++#include "pointer.h"
+ 
+ static void keyboard_keymap(void *data, struct wl_keyboard *wl_keyboard,
+ 		uint32_t format, int32_t fd, uint32_t size) {
+@@ -141,22 +142,28 @@
+ static void wl_pointer_enter(void *data, struct wl_pointer *wl_pointer,
+ 		uint32_t serial, struct wl_surface *surface,
+ 		wl_fixed_t surface_x, wl_fixed_t surface_y) {
+-	wl_pointer_set_cursor(wl_pointer, serial, NULL, 0, 0);
++	struct swaylock_seat *seat = data;
++	seat->over = surface;
++	seat->x = wl_fixed_to_double(surface_x);
++	seat->y = wl_fixed_to_double(surface_y);
++	show_cursor(seat, serial);
+ }
+ 
+ static void wl_pointer_leave(void *data, struct wl_pointer *wl_pointer,
+ 		uint32_t serial, struct wl_surface *surface) {
+-	// Who cares
++	((struct swaylock_seat *)data)->over = NULL;
+ }
+ 
+ static void wl_pointer_motion(void *data, struct wl_pointer *wl_pointer,
+ 		uint32_t time, wl_fixed_t surface_x, wl_fixed_t surface_y) {
+-	// Who cares
++	struct swaylock_seat *seat = data;
++	seat->x = wl_fixed_to_double(surface_x);
++	seat->y = wl_fixed_to_double(surface_y);
+ }
+ 
+ static void wl_pointer_button(void *data, struct wl_pointer *wl_pointer,
+ 		uint32_t serial, uint32_t time, uint32_t button, uint32_t state) {
+-	// Who cares
++	if (button == BTN_LEFT && state == WL_POINTER_BUTTON_STATE_PRESSED) activate(data);
+ }
+ 
+ static void wl_pointer_axis(void *data, struct wl_pointer *wl_pointer,
+@@ -208,7 +215,7 @@
+ 	}
+ 	if ((caps & WL_SEAT_CAPABILITY_POINTER)) {
+ 		seat->pointer = wl_seat_get_pointer(wl_seat);
+-		wl_pointer_add_listener(seat->pointer, &pointer_listener, NULL);
++		wl_pointer_add_listener(seat->pointer, &pointer_listener, seat);
+ 	}
+ 	if ((caps & WL_SEAT_CAPABILITY_KEYBOARD)) {
+ 		seat->keyboard = wl_seat_get_keyboard(wl_seat);
+--- a/render.c
++++ b/render.c
+@@ -47,6 +47,9 @@
+ 	.done = surface_frame_handle_done,
+ };
+ 
++#include "loop.h"
++#include "spaces.h"
++
+ static bool render_frame(struct swaylock_surface *surface);
+ 
+ void render(struct swaylock_surface *surface) {
+@@ -102,7 +105,8 @@
+ 	// It is possible for the surface scale to change even if the wl_buffer size hasn't
+ 	wl_surface_set_buffer_scale(surface->surface, surface->scale);
+ 
+-	render_frame(surface);
++	if (state->args.indicator_idle_visible) spaces_frame(surface);
++	else render_frame(surface);
+ 	surface->dirty = false;
+ 	surface->frame = wl_surface_frame(surface->surface);
+ 	wl_callback_add_listener(surface->frame, &surface_frame_listener, surface);
+--- a/include/comm.h
++++ b/include/comm.h
+@@ -7,11 +7,11 @@
+ 
+ bool spawn_comm_child(void);
+ ssize_t read_comm_request(char **buf_ptr);
+-bool write_comm_reply(bool success);
++bool write_comm_reply(int status);
+ // Requests the provided password to be checked. The password is always cleared
+ // when the function returns.
+ bool write_comm_request(struct swaylock_password *pw);
+-bool read_comm_reply(bool *auth_success);
++bool read_comm_reply(int *status);
+ // FD to poll for password authentication replies.
+ int get_comm_reply_fd(void);
+ 
+--- a/comm.c
++++ b/comm.c
+@@ -79,8 +79,8 @@
+ 	return size;
+ }
+ 
+-bool write_comm_reply(bool success) {
+-	return write_full(comm[1][1], &success, sizeof(success));
++bool write_comm_reply(int status) {
++	return write_full(comm[1][1], &status, sizeof(status));
+ }
+ 
+ bool spawn_comm_child(void) {
+@@ -132,8 +132,8 @@
+ 	return result;
+ }
+ 
+-bool read_comm_reply(bool *auth_success) {
+-	if (read_full(comm[1][0], auth_success, sizeof(*auth_success)) <= 0) {
++bool read_comm_reply(int *status) {
++	if (read_full(comm[1][0], status, sizeof(*status)) <= 0) {
+ 		swaylock_log(LOG_ERROR, "Failed to read pw result");
+ 		return false;
+ 	}
+--- a/pam.c
++++ b/pam.c
+@@ -97,14 +97,6 @@
+ 		.appdata_ptr = &state,
+ 	};
+ 	pam_handle_t *auth_handle = NULL;
+-	if (pam_start("swaylock", username, &conv, &auth_handle) != PAM_SUCCESS) {
+-		swaylock_log(LOG_ERROR, "pam_start failed");
+-		exit(EXIT_FAILURE);
+-	}
+-
+-	/* This code does not run as root */
+-	swaylock_log(LOG_DEBUG, "Prepared to authorize user %s", username);
+-
+ 	int pam_status = PAM_SUCCESS;
+ 	while (1) {
+ 		ssize_t size = read_comm_request(&pw_buf);
+@@ -115,7 +107,11 @@
+ 		}
+ 
+ 		state.password = pw_buf;
+-		int pam_status = pam_authenticate(auth_handle, 0);
++		if (!auth_handle) {
++			pam_status = pam_start("swaylock", username, &conv, &auth_handle);
++			if (pam_status != PAM_SUCCESS) auth_handle = NULL;
++		}
++		if (auth_handle) pam_status = pam_authenticate(auth_handle, 0);
+ 		password_buffer_destroy(pw_buf, size);
+ 		pw_buf = NULL;
+ 		state.password = NULL;
+@@ -126,7 +122,7 @@
+ 				get_pam_auth_error(pam_status));
+ 		}
+ 
+-		if (!write_comm_reply(success)) {
++		if (!write_comm_reply(pam_status)) {
+ 			exit(EXIT_FAILURE);
+ 		}
+ 
+@@ -137,7 +133,8 @@
+ 		}
+ 	}
+ 
+-	pam_setcred(auth_handle, PAM_REFRESH_CRED);
++	if (!auth_handle) exit(EXIT_FAILURE);
++	if (pam_status == PAM_SUCCESS) pam_setcred(auth_handle, PAM_REFRESH_CRED);
+ 
+ 	if (pam_end(auth_handle, pam_status) != PAM_SUCCESS) {
+ 		swaylock_log(LOG_ERROR, "pam_end failed");
+--- a/main.c
++++ b/main.c
+@@ -301,12 +301,6 @@
+ 	.global = handle_global,
+ 	.global_remove = handle_global_remove,
+ };
+-
+-static int sigusr_fds[2] = {-1, -1};
+-
+-void do_sigusr(int sig) {
+-	(void)write(sigusr_fds[1], "1", 1);
+-}
+ 
+ static cairo_surface_t *select_image(struct swaylock_state *state,
+ 		struct swaylock_surface *surface) {
+@@ -1028,6 +1022,8 @@
+ 	return 0;
+ }
+ 
++#include <security/pam_appl.h>
++static bool authenticated;
+ static struct swaylock_state state;
+ 
+ static void display_in(int fd, short mask, void *data) {
+@@ -1038,15 +1034,17 @@
+ 
+ static void comm_in(int fd, short mask, void *data) {
+ 	if (mask & POLLIN) {
+-		bool auth_success = false;
+-		if (!read_comm_reply(&auth_success)) {
++		int status = PAM_SYSTEM_ERR;
++		if (!read_comm_reply(&status)) {
+ 			exit(EXIT_FAILURE);
+ 		}
+-		if (auth_success) {
++		if (status == PAM_SUCCESS) {
++			authenticated = true;
+ 			// Authentication succeeded
+ 			state.run_display = false;
+ 		} else {
+-			state.auth_state = AUTH_STATE_INVALID;
++			state.arrow_focus = false;
++			state.auth_state = status == PAM_AUTH_ERR ? AUTH_STATE_INVALID : AUTH_STATE_UNAVAILABLE;
+ 			schedule_auth_idle(&state);
+ 			++state.failed_attempts;
+ 			damage_state(&state);
+@@ -1055,10 +1053,6 @@
+ 		swaylock_log(LOG_ERROR,	"Password checking subprocess crashed; exiting.");
+ 		exit(EXIT_FAILURE);
+ 	}
+-}
+-
+-static void term_in(int fd, short mask, void *data) {
+-	state.run_display = false;
+ }
+ 
+ // Check for --debug 'early' we also apply the correct loglevel
+@@ -1160,15 +1154,7 @@
+ 	}
+ 	state.password.buffer[0] = 0;
+ 
+-	if (pipe(sigusr_fds) != 0) {
+-		swaylock_log(LOG_ERROR, "Failed to pipe");
+-		return EXIT_FAILURE;
+-	}
+-	if (fcntl(sigusr_fds[1], F_SETFL, O_NONBLOCK) == -1) {
+-		swaylock_log(LOG_ERROR, "Failed to make pipe end nonblocking");
+-		return EXIT_FAILURE;
+-	}
+-
++	signal(SIGUSR1, SIG_IGN);
+ 	wl_list_init(&state.surfaces);
+ 	state.xkb.context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+ 	state.display = wl_display_connect(NULL);
+@@ -1180,6 +1166,7 @@
+ 		return EXIT_FAILURE;
+ 	}
+ 	state.eventloop = loop_create();
++	if (state.args.indicator_idle_visible) refresh_face(&state);
+ 
+ 	struct wl_registry *registry = wl_display_get_registry(state.display);
+ 	wl_registry_add_listener(registry, &registry_listener, &state);
+@@ -1233,6 +1220,10 @@
+ 	}
+ 
+ 	if (state.args.ready_fd >= 0) {
++		// Send surfaces and process initial configure before releasing the
++		// sleep delay. The compositor already covers unconfigured outputs.
++		if (wl_display_roundtrip(state.display) < 0 ||
++				wl_display_roundtrip(state.display) < 0) return EXIT_FAILURE;
+ 		if (write(state.args.ready_fd, "\n", 1) != 1) {
+ 			swaylock_log(LOG_ERROR, "Failed to send readiness notification");
+ 			return 2;
+@@ -1248,14 +1239,6 @@
+ 			display_in, NULL);
+ 
+ 	loop_add_fd(state.eventloop, get_comm_reply_fd(), POLLIN, comm_in, NULL);
+-
+-	loop_add_fd(state.eventloop, sigusr_fds[0], POLLIN, term_in, NULL);
+-
+-	struct sigaction sa;
+-	sa.sa_handler = do_sigusr;
+-	sigemptyset(&sa.sa_mask);
+-	sa.sa_flags = SA_RESTART;
+-	sigaction(SIGUSR1, &sa, NULL);
+ 
+ 	state.run_display = true;
+ 	while (state.run_display) {
+@@ -1266,6 +1249,7 @@
+ 		loop_poll(state.eventloop);
+ 	}
+ 
++	if (!authenticated) return EXIT_FAILURE;
+ 	ext_session_lock_v1_unlock_and_destroy(state.ext_session_lock_v1);
+ 	wl_display_roundtrip(state.display);
+ 
+--- a/password.c
++++ b/password.c
+@@ -80,7 +80,7 @@
+ 		loop_remove_timer(state->eventloop, state->auth_idle_timer);
+ 	}
+ 	state->auth_idle_timer = loop_add_timer(
+-		state->eventloop, 3000, set_auth_idle, state);
++		state->eventloop, 6000, set_auth_idle, state);
+ }
+ 
+ static void clear_password(void *data) {
+@@ -121,7 +121,7 @@
+ 	cancel_input_idle(state);
+ 
+ 	if (!write_comm_request(&state->password)) {
+-		state->auth_state = AUTH_STATE_INVALID;
++		state->auth_state = AUTH_STATE_UNAVAILABLE;
+ 		schedule_auth_idle(state);
+ 	}
+ 
+@@ -137,6 +137,21 @@
+ void swaylock_handle_key(struct swaylock_state *state,
+ 		xkb_keysym_t keysym, uint32_t codepoint) {
+ 
++	if (state->auth_state == AUTH_STATE_VALIDATING) return;
++	if (keysym == XKB_KEY_Tab || keysym == XKB_KEY_ISO_Left_Tab) {
++		state->arrow_focus = !state->arrow_focus;
++		damage_state(state);
++		return;
++	}
++	if (state->arrow_focus && keysym == XKB_KEY_space) keysym = XKB_KEY_Return;
++	if (codepoint || keysym == XKB_KEY_Escape || keysym == XKB_KEY_Return) {
++		state->arrow_focus = false;
++		if (state->auth_idle_timer) {
++			loop_remove_timer(state->eventloop, state->auth_idle_timer);
++			state->auth_idle_timer = NULL;
++			state->auth_state = AUTH_STATE_IDLE;
++		}
++	}
+ 	switch (keysym) {
+ 	case XKB_KEY_KP_Enter: /* fallthrough */
+ 	case XKB_KEY_Return:

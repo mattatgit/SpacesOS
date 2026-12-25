@@ -2,9 +2,10 @@
 set -euo pipefail
 # Power and authentication actions belong exclusively to a real Spaces login.
 [[ ${SPACES_SESSION_MODE:-} == login && ${XDG_CURRENT_DESKTOP:-} == Spaces ]] || exit 1
+control=$(dirname -- "${BASH_SOURCE[0]}")/../session/lock/control.py
 case "${1:-}" in
-    lock) exec swaylock -f -c 242725 ;;
-    suspend) swaylock -f -c 242725 && exec systemctl suspend ;;
+    lock|idle-timeout|keep-awake) exec python3 -B "$control" "$@" ;;
+    suspend) python3 -B "$control" lock && exec systemctl suspend ;;
     volume-up) exec wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+ ;;
     volume-down) exec wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%- ;;
     mute) exec wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle ;;
