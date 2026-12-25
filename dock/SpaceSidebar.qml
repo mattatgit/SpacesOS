@@ -1,31 +1,66 @@
 import QtQuick
 import "chat"
 
-ContextSidebar {
+Item {
     id: sidebar
     required property DesktopState desktop
-    opened: desktop.sidebarOpen && desktop.navigation.inside
-    personal: desktop.personal
-    reducedMotion: desktop.reducedMotion
-
-    personalContent: ChatSidebar {
-        fontFamily: sidebar.desktop.fontFamily
-        interactive: sidebar.opened && sidebar.personal
-        onClosed: sidebar.desktop.sidebarOpen = false
-    }
-    sharedContent: Rectangle {
-        radius: 16
-        color: "#e6fafafa"
-        visible: sidebar.desktop.navigation.inside
-        Text {
-            x: 24; y: 20
-            text: sidebar.desktop.navigation.activeSpace.title
-            font.family: sidebar.desktop.fontFamily; font.pixelSize: 16; font.weight: Font.DemiBold
+    readonly property bool showing: chat.showing || desktop.sidebarOpen
+    readonly property bool hasFiles: desktop.filesAvailable && desktop.sidebarOpen
+    readonly property bool hasChat: desktop.personal && desktop.sidebarOpen
+    property bool chatCollapsed: false
+    readonly property Item chatTarget: hasChat ? chat : null
+    readonly property Item filesTarget: hasFiles ? panel : null
+    readonly property real usable: height - (hasChat && hasFiles ? 8 : 0)
+    implicitWidth: 408; implicitHeight: 1128
+    Shortcut {
+        sequence: "Escape"
+        enabled: sidebar.desktop.sidebarOpen && !sidebar.desktop.managerMode
+        onActivated: {
+            if (sidebar.hasFiles && browser.backOut()) return;
+            sidebar.desktop.sidebarOpen = false;
         }
-        Text {
-            x: 24; y: 56
-            text: qsTr("No shared Shelf content yet.")
-            font.family: sidebar.desktop.fontFamily; font.pixelSize: 14; color: "#565b56"
+    }
+    Shortcut {
+        sequence: "Ctrl+F"
+        enabled: sidebar.hasFiles && !sidebar.desktop.managerMode
+        onActivated: { browser.collapsed = false; browser.focusSearch(); }
+    }
+    ContextSidebar {
+        id: chat
+        width: parent.width
+        height: !sidebar.hasChat ? 0 : sidebar.chatCollapsed ? 56
+            : sidebar.hasFiles && !browser.collapsed ? Math.min(612,Math.round(sidebar.usable * 0.52))
+            : Math.min(612,sidebar.usable - (sidebar.hasFiles ? 56 : 0))
+        opened: sidebar.hasChat
+        personal: sidebar.desktop.personal
+        reducedMotion: sidebar.desktop.reducedMotion
+        personalContent: ChatSidebar {
+            fontFamily: sidebar.desktop.fontFamily
+            interactive: sidebar.hasChat && !sidebar.chatCollapsed
+            onClosed: sidebar.chatCollapsed = !sidebar.chatCollapsed
+        }
+        sharedContent: Item {}
+    }
+    ManagerButton {
+        visible: sidebar.hasChat
+        anchors.right: parent.right; anchors.rightMargin: 12; y: 12
+        family: sidebar.desktop.fontFamily; width: 32; centred: true
+        text: sidebar.chatCollapsed ? "+" : "−"
+        Accessible.name: sidebar.chatCollapsed ? qsTr("Expand chat") : qsTr("Collapse chat")
+        onClicked: sidebar.chatCollapsed = !sidebar.chatCollapsed
+    }
+    Rectangle {
+        id: panel
+        y: sidebar.hasChat ? chat.height + 8 : 0
+        width: sidebar.width
+        height: browser.collapsed ? 56 : Math.min(508,sidebar.height-y)
+        visible: sidebar.hasFiles
+        radius: 16; color: "#e6fafafa"; clip: true
+        FileBrowser {
+            id: browser
+            anchors.fill: parent; anchors.margins: 8
+            files: sidebar.desktop.files
+            compact: true
         }
     }
 }

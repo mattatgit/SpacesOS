@@ -42,9 +42,9 @@ The open/closed frames under `2583:77772` place the open Shelf 16 px below the 4
 
 The menu mark, mirrored 16 px Sidebar glyph, Inter Tight labels, status clock, Private/Shared indicator and separate system, Space and application controls follow menu bar `3569:169864`. The bar blurs the shell-owned wallpaper strip. The Sidebar and dock use translucent surfaces. Compositor blur behind arbitrary client windows remains open. Wallet, Focus, system settings and unfinished Shelf content await functioning implementations.
 
-`ContextSidebar.qml` accepts contextual component slots. `SpaceSidebar.qml` binds them to navigation and messaging. The Home conversation starts on first open and retains its service, file operation, failed send and unsent composer while hidden. Switching to a shared Space immediately hides the personal page, closes its file dialogs and disables its input. An empty Shelf identifies the shared Space. The service can finish a private transfer in the background. Shell exit ends this in-memory UI state.
+`ContextSidebar.qml` accepts contextual component slots. `SpaceSidebar.qml` binds them to navigation and messaging. The Home conversation starts on first open and retains its service, file operation, failed send and unsent composer while hidden. Switching to a shared Space immediately hides the personal page, closes its file dialogs and disables its input. The independent Files panel remains available on reopening the sidebar in a confirmed local Space. The service can finish a private transfer in the background. Shell exit ends this in-memory UI state.
 
-For a 1:1 comparison, inspect the reference and the running shell at 100% logical scale. Compare the right edge, bar and card insets first. The Figma overview includes Chats and Files. The current Home route opens its single available view. A second Files card will need a real source. The local review handoff contains native captures.
+For a 1:1 comparison, inspect the reference and the running shell at 100% logical scale. Compare the right edge, bar and card insets first. Home shows Chats and [personal Files](files.md) together. Check both collapse controls and the lower expand button at 150% as well.
 
 ## Compositor investigation
 

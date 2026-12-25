@@ -26,7 +26,11 @@ In Tools, a white mark below an app means it has an open window in Home. Minimis
 
 Choose **Home → Tools → Apps** (the grid at the left). **Installed** includes eligible desktop launchers, even when Tools has no pins. Choose a category or type part of a name. Click an app to open it, or use Down, the arrow keys and Enter. The regular Firefox entry, installed ChatGPT client and prepared Materials Studio are separate targets. The latter two are only available in the everyday login.
 
-Choose **Files** in the main dock to browse the current user’s Home folder in the same fullscreen manager. Click a folder to enter it. Use the up arrow to go back. Search applies to this folder. Click a file to reveal it in the system file manager, or choose **Open in Files** for the whole folder. Use that application for opening documents and changing files. The Bin link opens the system wastebasket. The native view skips hidden items and does not follow directory links. It does not index file contents.
+Choose **Files** in the main dock for Overview. Choose **View all** for a collection or **All files** to browse Home. Click a folder to enter it, use the up arrow to return and click a file to preview it. **Open** asks a local default app to handle a Home file. **Bin** opens the system wastebasket.
+
+Use the star on a tile or preview to add or remove a favourite. Use the arrows in a starred preview to change its order. Open the right Sidebar for the same collections below chat. Each card collapses independently. Expand Files with the diagonal arrows, then dismiss the manager to return. To insert an image, close its preview and drag the tile from the sidebar into a compatible Home app.
+
+Search looks for names across accessible storage. Toggle **In this Space** with or without a name to narrow it to the current location. See [personal Files](files.md) for the scope of Recent, Shared and local transfers.
 
 | Action | Keyboard |
 | --- | --- |
@@ -34,10 +38,10 @@ Choose **Files** in the main dock to browse the current user’s Home folder in 
 | Focus search | Ctrl+F |
 | Grid or list | Ctrl+1 or Ctrl+2 |
 | Parent folder or refresh | Alt+Up or F5 |
-| Clear search, then dismiss | Escape |
+| Close preview, clear search, then dismiss | Escape |
 | Dismiss directly | Click × in the upper right |
 
-Each tab remembers its search, selection, view and scroll while you stay in Home. Changing Space dismisses the manager and clears its private state. The Apps catalogue is local. Installing or updating software, editing pins and the compact Files sidebar are separate work.
+The browser keeps navigation in memory and refreshes visible folders. Changing Space dismisses the manager and clears the preview and visible results. Open the Sidebar again for your personal Files. Apps, Tools editing and chat remain Home features.
 
 ## Screenshots
 

@@ -27,6 +27,7 @@ pkgs.runCommand "spaces-wayland-session" {
   ''}
   patchShebangs $out/lib/spaces/scripts
   makeWrapper $out/lib/spaces/scripts/spaces-session $out/bin/spaces-session \
+    --prefix QML_IMPORT_PATH : "${import ./file-transfer.nix { inherit pkgs; }}" \
     --set SPACES_DOCK_DEVSHELL 1 \
     --set SPACES_TAPPING_CONFIG "${import ./tapping.nix { inherit pkgs; }}" \
     --set SPACES_IDLE_TIMER "${lock.timer}/bin/swayidle" \

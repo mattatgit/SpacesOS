@@ -5,6 +5,7 @@ AbstractButton {
     id: control
     property bool selected: false
     property bool centred: false
+    property string vector
     property string glyph: ""
     property string family
     property int pixels: 14
@@ -23,8 +24,8 @@ AbstractButton {
     }
     contentItem: Item {
         Image {
-            visible: !!control.glyph
-            source: control.glyph ? "assets/manager/" + control.glyph + ".png" : ""
+            visible: !!control.glyph || !!control.vector
+            source: control.vector ? "assets/manager/" + control.vector + ".svg" : control.glyph ? "assets/manager/" + control.glyph + ".png" : ""
             x: control.centred ? (parent.width - width) / 2 : 8
             anchors.verticalCenter: parent.verticalCenter
             opacity: control.selected || control.hovered ? 1 : 0.68
@@ -32,7 +33,7 @@ AbstractButton {
         Text {
             id: title
             anchors.fill: parent
-            anchors.leftMargin: control.centred ? 0 : control.glyph ? 40 : 8
+            anchors.leftMargin: control.centred ? 0 : (control.glyph || control.vector) ? 40 : 8
             anchors.rightMargin: control.centred ? 0 : 8
             verticalAlignment: Text.AlignVCenter
             horizontalAlignment: control.centred ? Text.AlignHCenter : Text.AlignLeft

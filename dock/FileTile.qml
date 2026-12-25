@@ -1,0 +1,90 @@
+import QtQuick
+import QtQuick.Controls.Basic
+
+Item {
+    id: tile
+    required property var row
+    required property LocalFolder files
+    required property bool compact
+    required property bool list
+    readonly property bool favourite: files.starred(row)
+    readonly property string family: files.desktop.fontFamily
+    readonly property bool selected: files.selected === row.key
+    readonly property string detail: {
+        const when = row.used ?? row.contributed;
+        if (!when) return row.detail;
+        return (row.by ? row.by + " · " : "") + Qt.formatDateTime(new Date(when), "d MMM, h:mm ap");
+    }
+    Accessible.role: Accessible.Button
+    Accessible.name: row.name
+    Accessible.onPressAction: files.choose(row)
+    Rectangle {
+        id: box
+        width: parent.width
+        height: tile.list ? parent.height : width
+        radius: tile.compact ? 8 : 12
+        color: tile.selected ? "#e0e6e2" : pointer.containsMouse ? "#e9ecea"
+            : tile.list ? "transparent" : tile.compact ? "white" : "#f3f3f3"
+        border.color: tile.selected ? "#819088" : "transparent"
+        Image {
+            anchors.verticalCenter: parent.verticalCenter
+            x: tile.list ? 12 : (parent.width - width) / 2
+            width: tile.list ? 38 : tile.row.image ? parent.width * 0.88 : parent.width * 0.49
+            height: width
+            source: tile.row.image || tile.row.icon
+            fillMode: Image.PreserveAspectFit
+            sourceSize: Qt.size(360,360)
+            asynchronous: true; cache: false; autoTransform: true; mipmap: true
+        }
+    }
+    Column {
+        x: tile.list ? 62 : 0
+        y: tile.list ? (tile.height - height) / 2 : box.height + 7
+        width: tile.list ? tile.width - 106 : tile.width
+        spacing: 3
+        Text {
+            width: parent.width
+            color: "#171717"; text: tile.row.name; textFormat: Text.PlainText
+            elide: Text.ElideMiddle; font.family: tile.family; font.pixelSize: tile.compact ? 12 : 14
+            font.weight: Font.Medium
+            horizontalAlignment: tile.list ? Text.AlignLeft : Text.AlignHCenter
+        }
+        Text {
+            width: parent.width
+            color: "#727872"; text: tile.detail; textFormat: Text.PlainText
+            elide: Text.ElideRight; font.family: tile.family; font.pixelSize: tile.compact ? 10 : 11
+            horizontalAlignment: tile.list ? Text.AlignLeft : Text.AlignHCenter
+        }
+    }
+    MouseArea {
+        id: pointer
+        anchors.fill: parent; hoverEnabled: true; preventStealing: true
+        property point initial
+        property bool moved
+        onPressed: mouse => { moved = false; initial = Qt.point(mouse.x,mouse.y); }
+        onPositionChanged: mouse => {
+            if (pressed && !moved && Math.hypot(mouse.x-initial.x, mouse.y-initial.y) >= Qt.styleHints.startDragDistance) {
+                moved = true;
+                tile.files.offer(pointer,tile.row);
+            }
+        }
+        onClicked: if (!moved) tile.files.choose(tile.row)
+        ToolTip.visible: containsMouse && !pressed && !moved
+        ToolTip.delay: 900
+        ToolTip.text: tile.row.name.replace(/&/g,"&amp;").replace(/</g,"&lt;")
+    }
+    ToolButton {
+        id: star
+        visible: !!tile.row.id
+        anchors.right: parent.right; anchors.rightMargin: 3
+        y: tile.list ? (parent.height - height)/2 : 3
+        width: 30; height: 30; padding: 7
+        Accessible.name: tile.favourite ? qsTr("Remove from Favourites") : qsTr("Add to Favourites")
+        background: Rectangle { radius: 8; color: star.hovered || star.visualFocus ? "#e7ebe8" : "#dfffffff" }
+        contentItem: Image {
+            source: tile.favourite ? "assets/manager/starred.svg" : "assets/manager/star.svg"
+            opacity: tile.favourite || star.hovered ? 1 : 0.64
+        }
+        onClicked: tile.files.request("star",tile.row)
+    }
+}
