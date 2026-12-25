@@ -4,7 +4,9 @@ In a Spaces login, open the sliders immediately left of the clock in Home. Click
 
 - Select Wi-Fi to see connected, saved and other access points. Click a connected network to disconnect. Select a saved profile to reconnect or enter a new personal network’s password. Use Wi-Fi settings for enterprise networks or complex credentials.
 - Select Bluetooth to discover nearby devices, connect, disconnect or pair. Compare codes on both devices before accepting. Stop ends this client’s discovery. Battery readings depend on the device.
-- Click Sound for outputs. Selecting an output changes the WirePlumber default. The shipped policy moves active default-following streams. Apps with an explicit route can stay on their chosen device. Use Sound settings for those. Mute is independent of the volume slider. Display opens advanced display settings. The brightness slider previews the value and writes the backlight once on release, with a 1% floor. Volume keys adjust by two percentage points.
+- Click Sound for outputs. Selecting an output changes the WirePlumber default. The shipped policy moves active default-following streams. Apps with an explicit route can stay on their chosen device. Use Sound settings for those. Mute is independent of the volume slider. Display opens advanced display settings. The brightness slider updates the backlight during a drag, with a 1% floor, at least 75 ms between writes and a final commit on release. Volume keys adjust by two percentage points.
+
+A Bluetooth connection alone does not mean an audio output is present. In Sound, **Connect stereo** requests only the A2DP sink profile of an already paired, connected device advertising it. The action appears only after a graph read finds no matching output. Once the output appears, select it normally. Spaces does not re-pair, force stream targets or restart services.
 
 ## Menu bar status
 
@@ -12,7 +14,7 @@ The login tracks the default PipeWire sink and the UPower display battery direct
 
 ## Integration
 
-SystemControls exposes typed properties and methods to QML. Its private child worker reads NetworkManager, BlueZ, WirePlumber and backlight status while the panel is open. The same underlying controls serve the existing hardware shortcuts. Refresh takes about a second. Requests are finite operations with bounded levels and current device IDs. The worker has no public command endpoint. No Arlo permissions changed.
+SystemControls exposes typed properties and methods to QML. Its private child worker reads NetworkManager, BlueZ, WirePlumber and backlight status while the panel is open. The same underlying controls serve the existing hardware shortcuts. The panel refreshes every 1.1 seconds. Sound and backlight each have an independent slot with at most one command in flight, a latest pending slider value and a 1.5 second timeout per subprocess. A held volume key cannot stack blocked commands. Opening the panel can reuse display-only summaries for 30 seconds while fetching new targets. A failed read disables the affected controls until a new snapshot arrives. A successful graph with no default sink is distinct from a timeout. Sink selection rechecks the server cookie, node, serial and name. Requests are finite operations with bounded levels and current device IDs. The worker has no public command endpoint. No Arlo permissions changed.
 
 NetworkManager manages credentials. New personal profiles are restricted to the local user and do not automatically reconnect. The temporary BlueZ agent is registered only for a pairing request, verifies the service sender and checks the selected device. It never becomes the system default agent. Password and PIN input goes over the child’s private input stream. The worker discards command diagnostics and never writes credentials to shell preferences or logs. Closing the panel releases the process and its discovery session. A local workspace is not an OS security boundary.
 

@@ -3,12 +3,18 @@ set -euo pipefail
 # Power and authentication actions belong exclusively to a real Spaces login.
 [[ ${SPACES_SESSION_MODE:-} == login && ${XDG_CURRENT_DESKTOP:-} == Spaces ]] || exit 1
 control=$(dirname -- "${BASH_SOURCE[0]}")/../session/lock/control.py
+# A held key must not accumulate blocked wpctl processes during recovery.
+audio_key() {
+    exec 9>"${XDG_RUNTIME_DIR:?}/spaces-volume.lock"
+    flock -n 9 || exit 0
+    exec timeout -k 0.2 1.5 wpctl "$@"
+}
 case "${1:-}" in
     lock|idle-timeout|idle-state|keep-awake) exec python3 -B "$control" "$@" ;;
     suspend) python3 -B "$control" lock && exec systemctl suspend ;;
-    volume-up) exec wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 2%+ ;;
-    volume-down) exec wpctl set-volume @DEFAULT_AUDIO_SINK@ 2%- ;;
-    mute) exec wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle ;;
+    volume-up) audio_key set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 2%+ ;;
+    volume-down) audio_key set-volume @DEFAULT_AUDIO_SINK@ 2%- ;;
+    mute) audio_key set-mute @DEFAULT_AUDIO_SINK@ toggle ;;
     brighter) exec brightnessctl -c backlight set +5% ;;
     dimmer) exec brightnessctl -c backlight set 5%- ;;
     wifi) exec kgx -- nmtui ;;
