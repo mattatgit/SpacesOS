@@ -6,8 +6,8 @@ let
   lock = import ./lock { inherit pkgs; };
   paths = with pkgs; [ bash coreutils dbus gjs glib gtk3 gtk3.dev
     (import ./compositor.nix { inherit pkgs; }) nautilus quickshell nix util-linux
-    (python3.withPackages (p: [ p.pyjwt p.cryptography ])) (import ../arlo/model.nix { inherit pkgs; })
-    brightnessctl gnome-console kanshi libsecret mako networkmanager pavucontrol swayidle wlopm
+    (python3.withPackages (p: [ p.pyjwt p.cryptography p.pygobject3 ])) (import ../arlo/model.nix { inherit pkgs; })
+    brightnessctl gnome-console kanshi libsecret mako networkmanager pipewire pavucontrol swayidle wlopm
     systemd upower wdisplays wireplumber grim slurp wlr-randr xdg-user-dirs libnotify wl-clipboard xdg-utils zenity gawk ];
 in
 pkgs.runCommand "spaces-wayland-session" {

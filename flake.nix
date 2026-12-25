@@ -101,13 +101,13 @@
           (import ./session/compositor.nix { inherit pkgs; })
           nautilus
           gnome-console kanshi mako swayidle wlopm brightnessctl pavucontrol wdisplays
-          networkmanager upower wireplumber wl-clipboard zenity
+          networkmanager pipewire upower wireplumber wl-clipboard zenity
           ninja
           pkg-config
           qt6.qtdeclarative
           qt6.qttools
           quickshell
-          (python3.withPackages (p: [ p.pyjwt p.cryptography ])) (import ./arlo/model.nix { inherit pkgs; })
+          (python3.withPackages (p: [ p.pyjwt p.cryptography p.pygobject3 ])) (import ./arlo/model.nix { inherit pkgs; })
           wayland-scanner
           wayland-utils
           xdg-utils

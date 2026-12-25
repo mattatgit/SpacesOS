@@ -12,6 +12,7 @@ case "${1:-}" in
     brighter) exec brightnessctl -c backlight set +5% ;;
     dimmer) exec brightnessctl -c backlight set 5%- ;;
     wifi) exec kgx -- nmtui ;;
+    bluetooth) exec env XDG_CURRENT_DESKTOP=GNOME gnome-control-center bluetooth ;;
     audio) exec pavucontrol ;;
     displays) exec wdisplays ;;
     battery) exec zenity --info --title="Battery" --text="$(upower --show-info /org/freedesktop/UPower/devices/DisplayDevice | awk '/state:|percentage:|time to/{print}')" ;;

@@ -78,6 +78,16 @@ DockState {
         else catalogue.launch(desktopId);
     }
     property bool sidebarOpen: false
+    property bool quickOpen: false
+    readonly property bool simulatedControls: Quickshell.env("SPACES_CONTROLS_FIXTURE") === "1"
+    readonly property bool controlsAvailable: personal && independent && (loginSession || simulatedControls)
+    onControlsAvailableChanged: if (!controlsAvailable) quickOpen = false
+    function toggleControls(): void {
+        if (!controlsAvailable) return;
+        arlo.opened = false;
+        sidebarOpen = toolsOpen = spacesOpen = false;
+        quickOpen = !quickOpen;
+    }
     readonly property bool personal: (!independent || workspaceConfirmed) && navigation.inside && navigation.activeSpace.id === "home"
     readonly property FontLoader interMedium: FontLoader {
         source: "file://" + Quickshell.shellPath("../file-drop/app/assets/wormhole/Inter-Medium.ttf")
