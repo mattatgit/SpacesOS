@@ -7,6 +7,10 @@ Item {
     required property LocalFolder files
     required property bool compact
     required property bool list
+    property string collection: files.section
+    property bool keyboard: false
+    readonly property bool showStar: hover.hovered || keyboard || star.visualFocus || star.pressed
+    HoverHandler { id: hover }
     readonly property bool favourite: files.starred(row)
     readonly property string family: files.desktop.fontFamily
     readonly property bool selected: files.selected === row.key
@@ -17,15 +21,15 @@ Item {
     }
     Accessible.role: Accessible.Button
     Accessible.name: row.name
-    Accessible.onPressAction: files.choose(row)
+    Accessible.onPressAction: files.choose(row, collection)
     Rectangle {
         id: box
         width: parent.width
         height: tile.list ? parent.height : width
         radius: tile.compact ? 8 : 12
-        color: tile.selected ? "#e0e6e2" : pointer.containsMouse ? "#e9ecea"
+        color: tile.selected ? "#ebebeb" : hover.hovered ? "#efefef"
             : tile.list ? "transparent" : tile.compact ? "white" : "#f3f3f3"
-        border.color: tile.selected ? "#819088" : "transparent"
+        border.color: tile.keyboard ? "#818981" : "transparent"
         Image {
             anchors.verticalCenter: parent.verticalCenter
             x: tile.list ? 12 : (parent.width - width) / 2
@@ -46,7 +50,7 @@ Item {
             width: parent.width
             color: "#171717"; text: tile.row.name; textFormat: Text.PlainText
             elide: Text.ElideMiddle; font.family: tile.family; font.pixelSize: tile.compact ? 12 : 14
-            font.weight: Font.Medium
+            font.weight: tile.selected ? Font.DemiBold : Font.Medium
             horizontalAlignment: tile.list ? Text.AlignLeft : Text.AlignHCenter
         }
         Text {
@@ -76,6 +80,8 @@ Item {
     ToolButton {
         id: star
         visible: !!tile.row.id
+        opacity: tile.showStar ? 1 : 0
+        focusPolicy: Qt.StrongFocus
         anchors.right: parent.right; anchors.rightMargin: 3
         y: tile.list ? (parent.height - height)/2 : 3
         width: 30; height: 30; padding: 7

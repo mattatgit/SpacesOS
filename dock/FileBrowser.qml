@@ -17,7 +17,7 @@ Item {
         : section === "All files" ? files.location + "/" + files.path : section) + (list ? "/list" : "/grid")
     function focusSearch(): void { searchOpen = true; search.forceActiveFocus(); }
     function backOut(): bool {
-        if (files.preview) files.preview = null;
+        if (files.preview) files.closePreview();
         else if (files.searching || (compact && searchOpen)) {
             searchOpen = false; files.query = ""; files.here = false;
         } else return false;
@@ -31,6 +31,10 @@ Item {
         grid.contentY = grid.originY + Math.min(saved?.offset ?? 0, Math.max(0,grid.contentHeight-grid.height));
         if (index >= 0 && (saved?.width !== grid.width || saved?.selected !== files.selected))
             grid.positionViewAtIndex(index, GridView.Contain);
+    }
+    Connections {
+        target: browser.files
+        function onPreviewChanged(): void { if (!browser.files.preview) Qt.callLater(browser.restore); }
     }
     onVisibleChanged: if (visible) Qt.callLater(restore)
     onRowsChanged: Qt.callLater(restore)
@@ -67,10 +71,17 @@ Item {
             Accessible.name: qsTr("Search files")
             onClicked: browser.focusSearch()
         }
+        Row {
+            id: history
+            visible: !browser.compact
+            y: 8; spacing: 3
+            Action { text: "←"; width: 32; Accessible.name: qsTr("Back"); enabled: browser.files.backward.length > 0; opacity: enabled ? 1 : 0.3; onClicked: browser.files.travel(false) }
+            Action { text: "→"; width: 32; Accessible.name: qsTr("Forward"); enabled: browser.files.forward.length > 0; opacity: enabled ? 1 : 0.3; onClicked: browser.files.travel(true) }
+        }
         Rectangle {
             id: field
             visible: !tabs.visible
-            width: views.x - 10; height: parent.height
+            x: history.visible ? 76 : 0; width: views.x - 10 - x; height: parent.height
             color: "#ededed"; radius: 12
             Image { x: 14; anchors.verticalCenter: parent.verticalCenter; source: "assets/manager/search.png" }
             TextField {
@@ -199,24 +210,32 @@ Item {
         }
         delegate: Item {
             required property var modelData
+            required property int index
             width: grid.cellWidth; height: grid.cellHeight
             FileTile {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: browser.list ? parent.width - 8 : parent.width - 24
                 height: browser.list ? 62 : width + 46
+                keyboard: grid.activeFocus && grid.currentIndex === parent.index
+                collection: browser.section
                 row: parent.modelData; files: browser.files; compact: browser.compact; list: browser.list
             }
         }
-        Text {
-            width: parent.width - 30; anchors.centerIn: parent; horizontalAlignment: Text.AlignHCenter
+        Rectangle {
+            anchors.centerIn: parent
             visible: !grid.count
-            text: browser.files.busy || (browser.files.awaiting && !browser.files.snapshot.places) ? qsTr("Looking for files…")
-                : browser.files.searching ? qsTr("No matches")
-                : browser.section === "All files" ? (browser.files.snapshot.unavailable ? qsTr("Folder unavailable") : qsTr("Empty folder"))
-                : browser.section === "Favourites" ? qsTr("Star a file to keep it here.")
-                : browser.section === "Shared" ? qsTr("No shared contributions")
-                : qsTr("Files you preview or open will appear here.")
-            color: "#686e69"; font.family: browser.family; font.pixelSize: 14; wrapMode: Text.Wrap
+            radius: 16; color: browser.compact ? "transparent" : "#f8f8f8"
+            width: Math.min(parent.width, 416); height: Math.min(96, parent.height)
+            Text {
+                width: parent.width - 30; anchors.centerIn: parent; horizontalAlignment: Text.AlignHCenter
+                text: browser.files.busy || (browser.files.awaiting && !browser.files.snapshot.places) ? qsTr("Looking for files…")
+                    : browser.files.searching ? qsTr("No matches. Try another name or location.")
+                    : browser.section === "All files" ? (browser.files.snapshot.unavailable ? qsTr("Folder unavailable. Choose another location.") : qsTr("This folder is empty."))
+                    : browser.section === "Favourites" ? qsTr("Star a file to keep it here.")
+                    : browser.section === "Shared" ? qsTr("No shared contributions")
+                    : qsTr("Files you preview or open will appear here.")
+                color: "#626662"; font.family: browser.family; font.pixelSize: 14; wrapMode: Text.Wrap
+            }
         }
     }
     Loader {
@@ -228,8 +247,15 @@ Item {
     }
     Loader {
         anchors.fill: parent
-        active: !!browser.files.preview && !browser.collapsed
-        sourceComponent: FilePreview {
+        active: !!browser.files.preview && !browser.collapsed && (browser.compact
+            ? browser.files.desktop.sidebarOpen && !browser.files.desktop.managerMode
+            : browser.files.desktop.managerMode === "files")
+        sourceComponent: browser.files.preview?.image && !browser.compact ? imageViewer : detail
+    }
+    Component { id: imageViewer; ImageQuickView { files: browser.files } }
+    Component {
+        id: detail
+        FilePreview {
             files: browser.files; compact: browser.compact
             onExpand: browser.files.desktop.expandFiles(browser.section)
         }
