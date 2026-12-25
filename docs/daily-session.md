@@ -6,6 +6,14 @@ Boot the generation that includes Spaces. At GDM, select your user, open the gea
 
 In Home, **Super+Enter** opens Console even if the dock has no focus. Click the Spaces mark and choose **Sign out** to return to GDM. Choose **GNOME** from the gear to use the fallback desktop. GDM can remember your own last selection. The module leaves the configured default alone.
 
+## Trackpad
+
+On the supported Framework clickpad, **press with one finger** for a primary click anywhere, including the lower right. **Press with two fingers together** for a secondary click. Light taps and tap-drag are off by default. Press and hold to drag. Scrolling, speed and external mouse settings are unchanged.
+
+In Home, open **Spaces → Settings → Trackpad…**. Select **Also allow tap-to-click and tap-drag** to restore tapping, or **Physical clicks only** to turn it off again. The choice applies at your next Spaces sign-in. Both choices keep finger-count clicks. From a Spaces terminal use `spaces-trackpad tapping`, `spaces-trackpad physical` or `spaces-trackpad status`.
+
+Click empty wallpaper to clear app focus and restore the Space menus. Secondary and middle wallpaper clicks have no action. Applications retain their own context menus. Nested desktops receive the host's interpreted pointer events. See the [input checks and standalone KWin handoff](trackpad.md).
+
 ## Using the dock
 
 Open **Home → Tools → Inkpad**. The white Spaces menu mark stands in for Inkpad until it has its own artwork. App launchers and running marks stay in Tools, leaving the main dock unchanged. Centaur deployments with a release label use their generated launcher. Spaces adds a titlebar to their Inkpad document windows for minimise, maximise and close. If the tool is missing, check that Inkpad is installed in that profile. Nested test homes have separate per-user installations.

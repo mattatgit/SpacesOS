@@ -42,10 +42,23 @@
     <windowRule identifier="firefox"><action name="SendToDesktop" to="1" follow="no" /></windowRule>
     <windowRule identifier="org.spacesos.Notes"><action name="SendToDesktop" to="1" follow="no" /></windowRule>
   </windowRules>
+  <libinput>
+    <!-- Match the internal Framework clickpad by its full libinput name.
+         Keep acceleration, scroll method and direction at their existing values. -->
+    <device category="PIXA3854:00 093A:1343 Touchpad">
+      <clickMethod>clickfinger</clickMethod>
+      <tap>no</tap>
+      <tapAndDrag>no</tapAndDrag>
+      <disableWhileTyping>yes</disableWhileTyping>
+    </device>
+  </libinput>
   <mouse>
     <default />
+    <!-- Desktop also matches Root. Replace all three default ShowMenu presses. -->
     <context name="Desktop">
       <mousebind button="Left" action="Press"><action name="Unfocus" /></mousebind>
+      <mousebind button="Right" action="Press"><action name="None" /></mousebind>
+      <mousebind button="Middle" action="Press"><action name="None" /></mousebind>
     </context>
   </mouse>
 </labwc_config>
