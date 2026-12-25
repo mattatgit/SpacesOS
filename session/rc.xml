@@ -14,6 +14,8 @@
   </desktops>
   <keyboard>
     <default />
+    <keybind key="W-Left"><action name="Execute" command="spaces-dock-step Left" /></keybind>
+    <keybind key="W-Right"><action name="Execute" command="spaces-dock-step Right" /></keybind>
     <!-- Host recovery, independent of nested focus and the inner event loop. -->
     <keybind key="W-S-r"><action name="Execute" command="spaces-materials --return" /></keybind>
     <keybind key="W-F11"><action name="ToggleFullscreen" /></keybind>
