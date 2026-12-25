@@ -34,7 +34,7 @@ Preview and star the image in Shared. Check its independent presence in Recent a
 
 ## Image quick view and navigation
 
-Click an image from Overview, any collection, search or a folder. Left and Right follow the originating image order captured before Recent changes. Escape closes quick view. From an expanded sidebar detail, Escape again returns to the sidebar. Use the slider, Ctrl++ and Ctrl+- to zoom. Drag to pan. Click the percentage for actual pixels (Ctrl+1) or Fit (Ctrl+0). Information (Ctrl+I) includes a native Show in folder action. Alt+Left, Alt+Right and Alt+Up navigate the browser. Hover or focus a tile to show its star.
+Click an image from Overview, any collection, search or a folder. Left and Right follow the originating image order captured before Recent changes. Escape closes quick view. From an expanded sidebar detail, Escape again returns to the sidebar. Use the slider, Ctrl++ and Ctrl+- to zoom. Manual zoom starts at 25%. Fit may go smaller. Drag to pan. The transition uses the visible thumbnail’s painted bounds for 225 ms on entry and 175 ms on return. If the thumbnail has left the viewport, the viewer fades. Reduce Motion skips both. Preview controls have accessible names and suppress underlying tile tooltips. Click the percentage for actual pixels (Ctrl+1) or Fit (Ctrl+0). Information (Ctrl+I) includes a native Show in folder action. Alt+Left, Alt+Right and Alt+Up navigate the browser. Hover or focus a tile to show its star.
 
 The worker checks image headers at preview time. Images over 100 megapixels or 64 MB fall back to details. The asynchronous decode is bounded to 4096 pixels per side, so large images can be soft at actual size. Unsupported formats show details. There is no implicit sharing or editable file operation.
 

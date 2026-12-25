@@ -23,6 +23,15 @@ Process {
     property var snapshot: ({})
     property var results: []
     property var preview: null
+    signal locateImage(string key, var result)
+    function artwork(row) {
+        if (!row) return "";
+        const asset = row.directory ? "folder.svg" : ({
+            "audio/mpeg":"mp3.png", "application/pdf":"pdf.png",
+            "application/zip":"zip.png", "application/x-zip-compressed":"zip.png"
+        })[row.mime];
+        return asset ? Qt.resolvedUrl("assets/manager/" + asset) : row.icon;
+    }
     property string selected: ""
     property var positions: ({})
     property var backward: []

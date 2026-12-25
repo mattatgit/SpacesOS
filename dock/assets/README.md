@@ -24,3 +24,5 @@ Inter Tight is distributed under the [SIL Open Font License](fonts/OFL.txt).
 ## Files and Apps
 
 The approved 2027 manager controls in `manager/` include the All Apps illustration, search, Installed, local storage, Bin and both view switcher states. The switcher buttons are native hit targets over the two exported control variants. The application catalogue supplies its own icons at runtime. Local file and folder illustrations use the packaged Adwaita theme. No desktop frames or example content are bundled.
+
+The additional approved Files exports are the 16 px archive-drawer Overview, Recents and Shared controls, the blue folder, and the MP3, PDF and ZIP favourite artwork. The earlier Overview image depicted Shared. Images use local thumbnails. Other types fall back to the local theme. The status area uses the installed symbolic sound and battery variants. The 2027 top bar reviewed here has no corresponding full level, mute and charging set.

@@ -64,7 +64,7 @@ Rectangle {
             anchors.centerIn: parent
             width: view.row?.image ? scroller.contentWidth : 64
             height: view.row?.image ? scroller.contentHeight : 64
-            source: view.row?.image || view.row?.icon || ""
+            source: view.row?.image || view.files.artwork(view.row)
             sourceSize: Qt.size(2400,2400)
             asynchronous: true; cache: false; autoTransform: true
             visible: !view.row?.text && !view.row?.problem

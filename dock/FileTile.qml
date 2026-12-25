@@ -31,14 +31,30 @@ Item {
             : tile.list ? "transparent" : tile.compact ? "white" : "#f3f3f3"
         border.color: tile.keyboard ? "#818981" : "transparent"
         Image {
+            id: thumbnail
             anchors.verticalCenter: parent.verticalCenter
             x: tile.list ? 12 : (parent.width - width) / 2
             width: tile.list ? 38 : tile.row.image ? parent.width * 0.88 : parent.width * 0.49
             height: width
-            source: tile.row.image || tile.row.icon
+            source: tile.row.image || tile.files.artwork(tile.row)
             fillMode: Image.PreserveAspectFit
             sourceSize: Qt.size(360,360)
             asynchronous: true; cache: false; autoTransform: true; mipmap: true
+        }
+    }
+    Connections {
+        target: tile.files
+        function onLocateImage(key, result) {
+            if (tile.compact || !tile.visible || tile.row.key !== key || thumbnail.status !== Image.Ready
+                    || result.rect || thumbnail.Window.window !== result.view.Window.window) return;
+            const w = thumbnail.paintedWidth, h = thumbnail.paintedHeight;
+            const centre = thumbnail.mapToItem(result.view, thumbnail.width/2, thumbnail.height/2);
+            for (let item = tile.parent; item; item = item.parent) {
+                if (!item.clip) continue;
+                const p = result.view.mapToItem(item, centre.x, centre.y);
+                if (p.x < 0 || p.y < 0 || p.x > item.width || p.y > item.height) return;
+            }
+            if (w && h) result.rect = Qt.rect(centre.x-w/2, centre.y-h/2, w, h);
         }
     }
     Column {
@@ -72,8 +88,8 @@ Item {
                 tile.files.offer(pointer,tile.row);
             }
         }
-        onClicked: if (!moved) tile.files.choose(tile.row)
-        ToolTip.visible: containsMouse && !pressed && !moved
+        onClicked: if (!moved) tile.files.choose(tile.row, tile.collection)
+        ToolTip.visible: !tile.files.preview && tile.enabled && containsMouse && !pressed && !moved
         ToolTip.delay: 900
         ToolTip.text: tile.row.name.replace(/&/g,"&amp;").replace(/</g,"&lt;")
     }

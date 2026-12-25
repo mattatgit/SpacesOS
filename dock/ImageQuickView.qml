@@ -16,11 +16,43 @@ Rectangle {
     readonly property real zoom: manual || fit
     readonly property real maxZoom: Math.max(4, fit*2)
     property bool info: false
-    color: "white"
+    // Ask only instantiated, visible thumbnails. Re-resolve on close because
+    // Recent can change order while a preview is open.
+    property real progress: files.desktop.reducedMotion ? 1 : 0
+    property var origin: null
+    property bool closing: false
+    function locate() {
+        const result = { view: viewer, rect: null };
+        if (row) files.locateImage(row.key, result);
+        origin = result.rect;
+    }
+    function dismissImage() {
+        if (closing) return;
+        if (files.desktop.reducedMotion || photo.status !== Image.Ready) { files.closePreview(); return; }
+        locate();
+        closing = true;
+        transition.restart();
+    }
+    Component.onCompleted: {
+        if (!files.desktop.reducedMotion) {
+            locate();
+            transition.start();
+        }
+    }
+    NumberAnimation {
+        id: transition
+        target: viewer; property: "progress"
+        to: viewer.closing ? 0 : 1
+        duration: viewer.closing ? 175 : 225
+        easing.type: Easing.InOutCubic
+        onFinished: if (viewer.closing) viewer.files.closePreview()
+    }
+    color: Qt.rgba(1,1,1,progress)
+    enabled: !closing
     function magnify(value: real): void {
         const u = (pan.contentX + pan.width/2) / Math.max(pan.width, pan.contentWidth);
         const v = (pan.contentY + pan.height/2) / Math.max(pan.height, pan.contentHeight);
-        manual = value > 0 ? Math.min(maxZoom, Math.max(0.01, value)) : 0;
+        manual = value > 0 ? Math.min(maxZoom, Math.max(0.25, value)) : 0;
         pan.contentX = Math.max(0, Math.min(pan.contentWidth-pan.width, pan.contentWidth*u - pan.width/2));
         pan.contentY = Math.max(0, Math.min(pan.contentHeight-pan.height, pan.contentHeight*v - pan.height/2));
     }
@@ -37,16 +69,15 @@ Rectangle {
     component Tool: ManagerButton {
         height: 32; width: 32; centred: true; family: viewer.family; fill: "white"
         opacity: enabled ? 1 : 0.4
-        ToolTip.visible: hovered && !!Accessible.name
-        ToolTip.text: Accessible.name
     }
     Rectangle {
         id: toolbar
+        opacity: viewer.progress
         height: 48; width: parent.width; radius: 16; color: "#ededed"
         Row {
             id: controls
             x: 8; y: 8; spacing: 8
-            Tool { text: "×"; pixels: 20; Accessible.name: qsTr("Close preview"); onClicked: viewer.files.closePreview() }
+            Tool { text: "×"; pixels: 20; Accessible.name: qsTr("Close preview"); onClicked: viewer.dismissImage() }
             Rectangle {
                 width: Math.min(224, viewer.width * 0.23); height: 32; radius: 8; color: "white"
                 Tool { vector: "minus"; Accessible.name: qsTr("Zoom out"); onClicked: viewer.magnify(viewer.zoom / 1.25) }
@@ -54,7 +85,7 @@ Rectangle {
                     id: scale
                     x: 32; width: parent.width-64; height: 32; padding: 0
                     Accessible.name: qsTr("Zoom")
-                    from: 0.01; to: viewer.maxZoom; value: viewer.zoom
+                    from: 0.25; to: viewer.maxZoom; value: viewer.zoom
                     onMoved: viewer.magnify(value)
                     background: Rectangle {
                         y: 12; width: scale.width; height: 8; radius: 4
@@ -108,14 +139,23 @@ Rectangle {
     Flickable {
         id: pan
         anchors { top: toolbar.bottom; topMargin: 24; bottom: parent.bottom; left: parent.left; right: parent.right }
-        clip: true; boundsBehavior: Flickable.StopAtBounds
+        clip: viewer.progress === 1; boundsBehavior: Flickable.StopAtBounds
         contentWidth: Math.max(width,viewer.naturalWidth * viewer.zoom)
         contentHeight: Math.max(height,viewer.naturalHeight * viewer.zoom)
         Image {
             id: photo
-            anchors.centerIn: parent
-            width: viewer.naturalWidth * viewer.zoom
-            height: viewer.naturalHeight * viewer.zoom
+            readonly property real targetWidth: viewer.naturalWidth * viewer.zoom
+            readonly property real targetHeight: viewer.naturalHeight * viewer.zoom
+            readonly property real mix: viewer.origin ? 1 - viewer.progress : 0
+            readonly property real fraction: mix ? Math.min(viewer.origin.width/targetWidth, viewer.origin.height/targetHeight) : 1
+            width: targetWidth * (1 + mix*(fraction-1))
+            height: targetHeight * (1 + mix*(fraction-1))
+            x: (parent.width-targetWidth)/2 * (1-mix)
+                + (mix ? mix*(viewer.origin.x + (viewer.origin.width-targetWidth*fraction)/2 + pan.contentX - pan.x) : 0)
+            y: (parent.height-targetHeight)/2 * (1-mix)
+                + (mix ? mix*(viewer.origin.y + (viewer.origin.height-targetHeight*fraction)/2 + pan.contentY - pan.y) : 0)
+            opacity: viewer.origin ? 1 : viewer.progress
+            retainWhileLoading: true
             source: viewer.row?.image ?? ""
             sourceSize: Qt.size(Math.min(viewer.row?.width ?? 1,4096), Math.min(viewer.row?.height ?? 1,4096))
             asynchronous: true; cache: false; autoTransform: true; mipmap: true
@@ -127,8 +167,8 @@ Rectangle {
     }
     Text {
         anchors.centerIn: parent; font.family: viewer.family; color: "#626662"
-        visible: photo.status !== Image.Ready
-        text: photo.status === Image.Error ? qsTr("Couldn’t display this image.") : qsTr("Loading image…")
+        visible: photo.status === Image.Error
+        text: qsTr("Couldn’t display this image.")
     }
     Rectangle {
         visible: viewer.info

@@ -17,9 +17,9 @@ Flickable {
             model: ["Overview","Recent","Shared","Favourites","All files","Spaces"]
             Entry {
                 required property string modelData
-                text: modelData
+                text: modelData === "Recent" ? qsTr("Recents") : modelData
                 selected: nav.files.section === modelData && !nav.files.searching
-                vector: modelData === "Overview" ? "overview" : modelData === "Favourites" ? "favourites" : ""
+                vector: ({Overview:"overview", Recent:"recents", Shared:"shared", Favourites:"favourites"})[modelData] || ""
                 glyph: modelData === "All files" ? "drive" : ""
                 onClicked: nav.files.select(modelData)
             }
@@ -40,6 +40,7 @@ Flickable {
             Entry {
                 required property var modelData
                 text: modelData.name
+                itemArt: modelData.image || nav.files.artwork(modelData)
                 onClicked: nav.files.choose(modelData, "Favourites")
             }
         }
