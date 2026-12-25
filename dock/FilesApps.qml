@@ -136,7 +136,7 @@ Rectangle {
             id: bin
             visible: manager.desktop.personal
             x: primary.x; y: parent.height - height - nav.padding
-            width: primary.width; text: qsTr("Bin ↗"); family: manager.family; glyph: "bin"
+            width: primary.width; text: qsTr("Bin ↗"); family: manager.family; vector: "bin"
             onClicked: manager.openTrash()
         }
     }

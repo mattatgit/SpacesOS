@@ -94,9 +94,8 @@ Item {
             }
         }
         onClicked: if (!moved) tile.openTile()
-        ToolTip.visible: !tile.files.preview && tile.enabled && containsMouse && !pressed && !moved
-        ToolTip.delay: 900
-        ToolTip.text: tile.row.name.replace(/&/g,"&amp;").replace(/</g,"&lt;")
+        // The shared Qt tooltip may still be waiting to show when a
+        // thumbnail opens. File names stay on the tile and Accessible.name.
     }
     ToolButton {
         id: star

@@ -132,7 +132,13 @@ Rectangle {
             anchors.right: parent.right; anchors.rightMargin: 8; y: 8; spacing: 8
             Tool { text: "←"; Accessible.name: qsTr("Previous image"); enabled: viewer.files.imageIndex > 0; onClicked: viewer.files.step(-1) }
             Tool { text: "→"; Accessible.name: qsTr("Next image"); enabled: viewer.files.imageIndex >= 0 && viewer.files.imageIndex+1 < viewer.files.sequence.length; onClicked: viewer.files.step(1) }
-            Tool { text: "ⓘ"; Accessible.name: qsTr("Image information"); onClicked: viewer.info = !viewer.info }
+            Tool {
+                vector: "info"; selected: viewer.info; artworkOpacity: 1
+                fill: selected ? "#d9ddda" : "white"
+                Accessible.name: qsTr("Image information")
+                Accessible.checked: viewer.info
+                onClicked: viewer.info = !viewer.info
+            }
             Tool {
                 vector: viewer.files.starred(viewer.row) ? "starred" : "star"
                 Accessible.name: qsTr("Toggle favourite"); onClicked: viewer.files.request("star",viewer.row)
