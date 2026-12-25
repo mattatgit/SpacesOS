@@ -5,12 +5,16 @@ import Quickshell.Wayland
 
 QtObject {
     id: bridge
-    readonly property var focused: ToplevelManager.activeToplevel?.activated ? ToplevelManager.activeToplevel : null
+    // A layer popup can temporarily clear activated. Keep the exact window,
+    // never a replacement with the same app ID, until the popup dismisses.
+    property var menuOwner: null
+    readonly property var active: ToplevelManager.activeToplevel?.activated ? ToplevelManager.activeToplevel : null
+    readonly property var focused: active || (menuOwner && ToplevelManager.toplevels.values.includes(menuOwner) ? menuOwner : null)
     readonly property string appId: focused ? focused.appId : ""
     property var applications: []
     readonly property string identity: appId === "org.spacesos.Notes" ? qsTr("Notes")
         : appId === "chatgpt" || appId.startsWith("chatgpt (") ? qsTr("ChatGPT")
-        : applications.find(app => app.inkpad && app.id === appId)?.name || appId.split(".").pop()
+        : applications.find(app => app.id === appId)?.name || appId.split(".").pop()
     readonly property var menus: appId === "org.spacesos.Notes" ? exported.menus : []
     property var exported: ({ owner: "", menus: [] })
 

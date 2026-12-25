@@ -198,13 +198,41 @@ Rectangle {
                 }
             }
         }
-        Text {
-            visible: text.length && bar.width > 600
-            anchors.verticalCenter: parent.verticalCenter
-            text: bar.applicationMenu ? bar.applicationMenu.identity : ""
-            width: Math.min(160, implicitWidth); elide: Text.ElideRight
+        BarButton {
+            id: appButton
+            property var ownerWindow: null
+            visible: !!text && bar.width > 600
+            text: bar.applicationMenu?.identity ?? ""
+            width: Math.min(170, implicitWidth)
             font: menuType.heading
-            color: "white"; textFormat: Text.PlainText
+            contentItem: Text {
+                text: appButton.text; color: "white"; font: appButton.font
+                verticalAlignment: Text.AlignVCenter; textFormat: Text.PlainText; elide: Text.ElideRight
+            }
+            checked: appActions.opened
+            onActivated: {
+                ownerWindow = bar.applicationMenu.focused;
+                if (!ownerWindow) return;
+                bar.applicationMenu.menuOwner = ownerWindow;
+                appActions.present(appButton);
+            }
+            Connections {
+                target: bar.applicationMenu
+                function onFocusedChanged(): void {
+                    if (appButton.ownerWindow !== bar.applicationMenu.focused) appActions.close();
+                }
+            }
+            SpacesMenu {
+                id: appActions
+                width: 190; font: menuType.label
+                entries: [[qsTr("Quit %1").arg(appButton.text), "quit", bar.desktop.personal]]
+                onClosed: {
+                    bar.rememberDismissal(appButton);
+                    bar.applicationMenu.menuOwner = null;
+                }
+                onChosen: if (appButton.ownerWindow && appButton.ownerWindow === bar.applicationMenu?.focused)
+                    bar.desktop.quitRequested(appButton.ownerWindow.appId)
+            }
         }
         Repeater {
             model: bar.applicationMenu ? bar.applicationMenu.menus : []
@@ -299,7 +327,7 @@ Rectangle {
     readonly property var studio: desktop.studio
     readonly property var problem: desktop.chatClient.error ? desktop.chatClient : studio
     Rectangle {
-        visible: bar.desktop.personal && (bar.desktop.launchError || studio.starting || studio.hidden || bar.problem.error.length > 0)
+        visible: bar.desktop.personal && (!!bar.desktop.quitError || bar.desktop.launchError || studio.starting || studio.hidden || bar.problem.error.length > 0)
         anchors.centerIn: parent
         width: Math.min(parent.width - 16, message.implicitWidth + (actions.visible ? actions.width : 0) + 32)
         height: 38; radius: 9; color: "#28282f"
@@ -309,7 +337,7 @@ Rectangle {
             anchors.left: parent.left; anchors.leftMargin: 12
             anchors.right: parent.right; anchors.rightMargin: actions.visible ? actions.width + 12 : 12
             anchors.verticalCenter: parent.verticalCenter
-            text: bar.problem.error || (bar.desktop.launchError ? qsTr("Couldn’t open the application. Try again.")
+            text: bar.desktop.quitError || bar.problem.error || (bar.desktop.launchError ? qsTr("Couldn’t open the application. Try again.")
                 : studio.stopping ? qsTr("Stopping Studio…")
                 : studio.hidden ? qsTr("Studio hidden · Resume in Tools")
                 : qsTr("Opening Studio…  ·  Super+Shift+R to return"))

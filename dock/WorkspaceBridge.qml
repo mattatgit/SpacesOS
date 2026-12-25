@@ -29,6 +29,10 @@ Process {
     }
     stdout: SplitParser {
         onRead: line => {
+            if (line === "quit-unavailable") {
+                if (bridge.desktop.personal) bridge.desktop.ambiguousQuit();
+                return;
+            }
             if (line.startsWith("windows ")) {
                 const ids = JSON.parse(line.substring(8)).sort();
                 if (JSON.stringify(ids) !== JSON.stringify(bridge.desktop.homeWindowIds))
@@ -61,6 +65,20 @@ Process {
     }
     readonly property Connections activations: Connections {
         target: bridge.desktop
+        function onQuitRequested(id: string): void {
+            if (!bridge.running || !bridge.desktop.personal || !id) return;
+            const app = bridge.desktop;
+            app.toolsOpen = false;
+            // Studio hosts its own session. Its existing Stop flow requires confirmation.
+            if (id === "org.spacesos.Materials" || id === app.studio.peer) {
+                app.ambiguousQuit();
+                return;
+            }
+            if (id === "chatgpt" && app.chatClient.available)
+                id = app.chatClient.windows[0].appId;
+            if (!app.homeWindowIds.includes(id)) { app.ambiguousQuit(); return; }
+            bridge.write("quit " + JSON.stringify(id) + "\n");
+        }
         function onRunningRequested(id: string): void {
             if (bridge.running && bridge.desktop.personal && bridge.desktop.homeWindowIds.includes(id))
                 bridge.write("activate " + JSON.stringify(id) + "\n");

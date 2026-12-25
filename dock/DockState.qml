@@ -32,6 +32,7 @@ QtObject {
     readonly property SpaceNavigation navigation: SpaceNavigation {}
 
     signal applicationRequested(string desktopId)
+    signal quitRequested(string desktopId)
     signal runningRequested(string desktopId)
     signal appsRequested()
     signal filesRequested()

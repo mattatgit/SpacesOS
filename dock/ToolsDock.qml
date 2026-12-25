@@ -83,6 +83,29 @@ Item {
             source: "assets/" + Profiles.atHeight(dock.height).divider
         }
     }
+    SpacesMenu {
+        id: actions
+        property var app: null
+        property string revision: ""
+        width: 190; font.family: dock.tooltipFont; font.pixelSize: 14
+        entries: [[qsTr("Bring to Front"), "front"],
+            [app?.temporary ? qsTr("Keep in Tools") : qsTr("Remove from Tools"), "pin"],
+            [qsTr("Quit"), "quit"]]
+        onChosen: choice => {
+            if (!app || !dock.dockState.hasWindow(app.id) || !dock.dockState.personalTools) return;
+            if (choice === "pin") dock.editor.commit(revision, app.id, !app.temporary, null);
+            else if (choice === "quit") dock.dockState.quitRequested(app.id);
+            else {
+                dock.dockState.toolsOpen = false;
+                if (["chatgpt","org.spacesos.Materials"].includes(app.id)) dock.dockState.applicationRequested(app.id);
+                else dock.dockState.runningRequested(app.id);
+            }
+        }
+    }
+    Connections {
+        target: dock.dockState
+        function onApplicationsChanged(): void { if (actions.visible) actions.close(); }
+    }
     Repeater {
         id: buttons
         model: [{name: qsTr("Apps"), icon: Qt.resolvedUrl("assets/manager/apps.png")}]
@@ -100,6 +123,15 @@ Item {
                 NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
             }
             opacity: dock.editing && index > 0 && index - 1 === dock.sourceIndex ? 0 : 1
+            TapHandler {
+                acceptedButtons: Qt.RightButton
+                enabled: !!dock.editor && !dock.editing && dock.dockState.hasWindow(button.modelData.id ?? "")
+                onTapped: {
+                    actions.app = button.modelData;
+                    actions.revision = dock.editor.editToken;
+                    actions.popup(button, (button.width - actions.width)/2, -actions.implicitHeight - 6);
+                }
+            }
             PinPointer {
                 enabled: !!dock.editor && button.index > 0 && !button.bin
                 targetDock: dock
@@ -110,7 +142,7 @@ Item {
             height: dock.hitHeight
             label: bin && dock.removing ? qsTr("Remove from Tools") : modelData.name
             notice: bin && dock.removing ? label : ""
-            tooltipVisible: dock.editing ? (bin && dock.removing) : hovered || visualFocus
+            tooltipVisible: dock.editing ? (bin && dock.removing) : !actions.visible && (hovered || visualFocus)
             tooltipFont: dock.tooltipFont
             tooltipLayer: tips
             onClicked: {

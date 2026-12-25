@@ -19,6 +19,9 @@ app.connect('startup', () => {
         app.active_window.title = 'Notes · ' + time;
     });
     app.add_action(timestamp);
+    const quit = new Gio.SimpleAction({name: 'quit'});
+    quit.connect('activate', () => app.active_window?.close());
+    app.add_action(quit);
 });
 app.connect('activate', () => {
     if (app.active_window) { app.active_window.present(); return; }

@@ -37,6 +37,11 @@ DockState {
         sidebarOpen = false;
     }
     property string managerMode: ""
+    property string quitError: ""
+    function ambiguousQuit(): void {
+        quitError = qsTr("Use the app’s own Quit command or close its other windows first.");
+        clearLaunchError.restart();
+    }
     property bool launchError: false
     function launchFailed(): void {
         launchError = true;
@@ -44,7 +49,7 @@ DockState {
     }
     readonly property Timer clearLaunchError: Timer {
         interval: 5000
-        onTriggered: desktop.launchError = false
+        onTriggered: { desktop.launchError = false; desktop.quitError = ""; }
     }
     function openManager(mode: string): void {
         if (!filesAvailable || (mode === "apps" && !personal)) return;
@@ -112,6 +117,7 @@ DockState {
     onPersonalChanged: {
         managerMode = "";
         launchError = false;
+        quitError = "";
         sidebarOpen = false;
         toolsOpen = false;
     }
