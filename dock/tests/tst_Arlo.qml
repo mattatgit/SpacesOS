@@ -117,6 +117,16 @@ Item {
             compare(events.signalArguments[0][0], "undo");
             compare(events.signalArguments[0][1], 1);
         }
+        function test_escapeFromReply() {
+            verify(!findChild(view, "arlo-mode").visible);
+            service.tasks = [{id: 1, request: "Tools", result: "Apps", scope: "home/tools", state: "completed"}];
+            const control = findChild(view.replyTarget, "arlo-secondary");
+            control.forceActiveFocus(Qt.TabFocusReason);
+            keyClick(Qt.Key_Escape);
+            tryVerify(() => !service.opened);
+            compare(service.tasks.length, 1);
+            verify(!view.replyTarget);
+        }
         function test_escapeAndLateResult() {
             state.reducedMotion = false;
             keyClick(Qt.Key_C);

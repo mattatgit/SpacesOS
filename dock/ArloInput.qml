@@ -11,7 +11,7 @@ Item {
     property real inset: 8
     readonly property var controller: dockState.arlo
     readonly property var latest: controller?.latest ?? null
-    readonly property var undoable: controller?.tasks.find(task => task.canUndo) ?? null
+    readonly property var undoable: controller?.tasks.slice().reverse().find(task => task.canUndo && (!latest?.scope || latest.scope === task.scope)) ?? null
     readonly property bool busy: !!controller?.busy
     readonly property bool retryable: ["failed", "cancelled", "interrupted"].includes(latest?.state)
     readonly property bool expanded: visible && !!latest && !historyOpen
@@ -124,9 +124,19 @@ Item {
         }
         maxHeight: input.rowLimit
         backdrop: input.backdrop; inset: input.inset
-        action: input.busy ? qsTr("Cancel") : input.retryable ? qsTr("Retry") : input.undoable ? qsTr("Undo") : ""
+        readonly property bool confirm: !!input.controller?.confirming && !input.busy
+        secondary: confirm ? qsTr("Cancel") : input.latest?.scope === "home/tools" ? qsTr("Show Tools") : ""
+        onSecondaryActivated: {
+            if (confirm) input.controller.send("ask", {text: "Cancel"});
+            else {
+                input.controller.opened = false;
+                input.dockState.activate("tools");
+            }
+        }
+        action: confirm ? qsTr("Confirm") : input.busy ? qsTr("Cancel") : input.retryable ? qsTr("Retry") : input.undoable ? qsTr("Undo") : ""
         onActivated: {
-            if (input.busy) input.controller.send("cancel", {id: input.latest.id});
+            if (confirm) input.controller.send("ask", {text: "Confirm"});
+            else if (input.busy) input.controller.send("cancel", {id: input.latest.id});
             else if (input.retryable) input.controller.send("retry", {id: input.latest.id});
             else if (input.undoable) input.controller.send("undo", {id: input.undoable.id});
             input.focusInput();
@@ -147,7 +157,9 @@ Item {
             objectName: "arlo-mode"
             anchors.right: parent.right; anchors.rightMargin: 12
             anchors.verticalCenter: parent.verticalCenter
-            text: input.controller?.cloud ? qsTr("ChatGPT") : qsTr("Local settings")
+            visible: !!input.controller?.cloud
+            width: visible ? implicitWidth : 0
+            text: qsTr("ChatGPT")
             font.family: input.family; font.pixelSize: 12
             Accessible.name: text + qsTr(" · Choose conversation mode")
             height: 32
@@ -170,7 +182,7 @@ Item {
                 placeholderText: input.busy ? "" : input.controller?.stopped ? qsTr("Arlo is offline")
                     : !input.controller?.online || !input.controller?.threadId
                     ? qsTr("Connecting to Arlo…") : input.controller.cloud
-                    ? (input.controller.matching ? qsTr("Ask Arlo") : qsTr("Reconnect to reply")) : qsTr("Ask about dock size")
+                    ? (input.controller.matching ? qsTr("Ask Arlo") : qsTr("Reconnect to reply")) : qsTr("What can I change?")
                 placeholderTextColor: "#d9ffffff"
                 padding: 0
                 leftPadding: 0; rightPadding: 0

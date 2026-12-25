@@ -10,14 +10,17 @@ import sqlite3
 import sys
 import threading
 
-from provider import propose
-from store import Store
+from provider import local_operation, propose
+from settings import Settings
+from store import Store, TOOLS
+from tools import Catalogue
 
 
 class Service:
     def __init__(self, store, events):
         self.store = store
         self.events = events
+        self.settings = Settings(store)
         self.home = False
         self.epoch = 0
         self.serial = 0
@@ -34,6 +37,9 @@ class Service:
             data = self.store.snapshot(self.thread if self.home else None)
         if self.home:
             data.update(
+                confirming=bool(
+                    self.settings.pending and "confirm" in self.settings.pending[1]
+                ),
                 connected=bool(self.account.key),
                 connecting=self.connecting,
                 notice=self.notice,
@@ -165,6 +171,9 @@ class Service:
         self.serial = msg.get("serial", 0)
         op = msg.get("action")
         if op == "context":
+            self.settings.pending = None
+            self.settings.catalogue = None
+            self.settings.allow_display = msg.get("login") is True
             self.home = msg.get("space") == "home"
             self.epoch = msg["epoch"]
             return
@@ -174,6 +183,27 @@ class Service:
             return
         if not self.home or msg.get("epoch") != self.epoch:
             raise ValueError("Arlo is available in Home.")
+        if op == "catalogue":
+            self.settings.catalogue = Catalogue(msg) if msg["generation"] else None
+            return
+        if op in ("pin", "undoPin"):
+            if (
+                not self.settings.catalogue
+                or msg["generation"] != self.settings.catalogue.generation
+            ):
+                raise ValueError("Apps have changed. Try again.")
+            with self.store.transaction():
+                if op == "undoPin":
+                    self.store.restore(TOOLS, msg["revision"])
+                else:
+                    self.settings.catalogue.edit(
+                        self.store,
+                        msg["revision"],
+                        msg["app"],
+                        msg["edit"],
+                        msg.get("before"),
+                    )
+            return
         if op in ("connect", "register", "disconnect"):
             if self.connecting or bool(self.account.key) != (op == "disconnect"):
                 raise ValueError("Check the current connection.")
@@ -198,6 +228,8 @@ class Service:
         job = None
         db = self.store.db
         with self.store.transaction():
+            if op in ("new", "open"):
+                self.settings.pending = None
             if op == "new":
                 cloud = msg.get("cloud", False)
                 if cloud and (not self.account.key or self.connecting):
@@ -236,16 +268,24 @@ class Service:
                     clear_draft=(op == "ask"),
                     retry=msg.get("id") if op == "retry" else None,
                 )
-                job = task, request, key or height, history
+                operation = None if key else local_operation(request)
+                if operation:
+                    self.settings.dispatch(task, self.thread, operation)
+                else:
+                    self.settings.pending = None
+                    job = task, request, key or height, history
             elif op == "undo":
                 # Keep the actual confirmation visible even after a later read.
                 confirmation, _, _ = self.store.begin(
                     self.thread, "Undo", clear_draft=False
                 )
-                result = self.store.undo(msg.get("id"), self.thread)
+                if self.store.account(self.thread):
+                    raise ValueError("Use local settings for Undo.")
+                self.settings.pending = None
+                scope, result = self.settings.undo(self.thread, target=msg["id"])
                 db.execute(
-                    "UPDATE tasks SET state='completed', result=? WHERE id=?",
-                    (result, confirmation),
+                    "UPDATE tasks SET state='completed',scope=?,result=? WHERE id=?",
+                    (scope, result, confirmation),
                 )
             elif op == "cancel":
                 changed = db.execute(

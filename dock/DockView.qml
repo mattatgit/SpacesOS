@@ -52,7 +52,7 @@ Item {
 
     Shortcut {
         sequence: "Escape"
-        enabled: view.dockState.subDockOpen
+        enabled: view.dockState.subDockOpen && !tools.editing
         onActivated: view.closeSpaces(Qt.BacktabFocusReason)
     }
 
@@ -137,7 +137,7 @@ Item {
         id: tools
         dockState: view.dockState
         tooltipFont: view.tooltipFont
-        returnHovered: returnArea.containsMouse
+        returnHovered: !editing && returnArea.containsMouse
         width: Math.min(implicitWidth, parent.width - 16)
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
@@ -146,6 +146,12 @@ Item {
         onVisibleChanged: if (visible) focusFirst()
     }
 
+    Shortcut {
+        sequence: "Ctrl+Z"
+        enabled: tools.visible && tools.Window.active && !tools.editing
+            && !!tools.editor && !!view.dockState.arlo?.pinUndo
+        onActivated: tools.editor.undo()
+    }
     MouseArea {
         id: returnArea
 
@@ -157,7 +163,7 @@ Item {
         height: view.returnHeight
         preventStealing: true
         hoverEnabled: true
-        visible: view.dockState.subDockOpen
+        visible: view.dockState.subDockOpen && !tools.editing
 
         onClicked: view.closeSpaces(Qt.MouseFocusReason)
     }

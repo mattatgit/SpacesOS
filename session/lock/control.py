@@ -68,6 +68,10 @@ class Supervisor:
             self.timeout = seconds(self.setting.read_text().strip(), 60, 3600)
         except (OSError, ValueError):
             self.timeout = 600
+        try:
+            self.revision = self.setting.stat().st_mtime_ns
+        except OSError:
+            self.revision = 0
         self.locker = self.idle = self.sleep = None
         self.wake_until = self.next_wake = 0
         self.plain = False
@@ -151,7 +155,15 @@ class Supervisor:
                 return "locked"
             case ["idle-timeout"]:
                 return str(self.timeout)
-            case ["idle-timeout", value]:
+            case ["idle-state"]:
+                remaining = max(0, self.wake_until - now())
+                return f"{self.timeout} {self.revision} {remaining:.3f}"
+            case ["keep-awake", "cancel"]:
+                self.wake_until = 0
+                return "0"
+            case ["idle-timeout", value] | ["idle-timeout", value, _]:
+                if len(args) == 3 and args[2] != str(self.revision):
+                    raise ValueError
                 timeout = seconds(value, 60, 3600)
                 if timeout != self.timeout:
                     self.config.mkdir(parents=True, exist_ok=True)
@@ -160,6 +172,7 @@ class Supervisor:
                     ) as f:
                         f.write(f"{timeout}\n")
                     os.replace(f.name, self.setting)
+                    self.revision = self.setting.stat().st_mtime_ns
                     self.timeout = timeout
                     old = self.idle
                     self.watch_idle()

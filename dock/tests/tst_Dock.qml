@@ -144,6 +144,29 @@ Item {
             verify(!findChild(dock, "files-indicator"));
         }
 
+        function test_dropGeometry_data() { return test_profiles_data(); }
+        function test_dropGeometry(profile) {
+            state.setProfile(profile.height);
+            state.activate("tools");
+            const tools = view.currentDock;
+            for (const count of [0, 6, 32]) {
+                state.applications = Array.from({length:count}, (_, i) => ({
+                    id: String(i), name: String(i), icon: Qt.resolvedUrl("../assets/tools.png")
+                }));
+                tools.external = true;
+                tools.dragged = {id: "new"};
+                verify(tools.slotWidth > 23);
+                for (const i of [0, count]) {
+                    tools.pointer = Qt.point(tools.pinBoundary(i) + tools.slotWidth / 2, 20);
+                    compare(tools.destination, i);
+                }
+                tools.pointer = Qt.point(tools.width - 16, 20);
+                verify(!tools.removing);
+                compare(tools.destination, -1);
+                tools.cancel();
+            }
+        }
+
         function test_emptyTools_data() { return test_profiles_data(); }
         function test_emptyTools(profile) {
             state.setProfile(profile.height);
