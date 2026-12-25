@@ -1,10 +1,14 @@
-// The browser supplies the window. Keep the familiar ChatGPT artwork when installed.
-function catalogue(entries) {
+// The packaged Wayland client may include its profile directory in its ID.
+function isClient(id, config) {
+    return id === "chatgpt" || id === "chatgpt (" + config + "/Codex)";
+}
+
+function catalogue(entries, keepClient = false) {
     const find = id => entries.find(entry => entry.id === id);
     const result = [];
-    const browser = find("firefox");
-    if (browser)
-        result.push({ id: browser.id, name: "ChatGPT", icon: find("chatgpt")?.icon || browser.icon });
+    const client = find("chatgpt");
+    if (client || keepClient)
+        result.push({ id: "chatgpt", name: "ChatGPT", icon: client?.icon || "chatgpt" });
     // Centaur deployments append a release label and have a stable, generated ID.
     const inkpad = entries.find(entry => entry.id && /^Inkpad$/i.test(entry.name))
         || entries.find(entry => /^org\.centaur\.App[0-9a-f]{32}$/.test(entry.id)

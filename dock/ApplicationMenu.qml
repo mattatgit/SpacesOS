@@ -9,6 +9,7 @@ QtObject {
     readonly property string appId: focused ? focused.appId : ""
     property var applications: []
     readonly property string identity: appId === "org.spacesos.Notes" ? qsTr("Notes")
+        : appId === "chatgpt" || appId.startsWith("chatgpt (") ? qsTr("ChatGPT")
         : applications.find(app => app.inkpad && app.id === appId)?.name || appId.split(".").pop()
     readonly property var menus: appId === "org.spacesos.Notes" ? exported.menus : []
     property var exported: ({ owner: "", menus: [] })

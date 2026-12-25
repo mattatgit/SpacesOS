@@ -1,4 +1,4 @@
-"""Test the menu command with a private package link, no display or Nix build."""
+"""Test the Tools command with a private package link, no display or Nix build."""
 
 import os
 from pathlib import Path
@@ -12,6 +12,25 @@ COMMAND = Path(__file__).parents[1] / "scripts/spaces-materials"
 
 
 class LauncherTests(unittest.TestCase):
+    def test_host_shortcut(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ipc = Path(tmp) / "quickshell"
+            ipc.write_text('#!/usr/bin/env bash\nprintf "%s\\n" "$@"\n')
+            ipc.chmod(0o700)
+            env = dict(
+                PATH=tmp + os.pathsep + os.environ["PATH"],
+                SPACES_SESSION_MODE="login",
+                SPACES_SESSION_QML="host shell.qml",
+            )
+            args = [COMMAND, "--return"]
+            result = subprocess.check_output(args, env=env, text=True)
+            self.assertEqual(
+                result.splitlines(),
+                ["ipc", "-p", "host shell.qml", "call", "materials", "hide"],
+            )
+            env["SPACES_SESSION_MODE"] = "nested"
+            self.assertEqual(subprocess.check_output(args, env=env), b"")
+
     def test_prepared_build_only(self):
         revision = re.search(r"^revision=([0-9a-f]{40})$", COMMAND.read_text(), re.M)[1]
         with tempfile.TemporaryDirectory() as tmp:

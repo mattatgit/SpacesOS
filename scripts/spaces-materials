@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-revision=7ca8fa6098d5ac8c1577409492ac1c8159cdb109
+if [[ ${1:-} == --return ]]; then
+    [[ ${SPACES_SESSION_MODE:-} == login ]] || exit 0
+    exec quickshell ipc -p "${SPACES_SESSION_QML:?}" call materials hide
+fi
+
+revision=a9942fb5c01820c40444f55167accff6739932cd
 root="${XDG_STATE_HOME:-$HOME/.local/state}/SpacesOS/materials-studio"
 package="$root/$revision"
 if [[ ${1:-} == --prepare ]]; then

@@ -1,0 +1,47 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import Quickshell.Wayland
+import "PersonalTools.js" as PersonalTools
+
+Process {
+    id: client
+    required property DesktopState desktop
+    property string error: ""
+    readonly property string config: Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config"
+    // labwc masks non-Home clients and rechecks workspace on activation.
+    readonly property var windows: ToplevelManager.toplevels.values.filter(
+        w => PersonalTools.isClient(w.appId, config))
+    readonly property bool elsewhere: ToplevelManager.toplevels.values.some(
+        w => w.appId === "org.spacesos.ChatElsewhere")
+    readonly property bool available: windows.length > 0
+    command: ["python3", "-B", Quickshell.shellPath("../session/chatgpt.py")]
+
+    function present(): void {
+        if (!desktop.loginSession || !desktop.personal) return;
+        error = "";
+        if (available) {
+            const target = windows.find(w => w.activated) || windows[0];
+            target.activate();
+        } else if (elsewhere) {
+            error = qsTr("ChatGPT is open in another Space.");
+        } else if (!running && !pending.running) {
+            pending.start();
+            running = true;
+        }
+    }
+    readonly property Timer pending: Timer {
+        interval: 15000
+        onTriggered: client.error = qsTr("No ChatGPT window appeared in Home.")
+    }
+    onAvailableChanged: if (available) {
+        pending.stop();
+        error = "";
+    }
+    onExited: (code, status) => {
+        if (!available && (code !== 0 || status !== 0)) {
+            pending.stop();
+            error = qsTr("The installed ChatGPT app is unavailable.")
+        }
+    }
+}

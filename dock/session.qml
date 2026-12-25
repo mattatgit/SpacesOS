@@ -2,10 +2,17 @@
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Io
 
 ShellRoot {
     settings.watchFiles: false
     DesktopState { id: desktop; independent: true }
+    IpcHandler {
+        target: "materials"
+        function hide(): void {
+            if (desktop.loginSession) desktop.studio.recover();
+        }
+    }
     WorkspaceBridge { desktop: desktop }
     ApplicationMenu { id: appMenu; applications: desktop.applications }
 

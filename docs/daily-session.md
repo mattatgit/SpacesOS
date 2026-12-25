@@ -2,7 +2,7 @@
 
 ## First login
 
-Boot the generation that includes Spaces. At GDM, select your user, open the gear and choose **Spaces OS** before entering your password. The password login starts the regular user keyring. In Home, open **Tools** for ChatGPT, Console, Centaur GTK4, Wormhole, Files and Inkpad. Each appears when installed. ChatGPT opens chatgpt.com in a new Firefox window using the current browser profile. Wormhole uses the installed desktop entry and reopens its existing window. Closing the window keeps the receiver running. Ctrl+Q quits it. LocalSend appears only when Wormhole is absent. Personal applications and transfers are available from Home.
+Boot the generation that includes Spaces. At GDM, select your user, open the gear and choose **Spaces OS** before entering your password. The password login starts the regular user keyring. In Home, open **Tools** for ChatGPT, Console, Centaur GTK4, Wormhole, Files, Inkpad and Materials Studio. ChatGPT uses the system desktop entry for the same installed client and profile as the terminal command `chatgpt`. Click again to focus its Home window. If unavailable, restore the client and choose **Retry**. Firefox remains separate. Wormhole uses the installed desktop entry and reopens its existing window. Closing the window keeps the receiver running. Ctrl+Q quits it. LocalSend appears only when Wormhole is absent. Personal applications and transfers are available from Home.
 
 In Home, **Super+Enter** opens Console even if the dock has no focus. Click the Spaces mark and choose **Sign out** to return to GDM. Choose **GNOME** from the gear to use the fallback desktop. GDM can remember your own last selection. The module leaves the configured default alone.
 
@@ -20,7 +20,7 @@ Open **Home → Tools → Inkpad**. The white Spaces menu mark stands in for Ink
 
 Click People for the Sidebar or Settings for the settings menu. In Tools or Spaces, click anywhere below the icons, including the gap at either corner of the screen, to return to the main dock. The boundary stays fixed while the icons lift. Drag either divider to resize.
 
-In Tools, a white mark below an app means it has an open window in Home. Minimising keeps the mark. Closing the last window clears it even if a service stays running. The window tracker uses app IDs and observed workspace activation. On labwc, a window that has never had focus may have no known Space yet. A shared Firefox window cannot reliably identify a ChatGPT tab, so it gets no ChatGPT mark.
+In Tools, a white mark below an app means it has an open window in Home. Minimising keeps the mark. Closing the last window clears it even if a service stays running. The window tracker uses app IDs and observed workspace activation. On labwc, a window that has never had focus may have no known Space yet. The ChatGPT mark requires the client’s own Home window. A Firefox tab does not count. The Studio mark follows the nested compositor started by this launcher.
 
 ## Screenshots
 
@@ -53,6 +53,7 @@ Inkpad and Notes use the Spaces title bar. Its three controls at the top left ar
 | Return to the Space menus | Click exposed wallpaper. Windows remain in place. Click a window to restore its keyboard focus and menus. |
 | Show Overview | Spaces mark → Settings → Show Overview. The compositor moves to an empty overview workspace. Choose a Space to return. |
 | Open My Devices | Select Home, then the far-right Sidebar button. The private view is enabled only after the compositor confirms Home. |
+| Hide Materials Studio and keep the draft | Super+Shift+R on the everyday desktop. |
 | Return from Tools or the Space picker | Click the strip below the icons or press Escape. |
 | Lock | Super+L or Spaces mark → Settings → Lock Screen. Unlock with the login password. |
 | Suspend or power | The Spaces mark opens About Spaces, Settings, Sleep, Restart, Sign out and Shut down. Sleep locks first. Restart, Sign out and Shut down ask for confirmation. Cancel keeps the session open. |
@@ -64,13 +65,15 @@ Home also offers conversational dock settings with persistent activity and undo.
 
 ## Materials Studio
 
-In Home, choose **Spaces → Open Materials Studio**. The editor opens directly in a separate fullscreen desktop. Choosing it again brings the existing editor forward. The surrounding login, work and general candidate selection stay in place.
+Choose **Home → Tools → Materials Studio** (the stack of glass layers). The editor opens directly in a separate fullscreen desktop. Choosing it again brings the existing editor forward. The surrounding login, work and general candidate selection stay in place.
+
+**Press Super+Shift+R to get back to Spaces**, including during startup or if Studio freezes. The everyday desktop hides Studio and keeps the draft. Choose **Tools → Materials Studio** to resume. If it stays stuck, choose **Stop Studio…** in the host bar and confirm. Stopping discards unsaved Studio edits. Saved presets and other applications stay intact. Avoid Super+Shift+Escape, which ends the whole login.
 
 - Choose **Scene… → Colour study**. Drag the study window halfway behind the dock. Try the opacity slider and the three dock sizes in **Scene…**.
 - Choose **Sample reply** to try the Arlo material on synthetic content. Use **View saved** and **View edits** to compare.
 - Enter a preset name and choose **Save** before leaving. Only named saves and exports persist. Use **Return to Spaces** at top right or close the editor. Reopen and use **Load…** to restore a preset. The everyday appearance is unchanged.
 
-For Install, run `scripts/spaces-materials --prepare` once from the everyday source before finishing this revision. It builds the pinned [Studio package](https://github.com/mattatgit/SpacesOS/pull/37) into a separate, versioned Nix output link. From the running shell's environment the same command is `spaces-materials --prepare`. A menu click only runs that local build. If it is missing, prepare it and choose **Retry**. A future Studio update should pin a tested revision, prepare it and stage the matching launcher. Keep previous outputs for rollback. Never run everyday finish on the KWin branch.
+For Install, run `scripts/spaces-materials --prepare` once from the everyday source before finishing this revision. It builds the pinned [Studio package](https://github.com/mattatgit/SpacesOS/pull/37) into a separate, versioned Nix output link. From the running shell's environment the same command is `spaces-materials --prepare`. The Tools icon only runs that local build. If it is missing, prepare it and choose **Retry**. A future Studio update should pin a tested revision, prepare it and stage the matching launcher. Keep previous outputs for rollback. Never run everyday finish on the KWin branch.
 
 ## Working on Spaces
 
