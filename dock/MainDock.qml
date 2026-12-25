@@ -75,7 +75,7 @@ Item {
                 if (modelData.id === "bot" && state.arlo && !state.arlo.personal) return state.arloUnavailable;
                 if (modelData.id === "tools" && !state.personalTools)
                     return qsTr("Switch to Home to open Tools");
-                if (modelData.id === "files" && !state.personalTools) return qsTr("Switch to Home to open Files");
+                if (modelData.id === "files" && !state.canBrowseFiles) return qsTr("Choose a Space to open Files");
                 if (modelData.id === "people" && !state.navigation.inside) return qsTr("Choose a Space to see people");
                 return "";
             }

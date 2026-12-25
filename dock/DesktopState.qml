@@ -22,6 +22,20 @@ DockState {
     readonly property AppCatalogue catalogue: AppCatalogue { desktop: desktop }
     pinEditor: independent ? catalogue : null
     applications: catalogue.pins.map(toolIcon)
+    readonly property bool filesAvailable: independent && workspaceConfirmed && navigation.inside
+    readonly property LocalFolder files: LocalFolder { desktop: desktop }
+    function expandFiles(section: string): void {
+        if (!filesAvailable) return;
+        files.section = section;
+        managerMode = "files";
+    }
+    function dismissManager(): void {
+        managerMode = "";
+    }
+    onFilesAvailableChanged: if (!filesAvailable) {
+        managerMode = "";
+        sidebarOpen = false;
+    }
     property string managerMode: ""
     property bool launchError: false
     function launchFailed(): void {
@@ -33,8 +47,11 @@ DockState {
         onTriggered: desktop.launchError = false
     }
     function openManager(mode: string): void {
-        if (!personal || !independent) return;
-        toolsOpen = spacesOpen = sidebarOpen = false;
+        if (!filesAvailable || (mode === "apps" && !personal)) return;
+        toolsOpen = spacesOpen = false;
+        if (!managerMode) {
+            sidebarOpen = false;
+        }
         managerMode = mode;
     }
     onAppsRequested: openManager("apps")
@@ -89,6 +106,7 @@ DockState {
         toolsOpen = false;
     }
     personalTools: personal
+    canBrowseFiles: filesAvailable
     onPeopleRequested: if (navigation.inside) sidebarOpen = !sidebarOpen
     readonly property Connections persistence: Connections {
         target: desktop.navigation

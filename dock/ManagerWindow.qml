@@ -15,7 +15,7 @@ PanelWindow {
     WlrLayershell.namespace: "spaces-manager"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-    visible: desktop.personal && !!desktop.managerMode
+    visible: desktop.filesAvailable && !!desktop.managerMode
     // KWin transfers keyboard focus on the initial dock press, before
     // the click opens Tools. Retain that context only for this interaction.
     Connections {
@@ -46,7 +46,7 @@ PanelWindow {
     }
     Loader {
         anchors.fill: parent
-        active: window.desktop.personal
+        active: window.desktop.filesAvailable
         sourceComponent: FilesApps {
             desktop: window.desktop
             onDismissed: Qt.callLater(window.restoreFocus)

@@ -21,44 +21,41 @@ Rectangle {
     }
     color: "white"
     signal dismissed()
-    function dismiss(): void { desktop.managerMode = ""; dismissed(); }
+    function dismiss(): void { desktop.dismissManager(); dismissed(); }
     function choose(mode: string): void { desktop.openManager(mode); }
-    function systemFiles(id: string, reveal: bool): void {
+    function openTrash(): void {
         if (!desktop.personal || !desktop.managerMode) return;
-        const path = id === "trash:///" ? id : Quickshell.env("HOME") + "/" + id;
-        desktop.managerMode = "";
-        Quickshell.execDetached(["nautilus", reveal ? "--select" : "--new-window", path]);
+        desktop.dismissManager();
+        Quickshell.execDetached(["nautilus", "--new-window", "trash:///"]);
     }
-    function visit(path: string): void {
-        if (!desktop.personal || apps || !desktop.managerMode || folder.running) return;
-        folder.visit(path);
-    }
-    LocalFolder {
-        id: folder
-        onPathChanged: files.reset()
-    }
+    readonly property LocalFolder folder: desktop.files
     onCategoriesChanged: if (installed && !categories.some(c => c.id === installed.category)) installed.category = ""
     function enterMode(): void {
-        if (!desktop.managerMode || !desktop.personal) return;
-        if (!apps && !folder.loaded && !folder.running) folder.visit("");
-        active.focusSearch();
+        if (!desktop.managerMode || !desktop.filesAvailable) return;
+        if (apps) installed.focusSearch();
+        else { folder.request("view"); files.focusSearch(); files.restore(); }
     }
     Connections {
         target: manager.desktop
         function onManagerModeChanged(): void { Qt.callLater(manager.enterMode); }
     }
     Component.onCompleted: Qt.callLater(enterMode)
-    Keys.onEscapePressed: {
-        if (targetDock.editing) targetDock.cancel();
-        else if (active.query) active.query = "";
-        else dismiss();
+    Shortcut {
+        sequence: "Escape"
+        enabled: manager.visible
+        onActivated: {
+            if (targetDock.editing) targetDock.cancel();
+            else if (!manager.apps && files.backOut()) return;
+            else if (manager.apps && installed.query) installed.query = "";
+            else manager.dismiss();
+        }
     }
     Shortcut { sequence: "Ctrl+F"; enabled: manager.visible; onActivated: manager.active.focusSearch() }
     Shortcut { sequence: "Ctrl+Tab"; enabled: manager.visible; onActivated: manager.choose(manager.apps ? "files" : "apps") }
-    Shortcut { sequence: "Ctrl+1"; enabled: manager.visible; onActivated: manager.active.list = false }
-    Shortcut { sequence: "Ctrl+2"; enabled: manager.visible; onActivated: manager.active.list = true }
-    Shortcut { sequence: "Alt+Up"; enabled: manager.visible && !manager.apps && !!folder.path; onActivated: manager.visit(folder.parentPath) }
-    Shortcut { sequence: "F5"; enabled: manager.visible && !manager.apps; onActivated: folder.visit(folder.path) }
+    Shortcut { sequence: "Ctrl+1"; enabled: manager.visible; onActivated: manager.apps ? installed.list = false : manager.folder.list = false }
+    Shortcut { sequence: "Ctrl+2"; enabled: manager.visible; onActivated: manager.apps ? installed.list = true : manager.folder.list = true }
+    Shortcut { sequence: "Alt+Up"; enabled: manager.visible && !manager.apps && !!folder.path; onActivated: manager.folder.visit(manager.folder.parentPath) }
+    Shortcut { sequence: "F5"; enabled: manager.visible && !manager.apps; onActivated: manager.folder.request("refresh") }
 
     Rectangle {
         id: nav
@@ -69,7 +66,7 @@ Rectangle {
         Row {
             x: nav.padding; spacing: 0; height: 56
             Repeater {
-                model: ["files", "apps"]
+                model: manager.desktop.personal ? ["files", "apps"] : ["files"]
                 ManagerButton {
                     required property string modelData
                     text: modelData === "apps" ? qsTr("Apps") : qsTr("Files")
@@ -90,57 +87,47 @@ Rectangle {
             id: primary
             x: nav.padding; y: Math.round(96 * manager.scaleFactor)
             width: parent.width - x * 2; family: manager.family
-            glyph: manager.apps ? "installed" : "drive"
-            text: manager.apps ? qsTr("Installed") : qsTr("All files")
+            visible: manager.apps; glyph: "installed"; text: qsTr("Installed")
             selected: true
-            onClicked: {
-                manager.active.reset();
-                if (manager.apps) installed.category = "";
-                else manager.visit("");
-            }
+            onClicked: { installed.reset(); installed.category = ""; }
         }
-        ManagerButton {
-            x: primary.x; y: primary.y + 44; width: primary.width
+        FileLocations {
+            x: primary.x; y: primary.y; width: primary.width
+            height: bin.y - y - 8
             visible: !manager.apps
-            family: manager.family; text: qsTr("Open in Files ↗")
-            onClicked: manager.systemFiles(folder.path, false)
+            files: manager.folder
         }
         Text {
             id: sectionTitle
+            visible: manager.apps
             x: primary.x + 8; y: Math.min(Math.round(244 * manager.scaleFactor), Math.max(primary.y + 88, parent.height * 0.22))
             height: 32; verticalAlignment: Text.AlignVCenter
-            text: manager.apps ? qsTr("Categories") : qsTr("Locations")
+            text: qsTr("Categories")
             font.family: manager.family; font.pixelSize: 14; font.weight: Font.DemiBold; color: "#171717"
             font.variableAxes: ({ "wght": 600 })
         }
-        Repeater {
-            model: 2
-            ListView {
-                id: links
-                required property int index
-                visible: manager.apps === (index === 0)
-                x: primary.x; width: primary.width; y: sectionTitle.y + 40
-                height: Math.max(0, bin.y - y - 12)
-                model: index === 0 ? manager.categories : folder.snapshot.places
-                clip: true; spacing: 8
-                boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar { width: 5 }
-                delegate: ManagerButton {
-                    required property var modelData
-                    width: links.width; text: modelData.name; family: manager.family
-                    selected: modelData.id === (manager.apps ? installed.category : folder.path)
-                    onClicked: {
-                        if (manager.apps) installed.category = modelData.id;
-                        else manager.visit(modelData.id);
-                    }
-                }
+        ListView {
+            id: links
+            visible: manager.apps
+            x: primary.x; width: primary.width; y: sectionTitle.y + 40
+            height: Math.max(0, bin.y - y - 12)
+            model: manager.categories
+            clip: true; spacing: 8
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar { width: 5 }
+            delegate: ManagerButton {
+                required property var modelData
+                width: links.width; text: modelData.name; family: manager.family
+                selected: modelData.id === installed.category
+                onClicked: installed.category = modelData.id
             }
         }
         ManagerButton {
             id: bin
+            visible: manager.desktop.personal
             x: primary.x; y: parent.height - height - nav.padding
             width: primary.width; text: qsTr("Bin"); family: manager.family; glyph: "bin"
-            onClicked: manager.systemFiles("trash:///", false)
+            onClicked: manager.openTrash()
         }
     }
     BrowserPane {
@@ -157,18 +144,11 @@ Rectangle {
         onChosen: row => desktop.applicationRequested(row.id)
         onRetry: desktop.catalogue.retry()
     }
-    BrowserPane {
+    FileBrowser {
         id: files
-        desktop: manager.desktop; apps: false
-        x: installed.x; y: installed.y; width: installed.width; height: installed.height; factor: installed.factor
+        files: manager.folder
+        x: installed.x; y: installed.y; width: installed.width; height: installed.height
         visible: !manager.apps
-        rows: folder.snapshot.entries
-        busy: folder.running; failed: folder.failed
-        title: folder.path ? qsTr("Home") + "  /  " + folder.path.split("/").join("  /  ") : qsTr("Home")
-        canGoUp: !!folder.path
-        onUp: manager.visit(folder.parentPath)
-        onChosen: row => row.directory ? manager.visit(row.id) : manager.systemFiles(row.id, true)
-        onRetry: manager.visit(folder.failed ? folder.requested : folder.path)
     }
     ManagerButton {
         objectName: "dismiss-manager"

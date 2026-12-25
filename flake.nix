@@ -71,6 +71,7 @@
         pkgs = nixpkgs.legacyPackages.x86_64-linux;
       in
       pkgs.mkShell {
+        QML_IMPORT_PATH = "${import ./session/file-transfer.nix { inherit pkgs; }}";
         SPACES_DOCK_DEVSHELL = "1";
         SPACES_TAPPING_CONFIG = import ./session/tapping.nix { inherit pkgs; };
         SPACES_IDLE_TIMER = "${(import ./session/lock { inherit pkgs; }).timer}/bin/swayidle";

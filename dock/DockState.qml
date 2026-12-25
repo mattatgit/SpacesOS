@@ -15,6 +15,7 @@ QtObject {
     property bool spacesOpen: false
     property bool toolsOpen: false
     property bool personalTools: true
+    property bool canBrowseFiles: personalTools
     property var pinEditor: null
     property var applications: []
     property var homeWindowIds: []

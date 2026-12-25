@@ -94,7 +94,11 @@ ShellRoot {
         implicitWidth: desktop.arloOpen
             ? Math.min(408, Math.max(300, (wallpaper.width - dock.currentDock.width) / 2 - 32))
             : Math.min(408, wallpaper.width - 32)
-        implicitHeight: Math.min(612, Math.max(1, wallpaper.height - 80))
+        implicitHeight: Math.min(1128, Math.max(1, wallpaper.height - 80 - desktop.profile))
+        mask: Region {
+            item: sidebar.chatTarget
+            Region { item: sidebar.filesTarget }
+        }
         exclusionMode: ExclusionMode.Ignore
         visible: desktop.sidebarOpen || sidebar.showing
         WlrLayershell.namespace: "spaces-sidebar"

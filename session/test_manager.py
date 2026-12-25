@@ -74,6 +74,117 @@ class ManagerTests(unittest.TestCase):
         data = json.loads(self.invoke("catalogue.js").stdout)
         self.assertEqual(fixture_ids(data), {"example"})
 
+    def test_private_collections(self):
+        docs = self.home / "Documents"
+        docs.mkdir()
+        note = docs / "Note.txt"
+        note.write_text("private contents")
+        state = self.home / ".local/state"
+        store = state / "SpacesOS/files-fixture"
+        store.mkdir(parents=True)
+        grant = store / ".access.json"
+        contributions = [
+            {"id": "First.txt", "by": "Guest", "when": 1},
+            {"id": "Second.txt", "by": "Guest", "when": 2},
+            {"id": "Personal.txt", "by": "me", "when": 3},
+        ]
+        for item in contributions:
+            (store / item["id"]).write_text("fixture contents")
+        grant.write_text(json.dumps(dict(access=True, contributions=contributions)))
+        # Use the system MIME definitions for text thumbnails. This worker
+        # never starts an external handler in the fixture.
+        self.env.update(
+            XDG_STATE_HOME=str(state),
+            SPACES_FILES_FIXTURE="1",
+            XDG_DATA_DIRS=os.environ.get(
+                "XDG_DATA_DIRS", "/run/current-system/sw/share:/usr/share"
+            ),
+        )
+
+        def start():
+            return subprocess.Popen(
+                ["gjs", BASE / "folder.js", "--serve"],
+                env=self.env,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                text=True,
+            )
+
+        def ask(op="view", **kwargs):
+            request = dict(
+                serial=1,
+                relative="Documents",
+                context="home",
+                location="home",
+                browse=True,
+                op=op,
+            )
+            request.update(kwargs)
+            proc.stdin.write(json.dumps(request) + "\n")
+            proc.stdin.flush()
+            response = json.loads(proc.stdout.readline())
+            self.assertNotIn("failed", response)
+            if request.get("search") and "validate" not in kwargs:
+                response.update(json.loads(proc.stdout.readline()))
+            return response
+
+        def names(rows):
+            return [r["name"] for r in rows]
+
+        with start() as proc:
+            listing = ask()
+            local = listing["entries"][0]
+            self.assertEqual(listing["recent"], [])
+            self.assertEqual(names(listing["shared"]), ["Second.txt", "First.txt"])
+            first = listing["shared"][1]
+            search = ask(search=True, here=True, query="", context="ithos")
+            self.assertEqual(
+                names(search["results"]), ["First.txt", "Personal.txt", "Second.txt"]
+            )
+            self.assertEqual(search["recent"], [])
+            self.assertEqual(ask("star", ref=local)["recent"], [])
+            self.assertEqual(
+                ask("preview", ref=local)["preview"]["text"], "private contents"
+            )
+            self.assertIn("offer", ask("offer", ref=local))
+            self.assertIn("error", ask("offer", ref=local, context="ithos"))
+            self.assertIn("error", ask("open", ref=local, context="ithos"))
+            self.assertIn("error", ask("offer", ref=first))
+            folder = next(
+                r for r in ask(relative="")["entries"] if r["name"] == "Documents"
+            )
+            self.assertIn("error", ask("offer", ref=folder))
+            ask("preview", ref=first, context="ithos")
+            updated = ask("star", ref=first)
+            self.assertEqual(names(updated["recent"]), ["First.txt", "Note.txt"])
+            self.assertEqual(names(updated["shared"]), ["Second.txt", "First.txt"])
+            self.assertEqual(names(updated["favourites"]), ["Note.txt", "First.txt"])
+            ask("earlier", ref=first)
+        record = store.parent / "files.json"
+        self.assertNotIn("contents", record.read_text())
+        self.assertEqual(record.stat().st_mode & 0o077, 0)
+        with start() as proc:
+            self.assertEqual(names(ask()["favourites"]), ["First.txt", "Note.txt"])
+            self.assertEqual(names(ask("star", ref=local)["favourites"]), ["First.txt"])
+            self.assertTrue(note.is_file())
+            ask("star", ref=local)
+            hits = ask(search=True, query=".TXT")["results"]
+            self.assertEqual(len(hits), 4)
+            grant.unlink()
+            revoked = ask("validate", preview=first, validate=hits)
+            self.assertTrue(revoked["clearPreview"])
+            self.assertFalse(revoked["shared"])
+            for key in ["favourites", "recent", "validated"]:
+                self.assertEqual(names(revoked[key]), ["Note.txt"])
+            self.assertIn("error", ask("preview", ref=first))
+            note.rename(docs / "Original.txt")
+            note.write_text("replacement")
+            self.assertEqual(ask()["favourites"], [])
+            self.assertIn("error", ask("offer", ref=local))
+            note.unlink()
+            note.symlink_to(docs / "Original.txt")
+            self.assertIn("error", ask("preview", ref=local))
+
     def test_local_navigation(self):
         docs = self.home / "Documents"
         docs.mkdir()
