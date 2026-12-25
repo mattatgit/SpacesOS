@@ -186,7 +186,9 @@ Item {
                 id: caption
                 x: pane.list ? 68 : 0; y: pane.list ? 0 : box.height + 14
                 width: pane.list ? parent.width * 0.6 - x : parent.width
-                height: pane.list ? parent.height : 22
+                height: pane.list ? parent.height : implicitHeight
+                maximumLineCount: pane.apps && !pane.list ? 2 : 1
+                wrapMode: maximumLineCount === 2 ? Text.Wrap : Text.NoWrap
                 text: cell.modelData.name; textFormat: Text.PlainText; elide: Text.ElideRight
                 font.family: pane.family; font.weight: Font.DemiBold; font.pixelSize: 14; color: "#171717"
                 font.variableAxes: ({ "wght": 600 })

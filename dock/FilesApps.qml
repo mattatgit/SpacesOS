@@ -65,14 +65,14 @@ Rectangle {
         color: "#f3f3f3"; radius: 16
         readonly property int padding: Math.round(24 * manager.scaleFactor)
         Row {
-            x: nav.padding; spacing: 8; height: 56
+            x: nav.padding; spacing: 0; height: 56
             Repeater {
                 model: ["files", "apps"]
                 ManagerButton {
                     required property string modelData
                     text: modelData === "apps" ? qsTr("Apps") : qsTr("Files")
                     objectName: "switch-" + modelData
-                    family: manager.family; pixels: 18; height: 56; width: 58
+                    family: manager.family; pixels: 18; height: 56; width: 64
                     selected: manager.desktop.managerMode === modelData
                     ink: selected || hovered ? "#171717" : "#9ea39e"
                     background: Rectangle {
