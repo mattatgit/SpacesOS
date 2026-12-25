@@ -21,6 +21,35 @@ QtObject {
     property string preset: ""
     property string notice: ""
     property bool pending: false
+    // A successful read proposes a replacement. Nothing in the current
+    // collection changes until the user decides what to do with the draft.
+    property var replacement: null
+    property bool switching: false
+    function showEditor(): void {
+        if (!desktop.personal || !draft) return;
+        editorOpen = true;
+        const editor = desktop.compositor.snapshot.windows.find(w => w.app === "Materials" && w.space === "home");
+        if (editor) desktop.compositor.dispatch({op:"activate", id:editor.id});
+    }
+    function install(collection: var): void {
+        preset = collection.name;
+        saved = collection.data;
+        revert();
+        replacement = null;
+        notice = qsTr("Loaded %1.json").arg(preset);
+    }
+    function decide(choice: string, destination = ""): void {
+        if (!replacement || pending) return;
+        if (choice === "cancel") {
+            replacement = null;
+            notice = "";
+        } else if (choice === "discard") {
+            install(replacement);
+        } else if (choice === "save") {
+            switching = true;
+            request("save", destination);
+        }
+    }
     readonly property bool available: Quickshell.env("SPACES_BLUR") === "1"
     readonly property bool live: available && preview !== "Opaque" && !!draft
     readonly property var displayed: compare ? saved : draft
@@ -84,7 +113,7 @@ QtObject {
         }
     }
     function edit(field: string, value: var): void {
-        if (compare || !draft) return;
+        if (compare || !draft || pending || replacement) return;
         const range = limits[field];
         if (range && (!Number.isFinite(value) || value < range[0] || value > range[1])) return;
         if (typeof value === "string" && !/^#[a-f0-9]{6}$/i.test(value)) return;
@@ -109,12 +138,20 @@ QtObject {
         notice = "";
     }
     function request(op: string, name = ""): void {
-        if (pending || !store.running) return;
+        if (pending) return;
+        if (!store.running) {
+            switching = false;
+            notice = qsTr("Preset storage is unavailable.");
+            return;
+        }
+        notice = "";
         pending = true;
         store.write(JSON.stringify({op, name, data:draft}) + "\n");
     }
     function accept(reply: var): void {
         pending = false;
+        const afterSave = switching;
+        switching = false;
         if (reply.error) { notice = reply.error; return; }
         names = reply.names;
         if (reply.op === "init") {
@@ -123,9 +160,17 @@ QtObject {
             if (!draft) draft = saved = defaults;
             return;
         }
-        if (reply.data) {
+        if (reply.op === "load") {
+            if (dirty) replacement = reply;
+            else install(reply);
+            return;
+        }
+        if (reply.op === "save") {
+            if (afterSave && replacement) {
+                install(replacement.name === reply.name ? reply : replacement);
+                return;
+            }
             saved = reply.data;
-            if (reply.op === "load") revert();
             preset = reply.name;
         }
         notice = ({load:"Loaded ", save:"Saved ", export:"Exported to exports/"})[reply.op] + reply.name + ".json";
@@ -136,7 +181,7 @@ QtObject {
         stdinEnabled: true
         onStarted: library.request("init")
         stdout: SplitParser { onRead: line => library.accept(JSON.parse(line)) }
-        onExited: { library.notice = qsTr("Preset storage is unavailable."); library.pending = false; }
+        onExited: { library.notice = qsTr("Preset storage is unavailable."); library.pending = library.switching = false; }
     }
     onStrengthChanged: if (draft) apply.restart()
     onSaturationChanged: if (draft) apply.restart()

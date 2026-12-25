@@ -33,8 +33,8 @@ DEFAULTS = dict(
     roles={
         "dock.live": role("#000000", 25, 16, 25, 15, 0.5, True),
         "arlo.live": role("#000000", 56, 16, 25, 15, 0.5, True),
-        "bar.dark": role("#959595", 25, 0, 0, 0),
-        "bar.light": role("#E0E0E0", 25, 0, 0, 0),
+        "bar.dark": role("#16161A", 64, 0, 0, 0),
+        "bar.light": role("#FAFAFA", 72, 0, 0, 0),
         "menu.dark": role("#3D3D3D", 81, 8, 20),
         "menu.light": role("#FAFAFA", 81, 8, 20),
         **{
@@ -120,7 +120,10 @@ def request(root, msg):
                 dir=directory, mode="w", delete=False
             ) as tmp:
                 tmp.write(json.dumps(data, indent=2) + "\n")
-            Path(tmp.name).replace(path)
+            try:
+                Path(tmp.name).replace(path)
+            finally:
+                Path(tmp.name).unlink(missing_ok=True)
             if op == "save":
                 result["data"] = data
         else:
@@ -151,7 +154,5 @@ if __name__ == "__main__":
             OverflowError,
             RecursionError,
         ):
-            answer = {
-                "error": "Could not read or write this preset. Check its name, location and version."
-            }
+            answer = {"error": "Could not open preset. Check the file and permissions."}
         print(json.dumps(answer), flush=True)

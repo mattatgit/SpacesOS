@@ -7,6 +7,20 @@
     packages.x86_64-linux.session = import ./session/package.nix {
       pkgs = nixpkgs.legacyPackages.x86_64-linux; src = self;
     };
+    packages.x86_64-linux.materials-studio =
+      let
+        pkgs = nixpkgs.legacyPackages.x86_64-linux;
+        lock = builtins.fromJSON (builtins.readFile ./experiments/blur/flake.lock);
+        kde = (import (builtins.fetchTree lock.nodes.nixpkgs.locked) {
+          system = "x86_64-linux";
+        }).kdePackages;
+      in pkgs.runCommand "spaces-materials-studio" { nativeBuildInputs = [ pkgs.makeWrapper ]; } ''
+        mkdir -p $out/bin
+        echo "${self.rev or "development"}" > $out/studio-revision
+        makeWrapper ${self.packages.x86_64-linux.kwin-runner}/bin/spaces-kwin $out/bin/spaces-materials-studio \
+          --prefix PATH : ${kde.libkscreen}/bin \
+          --add-flags "${kde.kwin}/bin/kwin_wayland --studio"
+      '';
     packages.x86_64-linux.kwin-runner = import ./session/kwin/package.nix {
       pkgs = nixpkgs.legacyPackages.x86_64-linux; src = self;
       session = self.packages.x86_64-linux.arlo-test;

@@ -119,7 +119,7 @@ Rectangle {
                 case "settings": Qt.callLater(() => settingsMenu.present(mark)); break;
                 case "screenshots": Qt.callLater(() => screenshots.present(mark)); break;
                 case "overview": bar.showOverview(); break;
-                case "materials": bar.desktop.library.editorOpen = !bar.desktop.library.editorOpen; break;
+                case "materials": bar.desktop.library.showEditor(); break;
                 case "notes": bar.launchNotes(); break;
                 case "icons": bar.launchViewer(); break;
                 case "fullscreen": bar.toggleFullscreen(); break;
@@ -145,14 +145,14 @@ Rectangle {
                 id: systemMenu
                 onClosed: bar.rememberDismissal(mark)
                 font: menuType.row
-                width: bar.desktop.loginSession ? 128 : 160
+                width: bar.desktop.kwin ? 222 : bar.desktop.loginSession ? 128 : 160
                 entries: bar.desktop.loginSession ? [
                     [qsTr("About Spaces"), "about"],
                     [qsTr("Settings"), "settings"], [qsTr("Sleep"), "suspend"],
                     [qsTr("Restart"), "reboot"], [qsTr("Sign out"), "exit"],
                     [qsTr("Shut down"), "poweroff"]
                 ] : bar.desktop.independent
-                    ? [[qsTr("About Spaces"), "about"]].concat(mark.workspaceActions, (bar.desktop.kwin ? [[bar.desktop.library.editorOpen ? qsTr("Hide Materials") : qsTr("Materials…"), "materials", bar.desktop.personal && !!bar.desktop.library.draft]] : [[qsTr("Screenshot…"), "screenshots"]]).concat([[bar.desktop.returnLabel, "exit"]]))
+                    ? [[qsTr("About Spaces"), "about"]].concat(mark.workspaceActions, (bar.desktop.kwin ? [[qsTr("Open Materials Studio"), "materials", bar.desktop.personal && !!bar.desktop.library.draft]] : [[qsTr("Screenshot…"), "screenshots"]]).concat([[bar.desktop.returnLabel, "exit"]]))
                     : [mark.workspaceActions[0],
                         [bar.fullscreen ? qsTr("Leave Fullscreen") : qsTr("Enter Fullscreen"), "fullscreen"],
                         [qsTr("Quit Spaces"), "exit"]]
@@ -294,7 +294,7 @@ Rectangle {
         spacing: 8
         BarButton {
             visible: bar.desktop.candidate
-            text: qsTr("Candidate · Return to Spaces")
+            text: Quickshell.env("SPACES_STUDIO") === "1" ? qsTr("Return to Spaces") : qsTr("Candidate · Return to Spaces")
             onClicked: bar.exitSession()
         }
         Text {

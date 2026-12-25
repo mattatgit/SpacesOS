@@ -5,7 +5,7 @@ from pathlib import Path
 import time
 
 
-def tune(env, call, until, active, place, press, capture):
+def tune(env, call, until, active, place, press, capture, move):
     root = Path(env["SPACES_MATERIALS"])
 
     def preset(action, name="Workshop"):
@@ -14,11 +14,13 @@ def tune(env, call, until, active, place, press, capture):
 
     call("height", value=80)
     until(lambda s: s["ready"] and s["height"] == 80)
+    if env["SPACES_CHECK"] == "--check-opaque":
+        assert call()["editor"] and active("Materials")
     call("launch", app="colour")
     colour = active("colour")
     place(colour, 640, 354, height=458)
     time.sleep(0.5)
-    press(300, 260)
+    press(450, 260)
     until(lambda s: not s["state"]["focused"])
     press(32, 24)
     until(lambda s: s["mark"])
@@ -58,23 +60,74 @@ def tune(env, call, until, active, place, press, capture):
     call("edit", field="opacity", value=32)
     call("edit", field="radius", value=10)
     call("edit", field="strength", value=8)
+    folder = root / "presets"
+    folder.mkdir(parents=True, exist_ok=True)
+    broken = folder / "Broken.json"
+    broken.write_bytes(b"{")
+    second = json.loads(Path(__file__).with_name("Graphite.json").read_text())
+    second["roles"]["dock.live"]["opacity"] = 43
+    (folder / "Second.json").write_text(json.dumps(second))
     call("name", name="Workshop")
     press(52, 646)
     until(lambda s: not s["waiting"] and "Workshop" in s["names"] and not s["edited"])
     assert saved_opacity(root) == 32
     call("reset")
     assert call()["opacity"] == 25
+    call("revert")
     assert preset("load")["opacity"] == 32
     press(115, 646)
     until(lambda s: "Exported" in s["notice"])
     assert (root / "presets/Workshop.json").read_bytes() == (
         root / "exports/Workshop.json"
     ).read_bytes()
-    (root / "presets/Broken.json").write_text("{")
-    s = preset("load", "Broken")
-    assert s["opacity"] == 32 and "Could not" in s["notice"]
+
+    def load_row(index):
+        press(310, 610)
+        capture("dropdown")
+        press(235, 512 + index * 32)
+        time.sleep(0.25)
+        return until(lambda v: not v["waiting"])
+
+    call("edit", field="opacity", value=35)
+    call("compare")
+    s = load_row(0)
+    assert s["compare"] and s["saved"] == 32 and "Could not" in s["notice"]
+    assert s["preset"] == "Workshop" and s["edited"] and not s["replacement"]
+    call("compare")
+    assert call()["opacity"] == 35
+    press(52, 646)
+    until(lambda v: not v["waiting"] and not v["edited"])
+    assert saved_opacity(root) == 35 and broken.read_bytes() == b"{"
+    assert "Could not" in preset("load", "Broken")["notice"]
+    call("edit", field="opacity", value=38)
+    s = load_row(1)
+    capture("unsaved")
+    assert s["replacement"] == "Second"
+    press(74, 470)
+    s = until(lambda v: not v["replacement"])
+    assert s["opacity"] == 38 and s["preset"] == "Workshop" and s["saved"] == 35
+    assert load_row(1)["replacement"] == "Second"
+    original = folder / "Workshop.json"
+    backup = original.rename(folder / "backup")
+    original.mkdir()
+    try:
+        press(300, 470)
+        s = until(lambda v: "Could not" in v["notice"])
+        assert s["replacement"] == "Second" and s["opacity"] == 38
+        assert s["saved"] == 35 and s["preset"] == "Workshop"
+    finally:
+        original.rmdir()
+        backup.rename(original)
+    press(300, 470)
+    s = until(lambda v: v["preset"] == "Second")
+    assert s["opacity"] == 43 and saved_opacity(root) == 38
+    call("edit", field="opacity", value=24)
+    assert load_row(2)["replacement"] == "Workshop"
+    press(240, 470)
+    s = until(lambda v: v["preset"] == "Workshop")
+    assert s["opacity"] == 38 and not s["edited"]
     print(
-        "PASS editor launch, slider, compare, revert, save, reset, reload, export and invalid preset",
+        "PASS real Load, damaged preset, save destination, cancel, failed save, retry and discard",
         flush=True,
     )
     call("reset")
@@ -84,7 +137,8 @@ def tune(env, call, until, active, place, press, capture):
     call("preview", mode="Live")
     press(302, 201)
     until(lambda s: s["busy"] and s["key"] == "arlo.live")
-    time.sleep(1.3)
+    time.sleep(1.1)
+    move(1268, 954)
     capture("editor-rows")
     until(lambda s: s["status"] == "completed", 10)
     call("edit", field="opacity", value=68)
@@ -100,6 +154,14 @@ def tune(env, call, until, active, place, press, capture):
             place(client, 640, 348, height=466)
         else:
             client = colour
+        call(
+            "backdrop",
+            color={
+                "colour": "",
+                "org.spacesos.Notes": "#ffffff",
+                "terminal": "#080808",
+            }[app],
+        )
         for size in (56, 64, 80):
             call("height", value=size)
             until(lambda s: s["height"] == size)
@@ -107,9 +169,11 @@ def tune(env, call, until, active, place, press, capture):
             capture(f"{app}-dock-{size}")
             call("resume")
             until(lambda s: s["open"] and s["status"] == "completed")
+            move(round((640 + size * 3.125 - 44) * 1.5), round((792 - size / 2) * 1.5))
             capture(f"{app}-rows-{size}")
         call("close", id=client["id"])
         until(lambda s: all(w["id"] != client["id"] for w in s["state"]["windows"]))
+    call("backdrop", color="")
     print("PASS colour, Notes and scrolling VTE behind each live size", flush=True)
     call("choose", role="dock")
     until(lambda s: not s["open"])

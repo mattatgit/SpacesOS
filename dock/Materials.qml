@@ -6,11 +6,14 @@ import Quickshell
 FloatingWindow {
     id: editor
     required property MaterialLibrary studio
-    title: qsTr("Materials")
+    title: qsTr("Materials Studio")
     color: "#f7f7f9"
     implicitWidth: 354; implicitHeight: 604
     minimumSize: Qt.size(350, 400)
-    onClosed: studio.editorOpen = false
+    onClosed: {
+        studio.editorOpen = false;
+        if (Quickshell.env("SPACES_STUDIO") === "1") Qt.quit();
+    }
     readonly property color ink: "#202026"
     readonly property color muted: "#646471"
     readonly property color accent: "#5234dc"
@@ -137,6 +140,7 @@ FloatingWindow {
     }
     ColumnLayout {
         anchors.fill: parent; anchors.margins: 14; spacing: 9
+        enabled: !studio.replacement && !studio.pending
         RowLayout {
             spacing: 6
             ComboBox {
@@ -252,6 +256,7 @@ FloatingWindow {
                 placeholderText: qsTr("Preset name")
                 Accessible.name: placeholderText
                 text: studio.preset
+                onTextEdited: studio.preset = text
             }
             ComboBox {
                 Layout.preferredWidth: 107; implicitHeight: 28
@@ -259,7 +264,22 @@ FloatingWindow {
                 font.family: editor.family; font.pixelSize: 12
                 displayText: qsTr("Load…")
                 enabled: count > 0 && !studio.pending
-                onActivated: index => { nameField.text = studio.names[index]; studio.request("load",nameField.text); }
+                popup.popupType: Popup.Item
+                popup.height: Math.min(200, count * 32 + 2)
+                popup.y: -popup.height
+                popup.width: 200
+                popup.x: width - popup.width
+                delegate: ItemDelegate {
+                    required property string modelData
+                    width: 198; height: 32
+                    font.family: editor.family; font.pixelSize: 13
+                    text: modelData
+                }
+                onActivated: index => {
+                    const selected = studio.names[index];
+                    currentIndex = -1;
+                    studio.request("load", selected);
+                }
             }
         }
         RowLayout {
@@ -274,5 +294,53 @@ FloatingWindow {
             Layout.fillWidth: true; color: editor.muted; font.pixelSize: 12; wrapMode: Text.WordWrap
             text: studio.notice || (studio.compare ? qsTr("Comparing with saved values") : studio.dirty ? qsTr("Unsaved edits") : qsTr("Local presets  ·  only material values are saved"))
         }
+    }
+    Rectangle {
+        anchors.fill: parent
+        visible: !!studio.replacement
+        color: "#600e1020"
+        MouseArea { anchors.fill: parent }
+        Rectangle {
+            anchors.centerIn: parent
+            width: parent.width - 28; height: 202; radius: 14; color: "#f7f7f9"
+            ColumnLayout {
+                anchors.fill: parent; anchors.margins: 16; spacing: 7
+                enabled: !studio.pending
+                Caption { text: qsTr("Save your edits first?"); font.pixelSize: 18; font.weight: Font.DemiBold }
+                Caption {
+                    Layout.fillWidth: true
+                    text: qsTr("Loading %1 will replace this draft.").arg(studio.replacement?.name ?? "")
+                    elide: Text.ElideRight
+                }
+                Field {
+                    id: destination
+                    Layout.fillWidth: true
+                    maximumLength: 40
+                    placeholderText: qsTr("Save current preset as…")
+                    Connections {
+                        target: studio
+                        function onReplacementChanged(): void { destination.text = studio.preset; }
+                    }
+                }
+                Caption {
+                    Layout.fillWidth: true; Layout.fillHeight: true
+                    text: studio.notice || qsTr("Discard keeps the last saved version.")
+                    font.pixelSize: 12; wrapMode: Text.WordWrap
+                    color: studio.notice ? "#9c2a22" : editor.muted
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Chip { text: qsTr("Cancel"); onClicked: studio.decide("cancel") }
+                    Item { Layout.fillWidth: true }
+                    Chip { text: qsTr("Discard"); onClicked: studio.decide("discard") }
+                    Chip {
+                        text: qsTr("Save"); chosen: true
+                        enabled: /^[a-zA-Z0-9][a-zA-Z0-9 _-]{0,39}$/.test(destination.text.trim())
+                        onClicked: studio.decide("save", destination.text.trim())
+                    }
+                }
+            }
+        }
+        Shortcut { sequence: "Escape"; enabled: !!studio.replacement; onActivated: studio.decide("cancel") }
     }
 }

@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 
 Item {
+    property string backdrop: ""
     required property DesktopState stateRef
     required property var barRef
     required property var menu
@@ -15,6 +16,7 @@ Item {
             const b = stateRef.compositor;
             const m = stateRef.library;
             switch (command.op) {
+            case "backdrop": backdrop = command.color; break;
             case "editor": m.editorOpen = !m.editorOpen; break;
             case "choose": m.choose(command.role); break;
             case "edit": m.edit(command.field,command.value); break;
@@ -39,7 +41,7 @@ Item {
             }
             return JSON.stringify({state:b.snapshot, marks:stateRef.homeWindowIds, editor:m.editorOpen, ready:!!m.draft, key:m.key,
                 edited:m.dirty, opacity:m.selected?.opacity, live:m.live, radius:m.selected?.radius,
-                waiting:m.pending, notice:m.notice, names:m.names, compare:m.compare, mark:barRef.showingMenu, edit:barRef.editCentre, connected:a.connected,menus:menu.menus, personal:stateRef.personal, open:stateRef.arloOpen,
+                waiting:m.pending, preset:m.preset, replacement:m.replacement?.name ?? "", saved:m.saved?.roles[m.key]?.opacity, notice:m.notice, names:m.names, compare:m.compare, mark:barRef.showingMenu, edit:barRef.editCentre, connected:a.connected,menus:menu.menus, personal:stateRef.personal, open:stateRef.arloOpen,
                 thread:a.threadId, cloud:a.cloud, tasks:a.tasks.length, busy:a.busy, status:a.latest?.state || "",
                 height:stateRef.profile, width:viewRef.width, sub:stateRef.subDockOpen});
         }

@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 import signal
+import select
 from contextlib import ExitStack
 
 BASE = Path(__file__).resolve().parent
@@ -44,6 +45,7 @@ def child(stack, args, env, **options):
 
 def main(binary, check, mode):
     assert "arlo/demo.py" in (BASE.parents[1] / "dock/ArloController.qml").read_text()
+    studio = mode in ("--studio", "--check-opaque")
     with ExitStack() as stack:
         root = Path(
             stack.enter_context(tempfile.TemporaryDirectory(prefix="spaces-kwin-"))
@@ -83,8 +85,9 @@ def main(binary, check, mode):
             SPACES_NESTED="1",
             SPACES_KWIN="1",
             SPACES_CANDIDATE="1"
-            if os.environ.get("XDG_CURRENT_DESKTOP") == "Spaces"
+            if studio or os.environ.get("XDG_CURRENT_DESKTOP") == "Spaces"
             else "0",
+            SPACES_STUDIO="1" if studio else "0",
             GTK_A11Y="none",
             NO_AT_BRIDGE="1",
         )
@@ -170,22 +173,58 @@ def main(binary, check, mode):
         )
         env["WAYLAND_DISPLAY"] = str(display)
         time.sleep(0.9)
-        sp.run(["kscreen-doctor", "output.WL-0.scale.1.5"], env=env, check=True)
+        sp.run(
+            ["kscreen-doctor", "output.WL-0.scale.1.5"], env=env, check=True, timeout=10
+        )
         time.sleep(0.5)
         env["SPACES_BLUR"] = "1" if blur_capability(str(display)) else "0"
         path = BASE.parents[1] / "dock/session.qml"
         shell = child(stack, ["quickshell", "-p", path], env)
+
+        def open_editor():
+            if kwin.poll() is not None or shell.poll() is not None:
+                raise RuntimeError("Studio closed before the editor appeared")
+            reply = sp.run(
+                ["quickshell", "ipc", "-p", path, "call", "studio", "open"],
+                env=env,
+                timeout=3,
+                capture_output=True,
+                text=True,
+            )
+            return reply.returncode == 0 and reply.stdout.strip() == "ready"
+
+        if studio:
+            wait(open_editor, 20)
         if check:
             from check import exercise
 
             exercise(Path(check), env, outer, click, path)
+        elif studio:
+            print("ready", flush=True)
+            while kwin.poll() is None and shell.poll() is None:
+                if select.select([sys.stdin], [], [], 0.25)[0]:
+                    line = sys.stdin.readline()
+                    if not line:
+                        break
+                    if line.strip() == "open":
+                        wait(open_editor, 12)
+                        print("ready", flush=True)
         else:
             while kwin.poll() is None and shell.poll() is None:
                 time.sleep(0.25)
 
 
 if __name__ == "__main__":
+
+    def terminate(signum, frame):
+        # Unwind the ExitStack even when the parent shell closes at logout.
+        raise SystemExit(128 + signum)
+
+    signal.signal(signal.SIGTERM, terminate)
     args = sys.argv[2:]
+    if args == ["--studio"]:
+        main(sys.argv[1], "", "--studio")
+        sys.exit(0)
     if args and (
         args[0] not in ("--check", "--check-materials", "--check-opaque")
         or len(args) != 2

@@ -38,6 +38,20 @@ class TestPresets(unittest.TestCase):
                     DEFAULTS | {"effect": {"strength": strength, "saturation": 114}}
                 )
 
+    def test_failed_read_does_not_redirect_save(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            current = request(root, dict(op="save", name="A", data=DEFAULTS))
+            broken = root / "presets/B.json"
+            broken.write_bytes(b"{")
+            draft = copy.deepcopy(current["data"])
+            draft["roles"]["dock.live"]["opacity"] = 40
+            with self.assertRaises(ValueError):
+                request(root, dict(op="load", name="B"))
+            request(root, dict(op="save", name=current["name"], data=draft))
+            self.assertEqual(request(root, dict(op="load", name="A"))["data"], draft)
+            self.assertEqual(broken.read_bytes(), b"{")
+
     def test_explicit_round_trip(self):
         example = json.loads(Path(__file__).with_name("Graphite.json").read_text())
         with TemporaryDirectory() as tmp:

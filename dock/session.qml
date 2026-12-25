@@ -2,18 +2,35 @@
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Io
 
 ShellRoot {
     settings.watchFiles: false
     DesktopState { id: desktop; independent: true }
     WorkspaceBridge { desktop: desktop }
     Loader {
+        id: checks
         active: desktop.kwin && !!Quickshell.env("SPACES_CHECK")
         sourceComponent: CandidateChecks { stateRef: desktop; menu: appMenu; barRef: bar; viewRef: dock }
     }
     Loader {
         active: desktop.kwin && desktop.personal && desktop.library.editorOpen && !!desktop.library.draft
         sourceComponent: Materials { studio: desktop.library }
+    }
+    Loader {
+        active: desktop.kwin && Quickshell.env("SPACES_STUDIO") === "1"
+        sourceComponent: IpcHandler {
+            target: "studio"
+            function open(): string {
+                if (!desktop.workspaceConfirmed || !desktop.library.draft) return "waiting";
+                if (!desktop.personal) {
+                    desktop.navigation.select("home");
+                    return "waiting";
+                }
+                desktop.library.showEditor();
+                return desktop.compositor.snapshot.windows.some(w => w.app === "Materials" && w.space === "home") ? "ready" : "waiting";
+            }
+        }
     }
     ApplicationMenu { id: appMenu; applications: desktop.applications; compositor: desktop.kwin ? desktop.compositor : null }
 
@@ -30,6 +47,11 @@ ShellRoot {
             anchors.fill: parent; navigation: desktop.navigation
             sampleStrip: !desktop.kwin
             visible: navigation.inside; reducedMotion: desktop.reducedMotion
+        }
+        Rectangle {
+            anchors.fill: parent
+            visible: !!checks.item && checks.item.backdrop !== ""
+            color: checks.item?.backdrop || "transparent"
         }
         MouseArea {
             anchors.fill: parent

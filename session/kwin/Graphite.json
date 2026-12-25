@@ -36,8 +36,8 @@
       "dy": 0
     },
     "bar.dark": {
-      "tint": "#959595",
-      "opacity": 25,
+      "tint": "#16161A",
+      "opacity": 64,
       "radius": 0,
       "edge": 0,
       "first": "#939393",
@@ -51,8 +51,8 @@
       "dy": 0
     },
     "bar.light": {
-      "tint": "#E0E0E0",
-      "opacity": 25,
+      "tint": "#FAFAFA",
+      "opacity": 72,
       "radius": 0,
       "edge": 0,
       "first": "#939393",

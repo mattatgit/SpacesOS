@@ -142,7 +142,8 @@ Item {
         }
         background: Rectangle {
             radius: 8
-            color: nextAction.hovered ? "#45ffffff" : "#25000000"
+            color: row.dockState.materials
+                ? (nextAction.hovered ? "#99000000" : "#55000000") : (nextAction.hovered ? "#45ffffff" : "#25000000")
             border.width: nextAction.visualFocus ? 1 : 0; border.color: "white"
         }
     }

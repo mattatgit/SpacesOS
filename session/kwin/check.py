@@ -131,7 +131,7 @@ def exercise(out, env, outer, click, path):
     if env["SPACES_CHECK"] != "--check":
         from check_materials import tune
 
-        tune(env, call, until, active, place, press, capture)
+        tune(env, call, until, active, place, press, capture, click.position)
         return
     for y in (1, 24):
         press(32, y)
