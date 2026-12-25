@@ -6,6 +6,7 @@ Rectangle {
 
     required property SpaceNavigation navigation
     property bool reducedMotion: false
+    property bool sampleStrip: true
     property int shownIndex: 0
     property int previousIndex: 0
     property real blend: 1
@@ -66,22 +67,24 @@ Rectangle {
 
     // Both hosts own their wallpaper. Sample only the strip behind the reserved
     // menu bar; blur across unrelated application surfaces belongs to the compositor.
-    Item {
-        width: parent.width
-        height: 48
-        clip: true
-        ShaderEffectSource {
-            id: barSample
-            width: parent.width; height: 96
-            sourceItem: canvas
-            sourceRect: Qt.rect(0, 0, width, height)
-            visible: false
-        }
-        MultiEffect {
-            width: barSample.width; height: barSample.height
-            source: barSample
-            autoPaddingEnabled: false
-            blurEnabled: true; blurMax: 48; blur: 1
+    Loader {
+        width: parent.width; height: 48
+        active: scene.sampleStrip
+        sourceComponent: Item {
+            clip: true
+            ShaderEffectSource {
+                id: barSample
+                width: parent.width; height: 96
+                sourceItem: canvas
+                sourceRect: Qt.rect(0, 0, width, height)
+                visible: false
+            }
+            MultiEffect {
+                width: barSample.width; height: barSample.height
+                source: barSample
+                autoPaddingEnabled: false
+                blurEnabled: true; blurMax: 48; blur: 1
+            }
         }
     }
 

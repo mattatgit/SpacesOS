@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 import signal
+import select
 from contextlib import ExitStack
 
 BASE = Path(__file__).resolve().parent
@@ -42,8 +43,9 @@ def child(stack, args, env, **options):
     return proc
 
 
-def main(binary, check):
+def main(binary, check, mode):
     assert "arlo/demo.py" in (BASE.parents[1] / "dock/ArloController.qml").read_text()
+    studio = mode in ("--studio", "--check-opaque")
     with ExitStack() as stack:
         root = Path(
             stack.enter_context(tempfile.TemporaryDirectory(prefix="spaces-kwin-"))
@@ -81,12 +83,25 @@ def main(binary, check):
             QT_QPA_PLATFORM="wayland",
             GDK_BACKEND="wayland",
             SPACES_NESTED="1",
+            # Match the packaged theme. Without both values KWin falls back
+            # to Breeze, absent from this deliberately short XCURSOR_PATH.
+            XCURSOR_THEME="Adwaita",
+            XCURSOR_SIZE="24",
             SPACES_KWIN="1",
             SPACES_CANDIDATE="1"
-            if os.environ.get("XDG_CURRENT_DESKTOP") == "Spaces"
+            if studio or os.environ.get("XDG_CURRENT_DESKTOP") == "Spaces"
             else "0",
+            SPACES_STUDIO="1" if studio else "0",
             GTK_A11Y="none",
             NO_AT_BRIDGE="1",
+        )
+        host_state = Path(
+            os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state"
+        )
+        env["SPACES_MATERIALS"] = str(
+            Path(check).resolve() / "materials"
+            if check
+            else host_state / "SpacesOS" / "materials-candidate"
         )
         daemon = child(
             stack,
@@ -127,12 +142,17 @@ def main(binary, check):
             )
             outer["WAYLAND_DISPLAY"] = str(parent)
             click = virtual_pointer(root / "outer", str(parent))
-            env["SPACES_CHECK"] = "1"
+            env["SPACES_CHECK"] = mode
         else:
             parent = Path(os.environ["XDG_RUNTIME_DIR"]) / os.environ["WAYLAND_DISPLAY"]
         (root / "config/kwinrc").write_text(
             "[Plugins]\nblurEnabled=true\nslideEnabled=false\n[Effect-blur]\nBlurStrength=6\nSaturation=114\n[Desktops]\nNumber=3\nName_1=Home\nName_2=Ithos Studio\nName_3=Overview\n"
         )
+        if mode == "--check-opaque":
+            config = root / "config/kwinrc"
+            config.write_text(
+                config.read_text().replace("blurEnabled=true", "blurEnabled=false")
+            )
         env["WAYLAND_DISPLAY"] = str(parent)
         kwin = child(
             stack,
@@ -150,6 +170,9 @@ def main(binary, check):
             ],
             env,
         )
+        if mode == "--studio":
+            # Sent only over the launcher's own pipe, before the first map.
+            print(f"window {kwin.pid}", flush=True)
         display = wait(
             lambda: next(
                 (p for p in (root / "inner").glob("wayland-*") if p.is_socket()), None
@@ -157,22 +180,68 @@ def main(binary, check):
         )
         env["WAYLAND_DISPLAY"] = str(display)
         time.sleep(0.9)
-        sp.run(["kscreen-doctor", "output.WL-0.scale.1.5"], env=env, check=True)
+        sp.run(
+            ["kscreen-doctor", "output.WL-0.scale.1.5"], env=env, check=True, timeout=10
+        )
         time.sleep(0.5)
         env["SPACES_BLUR"] = "1" if blur_capability(str(display)) else "0"
         path = BASE.parents[1] / "dock/session.qml"
         shell = child(stack, ["quickshell", "-p", path], env)
+
+        def open_editor():
+            if kwin.poll() is not None or shell.poll() is not None:
+                raise RuntimeError("Studio closed before the editor appeared")
+            reply = sp.run(
+                ["quickshell", "ipc", "-p", path, "call", "studio", "open"],
+                env=env,
+                timeout=3,
+                capture_output=True,
+                text=True,
+            )
+            return reply.returncode == 0 and reply.stdout.strip() == "ready"
+
+        if studio:
+            wait(open_editor, 20)
         if check:
             from check import exercise
 
             exercise(Path(check), env, outer, click, path)
+        elif studio:
+            print("ready", flush=True)
+            while kwin.poll() is None and shell.poll() is None:
+                if select.select([sys.stdin], [], [], 0.25)[0]:
+                    line = sys.stdin.readline()
+                    if not line:
+                        break
+                    if line.strip() == "open":
+                        # A stalled editor must not take the draft down with it.
+                        try:
+                            wait(open_editor, 12)
+                        except (sp.TimeoutExpired, TimeoutError):
+                            print("stalled", flush=True)
+                        else:
+                            print("ready", flush=True)
         else:
             while kwin.poll() is None and shell.poll() is None:
                 time.sleep(0.25)
 
 
 if __name__ == "__main__":
+
+    def terminate(signum, frame):
+        # Unwind the ExitStack even when the parent shell closes at logout.
+        raise SystemExit(128 + signum)
+
+    signal.signal(signal.SIGTERM, terminate)
     args = sys.argv[2:]
-    if args and (args[0] != "--check" or len(args) != 2):
-        sys.exit("Use --check OUTPUT or no arguments")
-    main(sys.argv[1], args[1] if args else "")
+    if args == ["--studio"]:
+        main(sys.argv[1], "", "--studio")
+        sys.exit(0)
+    if args and (
+        args[0] not in ("--check", "--check-materials", "--check-opaque")
+        or len(args) != 2
+    ):
+        sys.exit(
+            "Use --check, --check-materials or --check-opaque with OUTPUT, or no arguments"
+        )
+    main(sys.argv[1], args[1] if args else "", args[0] if args else "")

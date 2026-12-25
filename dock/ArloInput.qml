@@ -153,7 +153,8 @@ Item {
             height: 32
             onClicked: input.toggleHistory()
             contentItem: Text { text: mode.text; font: mode.font; color: "white"; verticalAlignment: Text.AlignVCenter }
-            background: Rectangle { radius: 8; color: mode.hovered ? "#45ffffff" : "#25000000" }
+            background: Rectangle { radius: 8; color: input.dockState.materials
+                ? (mode.hovered ? "#99000000" : "#55000000") : (mode.hovered ? "#45ffffff" : "#25000000") }
         }
         ScrollView {
             padding: 0

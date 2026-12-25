@@ -9,7 +9,7 @@ ShellRoot {
         color: "#086ee4"
         MouseArea {
             anchors.fill: parent
-            onClicked: if (Quickshell.env("SPACES_CHECK") === "1") record.running = true
+            onClicked: if (!!Quickshell.env("SPACES_CHECK")) record.running = true
             Process {
                 id: record
                 command: ["touch", Quickshell.env("XDG_RUNTIME_DIR") + "/gap-click"]

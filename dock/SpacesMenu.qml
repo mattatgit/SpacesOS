@@ -3,6 +3,7 @@ import QtQuick.Controls.Basic
 
 Menu {
     id: spacesMenu
+    property var material: null
     required property var entries
     signal chosen(string action)
     // Keep the visible edge at y=56 without an invisible popup surface
@@ -20,9 +21,13 @@ Menu {
         spacing: spacesMenu.spacing
         interactive: false
     }
-    background: Rectangle {
-        radius: 8
-        color: "#cf3d3d3d"
+    background: Item {
+        Rectangle { anchors.fill: parent; visible: !spacesMenu.material; radius: 8; color: "#cf3d3d3d" }
+        Loader {
+            anchors.fill: parent
+            active: !!spacesMenu.material
+            sourceComponent: DockSurface { material: spacesMenu.material }
+        }
     }
 
     component Option: MenuItem {
@@ -42,7 +47,8 @@ Menu {
         contentItem: Text {
             text: option.text
             font: option.font
-            color: option.enabled ? "white" : "#87ffffff"
+            color: option.highlighted || option.down ? "white" : spacesMenu.material?.ink ?? "white"
+            opacity: option.enabled ? 1 : 0.53
             verticalAlignment: Text.AlignVCenter
             textFormat: Text.PlainText
         }

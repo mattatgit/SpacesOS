@@ -1,5 +1,7 @@
 # Standalone KWin candidate · #27
 
+See the [Materials editor and tuning workflow](MATERIALS.md) for #28.
+
 From the repository root in a Wayland session, run `scripts/spaces-kwin`. This builds the two locked flakes and opens one nested KWin window. Use the Spaces mark → Return to GNOME / Return to Spaces (or close the outer window) to finish. Keep the launcher running until exit. No Plasma Shell, host deployment or login change. Never select this experiment through the everyday finish workflow.
 
 Each launch creates a temporary home, XDG directories, D-Bus session without service activation and an inner Wayland socket. Only the simulated Arlo package is accepted. Home → Tools or the Spaces mark opens disposable Notes and Colour study. The shared Space can open its own Notes from the mark. Use the Spaces picker or Recents to switch. Click bare wallpaper to recover the Space menus. No real messaging, host file manager, host account or model is needed. Treat the whole nested desktop as synthetic content. This is desktop routing, **not a process sandbox or a secure capture boundary**.
@@ -20,7 +22,9 @@ The check needs a usable GLES render node. It creates its own 1920 × 1200 headl
 | Menu | Use a per-process well-known Notes name, resolve the unique bus owner, require the compositor PID to match GetConnectionUnixProcessID and exactly one window, then watch the exported GTK menu and actions. Verify focus again in KWin and re-resolve the owner before activation. Per-document counters in the test profile prove which document changed. This is a controlled Notes contract, not generic KDE AppMenu support. |
 | Privacy | The Python bridge accepts reports only from the KWin bus owner. A switch request or adapter exit invalidates Home, window indicators and menu state. Only a confirmed single-output Home enables personal UI. Arlo epochs clear drafts, controls and activity on loss of Home. The stream completed in disposable storage while the shared Space stayed empty of Arlo state, including across bridge restart. Out-of-band changes are asynchronous. No guarantee about a single transitional frame, capture, compositor failure or a separate shared output. |
 
-Notes uses a GTK header with Spaces artwork. KWin anchors the title when the client collapses. Fold leaves a real title bar, while minimisation hides the whole window. Arbitrary clients still need a decoration and a supported shade action. ### Ownership boundary before #34
+Notes uses a GTK header with Spaces artwork. KWin anchors the title when the client collapses. Fold leaves a real title bar, while minimisation hides the whole window. Arbitrary clients still need a decoration and a supported shade action.
+
+### Ownership boundary before #34
 
 A fresh controlled client inherits a unique process marker across exec. KWin keeps the registration across window closes and adapter restarts. The adapter pins the gated process with a Linux pidfd and checks its marker before exec. It repeats the identity check when rebuilding handles after restart. Every new toplevel and reconciliation must still match a live handle. This uses the private Linux candidate's readable process records. The marker distinguishes PID reuse, including stale exit events. It is not a security credential. Exit, an unreadable identity or a mismatched marker retires that registration. New windows wait minimised for admission. Multiple documents from the same registered process keep the original Space. A process-wide action becomes ambiguous after the first different document and stays disabled for that instance. A verified per-document menu contract is still required before enabling such actions.
 

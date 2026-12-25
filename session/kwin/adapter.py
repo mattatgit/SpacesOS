@@ -113,6 +113,7 @@ class Adapter:
         self.serial = 0
 
     def ready(self, *args):
+        self.send("shell", pid=os.getppid())
         args = ("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting")
         if not call(*args, "isScriptLoaded", "(s)", "spaces")[0]:
             number = call(
@@ -279,6 +280,7 @@ class Adapter:
             return
         commands = {
             NOTES: ["gjs", str(BASE / "notes.js")],
+            "terminal": ["gjs", str(BASE / "terminal.js")],
             "colour": ["quickshell", "-p", str(BASE / "Colour.qml")],
         }
         if app not in commands:

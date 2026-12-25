@@ -3,6 +3,7 @@ import QtQuick.Controls.Basic
 
 Button {
     id: button
+    property color ink: "white"
     // Hit the full panel, including the output edge. Keep the original
     // 32 px painted button and its popup anchor centred.
     height: 48
@@ -36,13 +37,13 @@ Button {
     leftPadding: 8; rightPadding: 8
     hoverEnabled: true
     contentItem: Text {
-        text: button.text; font: button.font; color: "white"
+        text: button.text; font: button.font; color: button.ink
         verticalAlignment: Text.AlignVCenter; horizontalAlignment: Text.AlignHCenter
         textFormat: Text.PlainText
     }
     background: Rectangle {
         radius: 4
-        color: button.hovered || button.down || button.checked ? "#33ffffff" : "transparent"
-        border.width: button.visualFocus ? 1 : 0; border.color: "white"
+        color: button.hovered || button.down || button.checked ? Qt.alpha(button.ink, 0.2) : "transparent"
+        border.width: button.visualFocus ? 1 : 0; border.color: button.ink
     }
 }

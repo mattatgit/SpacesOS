@@ -60,7 +60,8 @@ Item {
         anchors.fill: view.currentDock
         backdrop: view.backdrop
         bottomOffset: view.edgeInset
-        tint: dockState.neutral ? (dockState.arloOpen ? "#8f000000" : "#40000000") : view.profile.tint
+        material: view.dockState.materials?.paint(view.dockState.arloOpen ? "arlo" : "dock") ?? null
+        tint: view.dockState.materials ? "#323232" : view.profile.tint
         outline: view.profile.outline
         shadowColor: view.profile.shadow
     }

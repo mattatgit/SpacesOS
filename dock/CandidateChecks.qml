@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 
 Item {
+    property string backdrop: ""
     required property DesktopState stateRef
     required property var barRef
     required property var menu
@@ -13,19 +14,34 @@ Item {
             const command = JSON.parse(line);
             const a = stateRef.arlo;
             const b = stateRef.compositor;
+            const m = stateRef.library;
             switch (command.op) {
+            case "backdrop": backdrop = command.color; break;
+            case "editor": m.editorOpen = !m.editorOpen; break;
+            case "choose": m.choose(command.role); break;
+            case "edit": m.edit(command.field,command.value); break;
+            case "preview": m.preview = command.mode; break;
+            case "compare": m.compare = !m.compare; break;
+            case "appearance": m.appearance = command.value; break;
+            case "revert": m.revert(); break;
+            case "reset": m.resetRole(); break;
+            case "name": m.preset = command.name; break;
+            case "preset": m.request(command.action,command.name); break;
             case "status": break;
             case "launch": b.launch(command.app,command.delay || 0); break;
             case "switch": stateRef.navigation.select(command.space); break;
             case "timestamp": menu.invoke("timestamp"); break;
             case "height": stateRef.setProfile(command.value); break;
+            case "resume": m.role="arlo"; a.opened=true; break;
             case "compose": stateRef.activate("bot"); a.selectConversation(0,true); break;
             case "ask": a.edit("Describe the river."); a.ask(); break;
             case "cancel": if (a.busy) a.send("cancel",{id:a.latest.id}); break;
             case "dismiss": a.opened=false; break;
             default: b.dispatch(command);
             }
-            return JSON.stringify({state:b.snapshot, marks:stateRef.homeWindowIds, mark:barRef.showingMenu, edit:barRef.editCentre, connected:a.connected,menus:menu.menus, personal:stateRef.personal, open:stateRef.arloOpen,
+            return JSON.stringify({state:b.snapshot, marks:stateRef.homeWindowIds, editor:m.editorOpen, ready:!!m.draft, key:m.key,
+                edited:m.dirty, opacity:m.selected?.opacity, live:m.live, radius:m.selected?.radius,
+                waiting:m.pending, preset:m.preset, replacement:m.replacement?.name ?? "", saved:m.saved?.roles[m.key]?.opacity, notice:m.notice, names:m.names, compare:m.compare, mark:barRef.showingMenu, edit:barRef.editCentre, connected:a.connected,menus:menu.menus, personal:stateRef.personal, open:stateRef.arloOpen,
                 thread:a.threadId, cloud:a.cloud, tasks:a.tasks.length, busy:a.busy, status:a.latest?.state || "",
                 height:stateRef.profile, width:viewRef.width, sub:stateRef.subDockOpen});
         }
