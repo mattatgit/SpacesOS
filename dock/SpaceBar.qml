@@ -262,20 +262,17 @@ Rectangle {
         }
     }
     component StatusIcon: BarButton {
-        id: statusIcon
-        required property string symbol
         visible: bar.desktop.independent && (bar.desktop.loginSession || bar.desktop.simulatedControls)
-        width: 26
+        width: 32
         enabled: bar.desktop.controlsAvailable
         onActivated: bar.desktop.toggleControls()
-        contentItem: Item {
-            Image {
-                anchors.centerIn: parent; width: 17; height: 17
-                source: "file://" + Quickshell.env("SPACES_CURSOR_PATH") + "/Adwaita/symbolic/status/" + statusIcon.symbol + "-symbolic.svg"
-                layer.enabled: true
-                layer.effect: MultiEffect { brightness: 1 }
-            }
-        }
+    }
+    component SymbolicStatus: Image {
+        required property string symbol
+        anchors.centerIn: parent; width: 17; height: 17
+        source: "file://" + Quickshell.env("SPACES_CURSOR_PATH") + "/Adwaita/symbolic/status/" + symbol + "-symbolic.svg"
+        layer.enabled: true
+        layer.effect: MultiEffect { brightness: 1 }
     }
     SystemClock { id: clock; precision: SystemClock.Minutes }
     Row {
@@ -289,17 +286,31 @@ Rectangle {
         }
         StatusIcon {
             readonly property int level: bar.desktop.volume
-            symbol: "audio-volume-" + (bar.desktop.muted || level <= 0 ? "muted" : level < 34 ? "low" : level < 67 ? "medium" : "high")
+            id: sound
+            contentItem: Item {
+                SymbolicStatus {
+                    symbol: "audio-volume-" + (bar.desktop.muted || sound.level <= 0 ? "muted"
+                        : sound.level < 34 ? "low" : sound.level < 67 ? "medium" : "high")
+                }
+            }
             Accessible.name: level < 0 ? qsTr("Sound unavailable") : bar.desktop.muted ? qsTr("Muted") : qsTr("Volume %1%").arg(level)
             opacity: level < 0 ? 0.48 : 1
         }
         StatusIcon {
-            readonly property int level: Math.max(-1, Math.min(100, bar.desktop.charge))
-            readonly property int bucket: level === 100 ? 100 : 10*Math.floor(level/10)
-            symbol: level < 0 ? "battery-missing" : "battery-level-" + bucket
-                + (bar.desktop.charging ? (bucket === 100 ? "-charged" : "-charging") : "")
+            id: battery
+            readonly property real level: bar.desktop.charge
             Accessible.name: level < 0 ? qsTr("Battery unavailable")
-                : (bar.desktop.charging ? qsTr("Charging, %1%") : qsTr("Battery %1%")).arg(level)
+                : (bar.desktop.charging ? qsTr("Charging, %1%") : qsTr("Battery %1%")).arg(Math.round(level))
+            contentItem: Item {
+                BatteryArtwork {
+                    anchors.centerIn: parent
+                    visible: battery.level >= 0
+                    level: battery.level
+                    full: bar.desktop.fullyCharged
+                    charging: bar.desktop.charging
+                }
+                SymbolicStatus { visible: battery.level < 0; symbol: "battery-missing" }
+            }
         }
         BarButton {
             objectName: "quickSettings"
@@ -311,13 +322,9 @@ Rectangle {
             Accessible.name: qsTr("Quick Settings")
             onActivated: bar.desktop.toggleControls()
             contentItem: Item {
-                Repeater {
-                    model: 3
-                    Rectangle {
-                        required property int index
-                        x: 0; y: 10 + index * 6; width: 16; height: 1.4; radius: 1; color: "white"
-                        Rectangle { x: parent.index === 1 ? 3 : 9; y: -1.6; width: 5; height: 5; radius: 3; color: "white" }
-                    }
+                Image {
+                    anchors.centerIn: parent
+                    width: 24; height: 24; source: "assets/quick-settings.svg"
                 }
             }
         }

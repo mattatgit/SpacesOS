@@ -93,7 +93,8 @@ DockState {
     }
     readonly property int volume: simulatedControls ? sampleVolume : indicators.item?.volume ?? -1
     readonly property bool muted: simulatedControls ? sampleMuted : !!indicators.item?.muted
-    readonly property int charge: simulatedControls ? 74 : indicators.item?.charge ?? -1
+    readonly property bool fullyCharged: !simulatedControls && !!indicators.item?.full
+    readonly property real charge: simulatedControls ? 74 : indicators.item?.charge ?? -1
     readonly property bool charging: simulatedControls || !!indicators.item?.charging
     readonly property bool controlsAvailable: personal && independent && (loginSession || simulatedControls)
     readonly property SystemControls controls: SystemControls {
