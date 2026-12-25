@@ -23,6 +23,8 @@ Run these commands in the real Spaces login. Values are decimal seconds. Success
 | --- | --- |
 | `spaces-control idle-timeout` | Current inactivity limit, initially 600 seconds |
 | `spaces-control idle-timeout 900` | Set 60–3600 seconds, persisted in the SpacesOS configuration directory. Use 600 to restore the default |
+| `spaces-control idle-state` | Current timeout, setting revision and seconds left in the display request |
+| `spaces-control keep-awake cancel` | End a temporary display request |
 | `spaces-control lock` | Lock now and wait for compositor acknowledgement |
 | `spaces-control keep-awake 300` | Request display power on for 1–14400 seconds, once immediately and then every 15 seconds |
 

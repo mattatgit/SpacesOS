@@ -5,8 +5,12 @@ import Quickshell.Io
 QtObject {
     id: arlo
     required property bool personal
+    property bool loginSession: false
     property var pins: null
     property int pinRevision: -1
+    property bool reduceMotion: false
+    property int clockFormat: 12
+    property bool confirming: false
     property bool pinUndo: false
     signal contextReady()
     property bool cloud: false
@@ -44,13 +48,14 @@ QtObject {
         pins = null;
         pinRevision = -1;
         pinUndo = false;
+        confirming = false;
         opened = false;
         cloud = connected = connecting = registered = matching = false;
         notice = "";
         pendingNew = false;
         tasks = []; threads = []; draft = ""; threadId = 0;
         error = personal && stopped ? offlineMessage : "";
-        send("context", {space: personal ? "home" : "unavailable"});
+        send("context", {space: personal ? "home" : "unavailable", login: loginSession});
         if (personal && online) contextReady();
     }
     onPersonalChanged: changeContext()
@@ -88,9 +93,11 @@ QtObject {
     function receive(line: string): void {
         const data = JSON.parse(line);
         heightConfirmed(data.height);
+        clockFormat = data.clock;
+        reduceMotion = data.reduceMotion;
         if (!online) {
             online = true;
-            send("context", {space: personal ? "home" : "unavailable"});
+            send("context", {space: personal ? "home" : "unavailable", login: loginSession});
             if (personal) contextReady();
             if (pendingNew) selectConversation(0);
             return;
@@ -101,6 +108,7 @@ QtObject {
             pinRevision = data.pinRevision;
         }
         pinUndo = data.pinUndo;
+        confirming = data.confirming;
         cloud = data.cloud;
         connected = data.connected;
         connecting = data.connecting;

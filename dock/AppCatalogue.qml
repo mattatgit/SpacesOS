@@ -12,7 +12,7 @@ Process {
     // Home defaults are local to this user. An explicit empty order is valid.
     readonly property var pinOrder: desktop.arlo.pins
     function publish(): void {
-        if (!desktop.personal || !desktop.arlo?.online) return;
+        if (!desktop.independent || !desktop.personal || !desktop.arlo?.online) return;
         desktop.arlo.send("catalogue", {generation: snapshot.revision,
             entries: installed.map(app => ({id: app.id, name: app.name})),
             defaults: Tools.homeDefaults(installed, desktop.loginSession)});

@@ -246,7 +246,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             visible: bar.width >= (bar.desktop.candidate ? 840 : 540)
             width: 64; horizontalAlignment: Text.AlignHCenter
-            text: Qt.formatTime(clock.date, "h:mm ap")
+            text: Qt.formatTime(clock.date, bar.desktop.arlo.clockFormat === 24 ? "HH:mm" : "h:mm ap")
             font: menuType.label; color: "white"
         }
         Item {

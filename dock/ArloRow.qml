@@ -13,6 +13,8 @@ Item {
     property bool assistant: false
     property bool composer: false
     property string message: ""
+    property string secondary: ""
+    signal secondaryActivated()
     property string action: ""
     property real materialOpacity: 1
     property real maxHeight: 120
@@ -105,7 +107,7 @@ Item {
     Flickable {
         visible: !row.composer
         x: row.textX; height: parent.height - 16; y: 8
-        width: Math.max(1, nextAction.x - x - 10)
+        width: Math.max(1, secondAction.x - x - 10)
         contentWidth: width; contentHeight: Math.max(height, label.implicitHeight)
         clip: true; boundsBehavior: Flickable.StopAtBounds
         property bool following: true
@@ -124,6 +126,19 @@ Item {
             color: "white"; textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap
 
         }
+    }
+    ManagerButton {
+        id: secondAction
+        objectName: "arlo-secondary"
+        anchors.right: nextAction.left
+        anchors.rightMargin: visible && nextAction.visible ? 4 : 0
+        anchors.verticalCenter: parent.verticalCenter
+        visible: !!row.secondary
+        text: row.secondary
+        width: visible ? implicitWidth : 0
+        family: row.family; pixels: 13; centred: true; ink: "white"
+        fill: "#25000000"
+        onClicked: row.secondaryActivated()
     }
     Button {
         id: nextAction

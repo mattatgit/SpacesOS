@@ -13,6 +13,13 @@ class Catalogue:
         pins = store.control(TOOLS)[0]
         return self.defaults if pins is None else pins
 
+    def matches(self, name):
+        name = name.casefold()
+        exact = [key for key, label in self.apps.items() if label.casefold() == name]
+        return exact or [
+            key for key, label in self.apps.items() if name in label.casefold()
+        ]
+
     def edit(self, store, revision, app, action, before=None, task=None):
         saved, current, _ = store.control(TOOLS)
         if type(revision) is not int or revision != current:

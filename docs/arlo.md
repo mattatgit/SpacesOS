@@ -1,4 +1,20 @@
-# Arlo v0.2
+# Arlo in Spaces
+
+## Edit Home → Tools
+
+Open **Tools → Apps**. Drag an installed app from the grid or list towards the bottom of the screen. The Tools dock appears above Apps. Release in the gap to pin the app and return to Tools. Drag an existing pin horizontally to move it, or onto the highlighted Bin to remove just its shortcut. Press Escape or release outside a target to cancel. **Undo** above Tools or Ctrl+Z with Tools focused restores the previous order. Removing a shortcut leaves open windows and their files alone.
+
+In Home, click Arlo and stay in **Local settings**. Try these requests one at a time.
+
+- “What’s in Tools?” or “Add Firefox to Tools.” Use **Show Tools** to inspect the result.
+- “Move Firefox before Console.” Reply with a number if Arlo asks which app you meant.
+- “Remove Firefox from Tools.” or “Undo Tools.”
+- “What can I change?”, “Use a 24-hour clock” or “Go back to 12-hour time.”
+- “Reduce motion” or “Restore motion” changes shell animations when the session has no explicit override.
+
+The shell provides eligible desktop IDs and display names from the same installed catalogue used by Apps. Dragging and Arlo share one saved Home order and one previous layout. Unavailable pins retain their positions. An empty layout stays empty, and dropping an existing app moves its pin. Activity Undo checks the revision for that specific setting. Changing the clock or dock height leaves the layout Undo available.
+
+In the everyday login, ask “How long before my screen locks?” or “Lock my screen after 30 minutes of inactivity.” A longer delay needs confirmation, even when restoring an earlier value. “Keep my screen awake for the next hour” requests display power only. “Cancel keep awake” stops it. Locking ends the request. “Lock my screen now” uses the existing [session lock](lock-screen.md). Enter passwords only on the lock screen. Preview and nested desktops have no lock control.
 
 ## Chat in Home
 
@@ -22,7 +38,7 @@ In Home, drag a dock divider up to 80 px. Click **Arlo**, the first dock item, t
 
 Press Escape with a draft, switch Spaces, then return to Home and click Arlo again. An ordinary click starts with a blank, focused input. The previous exchange stays in History and supplies no context to a new request. Keep the composer open to ask a follow-up in the same conversation. Switching away during a request hides the composer and keeps its result in Home.
 
-Click your portrait or press Ctrl+H, then choose **Conversations** in History to resume an earlier chat or unsent draft. Arlo’s robot appears in place of the portrait when an account image is unavailable. A draft without a sent request appears with a **Draft** prefix. Empty inputs stay out of History. **New** or Ctrl+N starts another conversation. Working requests offer **Cancel** and failed, cancelled or interrupted requests offer **Retry**. Human messaging remains in the upper-right Sidebar. Files still opens in its own window.
+Click your portrait or press Ctrl+H, then choose **Conversations** in History to resume an earlier chat or unsent draft. Arlo’s robot appears in place of the portrait when an account image is unavailable. A draft without a sent request appears with a **Draft** prefix. Empty inputs stay out of History. **New** or Ctrl+N starts another conversation. Working requests offer **Cancel** and failed, cancelled or interrupted requests offer **Retry**. Human messaging remains in the upper-right Sidebar. The main dock opens Files in the shared Files & Apps manager.
 
 A divider drag operates on the same setting. The authored sizes are 56, 64 and 80 logical pixels, with integer interpolation from 64 through 80. If you resize the dock after a change, that activity loses its Undo action. Returning to the same number by dragging also counts as a later edit.
 
@@ -30,9 +46,9 @@ A divider drag operates on the same setting. The authored sizes are 56, 64 and 8
 
 Arlo operates from Home. Dock height belongs to the personal shell and applies across Spaces. When the compositor leaves Home, the shell immediately hides Arlo and its history. A request already accepted in Home can finish against its original permission. Reopen Arlo in Home to see its result. Other Spaces get the resulting dock height.
 
-The shell launches a private standard-input/output service. It supplies the confirmed context on this channel, separately from the model's output. The Python service validates operations and parameters, records the initiating context and resource, and compares preference revisions before committing. Read, resize and undo are the entire local settings interface. The worker receives a bounded conversation excerpt and current height. It has no tools, shell commands, filesystem API or Matrix access.
+The shell launches a private standard-input/output service. It supplies the confirmed context on this channel, separately from the model's output. The Python service validates operations and parameters, records the initiating context and resource, and compares preference revisions before committing. The service handles explicit Tools, clock and screen requests with bounded phrase matching. The local model remains limited to dock height. Only a direct local request can call the lock supervisor. The inference worker receives a bounded conversation excerpt and current height. It has no tools, shell commands, filesystem API or Matrix access.
 
-A SQLite transaction commits the preference and activity result together. A shell restart recovers completed records, conversations, drafts and height. Pending work from an exited process becomes **Interrupted** and requires an explicit retry. A cancellation committed before the result prevents a late model response from applying anything. The service uses the user's private state directory at `$XDG_STATE_HOME/SpacesOS/arlo` (normally `~/.local/state/SpacesOS/arlo`). GNOME stores the test desktop’s corresponding files under its persistent test home. The developer option `nested --disposable` uses a temporary home. [Test profiles](desktop-shell.md).
+SQLite keeps the Tools and clock revisions alongside activity without changing legacy height records. The lock supervisor owns its own timeout file and checks the expected version before applying a change. A shell restart recovers completed records, conversations, drafts and height. Pending work from an exited process becomes **Interrupted** and requires an explicit retry. A cancellation committed before the result prevents a late model response from applying anything. The service uses the user's private state directory at `$XDG_STATE_HOME/SpacesOS/arlo` (normally `~/.local/state/SpacesOS/arlo`). GNOME stores the test desktop’s corresponding files under its persistent test home. The developer option `nested --disposable` uses a temporary home. [Test profiles](desktop-shell.md).
 
 Workspaces share a Unix user, filesystem and credentials today. Home-only controls and service validation establish the feature's permission boundary within the trusted shell. Protection against another process running as the same user requires stronger isolation.
 
@@ -47,6 +63,7 @@ The [2027 Home frame](https://www.figma.com/design/1NHgrkC2SAVS75XnPHl28N/Spaces
 Develop from GNOME with `scripts/spaces-session nested`. The following commands run the focused service tests and build the complete login package.
 
 ```sh
+nix --extra-experimental-features 'nix-command flakes' develop --command python3 -B arlo/test_settings.py
 nix --extra-experimental-features 'nix-command flakes' develop --command python3 -B arlo/test_service.py
 nix --extra-experimental-features 'nix-command flakes' develop --command python3 -B arlo/test_live.py
 nix --extra-experimental-features 'nix-command flakes' build .#session

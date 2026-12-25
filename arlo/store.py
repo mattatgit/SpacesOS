@@ -6,6 +6,9 @@ import os
 from pathlib import Path
 import sqlite3
 
+MOTION = "personal-shell/reduce-motion"
+CLOCK = "personal-shell/clock"
+IDLE = "personal-shell/idle-timeout"
 TOOLS = "home/tools"
 SCOPE = "personal-shell/dock-height"
 
@@ -146,19 +149,21 @@ class Store:
         )
         return self.control(scope)[1]
 
-    def restore(self, scope, revision):
+    def previous(self, scope, revision):
         row = self.db.execute(
             "SELECT * FROM controls WHERE scope=? AND revision=? AND previous IS NOT NULL",
             (scope, revision),
         ).fetchone()
         if not row:
             raise ValueError("That setting has changed. Check its current value.")
-        previous = json.loads(row["previous"])
+        return json.loads(row["previous"])
+
+    def restore(self, scope, revision):
+        previous = self.previous(scope, revision)
+        _, _, task = self.control(scope)
         self.change(scope, previous, None, undo=True)
-        if row["task"]:
-            self.db.execute(
-                "UPDATE tasks SET state='undone' WHERE id=?", (row["task"],)
-            )
+        if task:
+            self.db.execute("UPDATE tasks SET state='undone' WHERE id=?", (task,))
         return previous
 
     def preference(self):
@@ -199,6 +204,8 @@ class Store:
     def snapshot(self, thread):
         pref = self.preference()
         data = {"height": pref["height"], "revision": pref["revision"]}
+        data["reduceMotion"] = self.control(MOTION, False)[0]
+        data["clock"] = self.control(CLOCK, 12)[0]
         if thread is None:
             return data
         pins, revision, _ = self.control(TOOLS)
@@ -230,11 +237,17 @@ class Store:
             for row in self.db.execute(
                 """
             SELECT id,request,context,scope,state,result,model,
-              coalesce(applied_revision=? AND state='completed',0) AS canUndo
+              state='completed' AND (coalesce(scope=? AND applied_revision=?,0)
+                OR EXISTS(SELECT 1 FROM controls c WHERE c.scope=tasks.scope AND c.task=tasks.id
+                          AND c.previous IS NOT NULL)) AS canUndo
             FROM tasks WHERE thread=? ORDER BY id""",
-                (pref["revision"], thread),
+                (SCOPE, pref["revision"], thread),
             )
         ]
+        if "SPACES_REDUCED_MOTION" in os.environ:
+            for task in data["tasks"]:
+                if task["scope"] == MOTION:
+                    task["canUndo"] = False
         return data
 
     def account(self, thread):
@@ -334,9 +347,9 @@ class Store:
                     )
             else:
                 target = self.db.execute(
-                    """SELECT id FROM tasks WHERE thread=? AND state='completed'
+                    """SELECT id FROM tasks WHERE thread=? AND state='completed' AND scope=?
                     AND applied_revision=?""",
-                    (row["thread"], pref["revision"]),
+                    (row["thread"], SCOPE, pref["revision"]),
                 ).fetchone()
                 if not target:
                     raise ValueError(

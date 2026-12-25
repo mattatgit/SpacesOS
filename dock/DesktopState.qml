@@ -20,7 +20,7 @@ DockState {
     readonly property ChatClient chatClient: ChatClient { desktop: desktop }
     chatRunning: chatClient.available
     readonly property AppCatalogue catalogue: AppCatalogue { desktop: desktop }
-    pinEditor: catalogue
+    pinEditor: independent ? catalogue : null
     applications: catalogue.pins.map(toolIcon)
     property string managerMode: ""
     property bool launchError: false
@@ -67,7 +67,8 @@ DockState {
     }
     arloFamily: interMedium.status === FontLoader.Ready ? interMedium.name : fontFamily
     portrait: loginSession ? "file:///var/lib/AccountsService/icons/" + encodeURIComponent(Quickshell.env("USER")) : ""
-    reducedMotion: Quickshell.env("SPACES_REDUCED_MOTION") === "1"
+    readonly property string motionOverride: Quickshell.env("SPACES_REDUCED_MOTION") || ""
+    reducedMotion: motionOverride ? motionOverride === "1" : !!arlo?.reduceMotion
     readonly property string fontFamily: interTight.status === FontLoader.Ready ? interTight.name : "sans-serif"
     readonly property FontLoader interTight: FontLoader { source: "assets/fonts/InterTight-Variable.ttf" }
     readonly property Settings preferences: Settings {
@@ -77,6 +78,7 @@ DockState {
     arloUnavailable: independent && !workspaceConfirmed && navigation.inside
         ? qsTr("Waiting for the desktop. Select Home to retry.") : qsTr("Switch to Home to use Arlo")
     arlo: ArloController {
+        loginSession: desktop.loginSession
         personal: desktop.personal
         onHeightConfirmed: height => desktop.profile = height
     }

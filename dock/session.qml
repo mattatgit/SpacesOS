@@ -14,7 +14,7 @@ ShellRoot {
         }
     }
     WorkspaceBridge { desktop: desktop }
-    ApplicationMenu { id: appMenu; applications: desktop.applications }
+    ApplicationMenu { id: appMenu; applications: desktop.catalogue.installed }
 
     PanelWindow {
         id: wallpaper

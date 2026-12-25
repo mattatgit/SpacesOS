@@ -240,6 +240,10 @@ def check():
     sup = control.Supervisor(config)
     with patch.object(control, "now", return_value=12):
         sup.command(["keep-awake", "2"])
+        assert sup.command(["idle-state"]).split()[-1] == "2.000"
+        assert sup.command(["keep-awake", "cancel"]) == "0"
+        assert sup.command(["idle-state"]).split()[-1] == "0.000"
+        sup.command(["keep-awake", "2"])
     assert sup.wake_until == 14
     with (
         patch.object(control, "now", return_value=40),
@@ -373,7 +377,11 @@ def check():
         time.sleep(2.6)
         assert changed(frame(), original)
         assert sp.run(["spaces-control", "keep-awake", "1"]).returncode == 2
-        assert command("idle-timeout", "120") == "120"
+        value, stamp, remaining = command("idle-state").split()
+        assert value == "600" and float(remaining) == 0
+        assert command("idle-timeout", "120", stamp) == "120"
+        assert sp.run(["spaces-control", "idle-timeout", "600", stamp]).returncode == 2
+        assert command("idle-timeout") == "120"
         assert control.Supervisor(Path("config/SpacesOS")).timeout == 120
         for bad in ("0", "59", "3601", "10.5", "3600;"):
             assert sp.run(["spaces-control", "idle-timeout", bad]).returncode == 2
