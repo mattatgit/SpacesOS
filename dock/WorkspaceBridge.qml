@@ -6,7 +6,7 @@ Process {
     id: bridge
     required property DesktopState desktop
     command: ["gjs", Quickshell.shellPath("../session/workspaces.js")]
-    running: desktop.initialized
+    running: desktop.initialized && !desktop.kwin
     stdinEnabled: true
     property int retries: 0
     property string pending: ""
@@ -86,6 +86,7 @@ Process {
     }
     readonly property Connections selection: Connections {
         target: bridge.desktop.navigation
+        enabled: !bridge.desktop.kwin
         function onSelectionRequested(id: string): void {
             bridge.desktop.workspaceConfirmed = false;
             bridge.desktop.sidebarOpen = false;

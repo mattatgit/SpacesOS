@@ -10,8 +10,22 @@ DockState {
         preferences.setValue("recents", JSON.stringify(recentIds));
     }
     property bool independent: false
+    readonly property bool kwin: independent && Quickshell.env("SPACES_KWIN") === "1"
+    readonly property KWinBridge compositor: KWinBridge { desktop: desktop }
+    readonly property MaterialLibrary library: MaterialLibrary { desktop: desktop }
+    materials: kwin ? library : null
     property bool initialized: false
     property bool workspaceConfirmed: false
+    // Map the candidate's chrome only once both the original Home and its
+    // material are known. Never unmap it for a routine refresh or switch.
+    property bool presented: false
+    readonly property bool firstFrameReady: kwin && workspaceConfirmed && !!library.draft
+    onFirstFrameReadyChanged: if (firstFrameReady) presented = true
+    readonly property Timer startupLimit: Timer {
+        running: desktop.kwin && !desktop.presented
+        interval: 2200
+        onTriggered: desktop.presented = true
+    }
     readonly property bool loginSession: independent && Quickshell.env("SPACES_SESSION_MODE") === "login"
     readonly property bool candidate: independent && Quickshell.env("SPACES_CANDIDATE") === "1"
     readonly property string returnLabel: candidate ? qsTr("Return to Spaces") : qsTr("Return to GNOME")
@@ -63,6 +77,7 @@ DockState {
     onFilesRequested: openManager("files")
     function iconFor(entry) {
         if (entry.id === "org.spacesos.Materials") return Qt.resolvedUrl("assets/materials.svg");
+        if (kwin) return "file://" + Quickshell.env("SPACES_CURSOR_PATH") + "/Adwaita/scalable/mimetypes/" + entry.icon + ".svg";
         if (entry.inkpad) return Qt.resolvedUrl("assets/menu-spaces.svg");
         if (entry.icon.startsWith("/")) return "file://" + entry.icon.split("/").map(encodeURIComponent).join("/");
         if (Quickshell.hasThemeIcon(entry.icon)) return Quickshell.iconPath(entry.icon);
@@ -76,7 +91,8 @@ DockState {
         if (!catalogue.installed.some(app => app.id === desktopId)
                 && !(desktopId === "chatgpt" && loginSession)) return;
         managerMode = "";
-        if (desktopId === "org.spacesos.Materials") {
+        if (kwin) { toolsOpen = false; compositor.launch(desktopId); }
+        else if (desktopId === "org.spacesos.Materials") {
             toolsOpen = false;
             studio.present();
         } else if (desktopId === "chatgpt") chatClient.present();
@@ -139,6 +155,11 @@ DockState {
         managerMode = "";
         launchError = false;
         quitError = "";
+        if (kwin && !personal) {
+            library.editorOpen = false;
+            library.samplePending = false;
+            library.widget = false;
+        }
         sidebarOpen = false;
         toolsOpen = false;
     }

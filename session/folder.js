@@ -5,7 +5,8 @@ const root = Gio.File.new_for_path(GLib.get_home_dir());
 const flags = Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS;
 const folder = Gio.FileType.DIRECTORY;
 const state = Gio.File.new_for_path(GLib.get_user_state_dir()).get_child('SpacesOS');
-const record = state.get_child('files.json');
+const candidate = GLib.getenv('SPACES_KWIN') === '1';
+function sharedOnly(q) { return candidate && q.context !== 'home'; }
 const fixture = state.get_child('files-fixture');
 const attrs = 'standard::name,standard::display-name,standard::type,standard::is-hidden,' +
     'standard::fast-content-type,standard::size,access::can-read,unix::device,unix::inode,' +
@@ -104,13 +105,16 @@ function places() {
 }
 
 const reference = ({id, key, space}) => ({id, key, space});
-function library() {
-    return record.query_exists(null) ? readJson(record) : {favourites: [], recent: []};
+function library(q) {
+    const record = state.get_child(sharedOnly(q) ? "shared-files.json" : "files.json");
+    const data = record.query_exists(null) ? readJson(record) : {favourites: [], recent: []};
+    return { ...data, record };
 }
 
 function save(data) {
     GLib.mkdir_with_parents(state.get_path(), 0o700);
-    record.replace_contents(JSON.stringify(data), null, false,
+    const {record, ...collections} = data;
+    record.replace_contents(JSON.stringify(collections), null, false,
         Gio.FileCreateFlags.PRIVATE | Gio.FileCreateFlags.REPLACE_DESTINATION, null);
 }
 
@@ -147,6 +151,7 @@ function inHome() {
 }
 
 function launch(row) {
+    if (candidate) throw Error('External applications are unavailable in the candidate');
     if (!inHome()) throw Error('Inactive Home');
     if (row.directory || row.space !== 'home' ||
         /desktop|executable|shellscript|sharedlib/.test(row.mime)) throw Error('No handler');
@@ -167,6 +172,7 @@ function use(data,row) {
 
 function action(q, data) {
     if (q.op === 'external') {
+        if (candidate) throw Error('External applications are unavailable in the candidate');
         if (q.context !== 'home' || q.location !== 'home' || !inHome()) throw Error('Not Home');
         const path = resolve(q.relative, q.location);
         Gio.Subprocess.new(['nautilus', '--new-window', path.get_uri()],
@@ -225,7 +231,11 @@ function action(q, data) {
 }
 
 function snapshot(q) {
-    const data = library();
+    const restricted = sharedOnly(q);
+    if (restricted && (q.context !== 'ithos' || q.location !== 'ithos'
+        || [q.ref, q.preview, ...(q.validate || [])].some(ref => ref && ref.space !== 'ithos')))
+        throw Error('Inactive Space');
+    const data = library(q);
     const access = grant();
     let extra = {}, rows = [], unavailable = false;
     try { extra = action(q,data); } catch (_) {
@@ -241,7 +251,7 @@ function snapshot(q) {
         } catch (_) { extra.clearPreview = true; }
     }
     if (q.validate) extra.validated = validRefs(q.validate);
-    return {...extra, entries: rows, unavailable, places: places(), fixture: !!access,
+    return {...extra, entries: rows, unavailable, places: restricted ? [] : places(), fixture: !!access,
         recent: validRefs(data.recent), favourites: validRefs(data.favourites), shared: shared(access)};
 }
 
@@ -249,7 +259,7 @@ function snapshot(q) {
 let searchSource = 0;
 function search(q) {
     const pending = [];
-    for (const space of ['home','ithos']) {
+    for (const space of sharedOnly(q) ? ['ithos'] : ['home','ithos']) {
         if ((!q.here || q.context === space) && (space === 'home' || grant())) pending.push([space,'']);
     }
     const rows = [], needle = q.query.toLocaleLowerCase();

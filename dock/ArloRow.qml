@@ -32,7 +32,8 @@ Item {
         bottomOffset: row.inset - row.y + row.dockState.profile - row.height
         visible: row.materialOpacity > 0
         opacity: row.materialOpacity
-        tint: row.profile.tint; outline: row.profile.outline; shadowColor: row.profile.shadow
+        material: row.dockState.materials?.paint("arlo") ?? null
+        tint: row.dockState.materials ? "#323232" : row.profile.tint; outline: row.profile.outline; shadowColor: row.profile.shadow
     }
 
     Image {
@@ -159,7 +160,8 @@ Item {
         }
         background: Rectangle {
             radius: 8
-            color: nextAction.hovered ? "#45ffffff" : "#25000000"
+            color: row.dockState.materials
+                ? (nextAction.hovered ? "#99000000" : "#55000000") : (nextAction.hovered ? "#45ffffff" : "#25000000")
             border.width: nextAction.visualFocus ? 1 : 0; border.color: "white"
         }
     }

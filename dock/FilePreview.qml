@@ -43,7 +43,7 @@ Rectangle {
                 Image { anchors.centerIn: parent; source: view.favourite ? "assets/manager/starred.svg" : "assets/manager/star.svg" }
                 onClicked: view.files.request("star",view.row)
             }
-            ControlButton { text: qsTr("Open ↗"); visible: view.files.desktop.personal && view.row?.space === "home"; onClicked: view.files.open(view.row) }
+            ControlButton { text: qsTr("Open ↗"); visible: !view.files.desktop.kwin && view.files.desktop.personal && view.row?.space === "home"; onClicked: view.files.open(view.row) }
             ControlButton {
                 visible: view.compact; width: 32; fill: "#171717"
                 Accessible.name: qsTr("Expand into Files")
