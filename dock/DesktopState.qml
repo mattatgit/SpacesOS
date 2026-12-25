@@ -20,6 +20,7 @@ DockState {
     readonly property ChatClient chatClient: ChatClient { desktop: desktop }
     chatRunning: chatClient.available
     readonly property AppCatalogue catalogue: AppCatalogue { desktop: desktop }
+    pinEditor: catalogue
     applications: catalogue.pins.map(toolIcon)
     property string managerMode: ""
     property bool launchError: false

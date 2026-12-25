@@ -53,11 +53,12 @@ ShellRoot {
         implicitHeight: dock.implicitHeight
         exclusiveZone: dock.currentDock.height + dock.edgeInset
         WlrLayershell.namespace: "spaces-dock"
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+        WlrLayershell.keyboardFocus: dock.dragging ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
         color: "transparent"
         mask: Region {
             item: dock.currentDock
             Region { item: dock.activityTarget }
+            Region { item: dock.undoTarget }
             Region { item: dock.requestTarget }
             Region { item: dock.replyTarget }
             Region {

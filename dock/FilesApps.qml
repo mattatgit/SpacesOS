@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import Quickshell
+import "DockProfiles.js" as Profiles
 
 Rectangle {
     id: manager
@@ -48,7 +49,8 @@ Rectangle {
     }
     Component.onCompleted: Qt.callLater(enterMode)
     Keys.onEscapePressed: {
-        if (active.query) active.query = "";
+        if (targetDock.editing) targetDock.cancel();
+        else if (active.query) active.query = "";
         else dismiss();
     }
     Shortcut { sequence: "Ctrl+F"; enabled: manager.visible; onActivated: manager.active.focusSearch() }
@@ -143,6 +145,7 @@ Rectangle {
     }
     BrowserPane {
         id: installed
+        pinTarget: targetDock
         desktop: manager.desktop; apps: true
         x: manager.contentLeft; y: manager.inset; width: manager.width - x - manager.rightGap; height: nav.height
         factor: manager.scaleFactor
@@ -173,5 +176,23 @@ Rectangle {
         width: 36; height: 36; pixels: 23; centred: true
         text: "×"; Accessible.name: qsTr("Close"); family: manager.family
         onClicked: manager.dismiss()
+    }
+    DockSurface {
+        visible: targetDock.visible
+        anchors.fill: targetDock
+        readonly property var profile: Profiles.atHeight(manager.desktop.profile)
+        tint: profile.tint; outline: profile.outline; shadowColor: profile.shadow
+    }
+    ToolsDock {
+        id: targetDock
+        visible: editing && manager.apps
+        onEditingChanged: if (!editing && manager.apps) installed.focusSearch()
+        dockState: manager.desktop
+        tooltipFont: manager.family
+        returnHovered: false
+        width: Math.min(implicitWidth, manager.width - 16)
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 8
     }
 }

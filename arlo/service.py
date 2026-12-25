@@ -11,13 +11,15 @@ import sys
 import threading
 
 from provider import propose
-from store import Store
+from store import Store, TOOLS
+from tools import Catalogue
 
 
 class Service:
     def __init__(self, store, events):
         self.store = store
         self.events = events
+        self.catalogue = None
         self.home = False
         self.epoch = 0
         self.serial = 0
@@ -165,6 +167,7 @@ class Service:
         self.serial = msg.get("serial", 0)
         op = msg.get("action")
         if op == "context":
+            self.catalogue = None
             self.home = msg.get("space") == "home"
             self.epoch = msg["epoch"]
             return
@@ -174,6 +177,24 @@ class Service:
             return
         if not self.home or msg.get("epoch") != self.epoch:
             raise ValueError("Arlo is available in Home.")
+        if op == "catalogue":
+            self.catalogue = Catalogue(msg) if msg["generation"] else None
+            return
+        if op in ("pin", "undoPin"):
+            if not self.catalogue or msg["generation"] != self.catalogue.generation:
+                raise ValueError("Apps have changed. Try again.")
+            with self.store.transaction():
+                if op == "undoPin":
+                    self.store.restore(TOOLS, msg["revision"])
+                else:
+                    self.catalogue.edit(
+                        self.store,
+                        msg["revision"],
+                        msg["app"],
+                        msg["edit"],
+                        msg.get("before"),
+                    )
+            return
         if op in ("connect", "register", "disconnect"):
             if self.connecting or bool(self.account.key) != (op == "disconnect"):
                 raise ValueError("Check the current connection.")

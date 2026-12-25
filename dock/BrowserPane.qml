@@ -11,6 +11,7 @@ Item {
     required property string title
     required property bool busy
     required property bool failed
+    property Item pinTarget: null
     property bool canGoUp: false
     property bool list: false
     property string category: ""
@@ -37,7 +38,7 @@ Item {
         grid.positionViewAtIndex(grid.currentIndex, GridView.Contain);
     }
     function open(index: int): void {
-        if (!visible || !desktop.personal || !desktop.managerMode || failed || busy || !results[index]) return;
+        if (pinTarget?.editing || !visible || !desktop.personal || !desktop.managerMode || failed || busy || !results[index]) return;
         grid.currentIndex = index;
         chosen(results[index]);
     }
@@ -206,11 +207,13 @@ Item {
                 horizontalAlignment: pane.list ? Text.AlignRight : Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
             }
-            MouseArea {
+            PinPointer {
                 id: pointer
-                anchors.fill: parent; hoverEnabled: true
-                onClicked: pane.open(cell.index)
-                ToolTip.visible: containsMouse && (caption.truncated || (!pane.apps && !cell.modelData.directory))
+                targetDock: pane.pinTarget
+                fromApps: true
+                entry: pane.apps ? pane.desktop.toolIcon(cell.modelData) : null
+                onClicked: if (!moved) pane.open(cell.index)
+                ToolTip.visible: !pressed && containsMouse && (caption.truncated || (!pane.apps && !cell.modelData.directory))
                 ToolTip.delay: 650
                 ToolTip.text: cell.modelData.name.replace(/&/g, "&amp;").replace(/</g, "&lt;") + (!pane.apps && !cell.modelData.directory ? qsTr(" · Show in Files") : "")
             }

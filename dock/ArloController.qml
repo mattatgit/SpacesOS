@@ -5,6 +5,10 @@ import Quickshell.Io
 QtObject {
     id: arlo
     required property bool personal
+    property var pins: null
+    property int pinRevision: -1
+    property bool pinUndo: false
+    signal contextReady()
     property bool cloud: false
     property bool connected: false
     property bool connecting: false
@@ -37,6 +41,9 @@ QtObject {
     }
     function changeContext(): void {
         ++epoch;
+        pins = null;
+        pinRevision = -1;
+        pinUndo = false;
         opened = false;
         cloud = connected = connecting = registered = matching = false;
         notice = "";
@@ -44,6 +51,7 @@ QtObject {
         tasks = []; threads = []; draft = ""; threadId = 0;
         error = personal && stopped ? offlineMessage : "";
         send("context", {space: personal ? "home" : "unavailable"});
+        if (personal && online) contextReady();
     }
     onPersonalChanged: changeContext()
     function selectConversation(id: int, chat = false) {
@@ -83,10 +91,16 @@ QtObject {
         if (!online) {
             online = true;
             send("context", {space: personal ? "home" : "unavailable"});
+            if (personal) contextReady();
             if (pendingNew) selectConversation(0);
             return;
         }
         if (data.epoch !== epoch || !personal || data.thread === undefined || data.serial < selectionSerial) return;
+        if (data.pinRevision !== pinRevision) {
+            pins = data.pins;
+            pinRevision = data.pinRevision;
+        }
+        pinUndo = data.pinUndo;
         cloud = data.cloud;
         connected = data.connected;
         connecting = data.connecting;

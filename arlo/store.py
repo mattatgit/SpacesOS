@@ -1,10 +1,12 @@
 """Transactional, user-private storage for the personal shell preference and activity."""
 
 from contextlib import contextmanager
+import json
 import os
 from pathlib import Path
 import sqlite3
 
+TOOLS = "home/tools"
 SCOPE = "personal-shell/dock-height"
 
 
@@ -23,6 +25,9 @@ class Store:
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA foreign_keys=ON")
         self.db.executescript("""
+            CREATE TABLE IF NOT EXISTS controls (
+              scope TEXT PRIMARY KEY, value TEXT NOT NULL, revision INTEGER NOT NULL,
+              previous TEXT, task INTEGER);
             CREATE TABLE IF NOT EXISTS preference (
               id INTEGER PRIMARY KEY CHECK(id=1), height INTEGER NOT NULL, revision INTEGER NOT NULL);
             INSERT OR IGNORE INTO preference VALUES (1,64,0);
@@ -122,6 +127,40 @@ class Store:
             self.db.rollback()
             raise
 
+    def control(self, scope, default=None):
+        row = self.db.execute(
+            "SELECT * FROM controls WHERE scope=?", (scope,)
+        ).fetchone()
+        if not row:
+            return default, 0, None
+        return json.loads(row["value"]), row["revision"], row["task"]
+
+    def change(self, scope, value, previous, task=None, *, undo=False):
+        self.db.execute(
+            """
+            INSERT INTO controls VALUES (?, ?, 1, ?, ?)
+            ON CONFLICT(scope) DO UPDATE SET value=excluded.value, revision=revision+1,
+            previous=excluded.previous, task=excluded.task
+        """,
+            (scope, json.dumps(value), None if undo else json.dumps(previous), task),
+        )
+        return self.control(scope)[1]
+
+    def restore(self, scope, revision):
+        row = self.db.execute(
+            "SELECT * FROM controls WHERE scope=? AND revision=? AND previous IS NOT NULL",
+            (scope, revision),
+        ).fetchone()
+        if not row:
+            raise ValueError("That setting has changed. Check its current value.")
+        previous = json.loads(row["previous"])
+        self.change(scope, previous, None, undo=True)
+        if row["task"]:
+            self.db.execute(
+                "UPDATE tasks SET state='undone' WHERE id=?", (row["task"],)
+            )
+        return previous
+
     def preference(self):
         return self.db.execute("SELECT height,revision FROM preference").fetchone()
 
@@ -162,6 +201,17 @@ class Store:
         data = {"height": pref["height"], "revision": pref["revision"]}
         if thread is None:
             return data
+        pins, revision, _ = self.control(TOOLS)
+        data.update(
+            pins=pins,
+            pinRevision=revision,
+            pinUndo=bool(
+                self.db.execute(
+                    "SELECT 1 FROM controls WHERE scope=? AND previous IS NOT NULL",
+                    (TOOLS,),
+                ).fetchone()
+            ),
+        )
         data["thread"] = thread
         data["cloud"] = bool(self.account(thread))
         data["draft"] = self.db.execute(

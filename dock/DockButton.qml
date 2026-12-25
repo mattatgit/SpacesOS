@@ -11,7 +11,7 @@ AbstractButton {
     property Item tooltipLayer
     property real tooltipOffset: 0
     property bool selected: false
-    readonly property bool tooltipVisible: hovered || visualFocus || notice.length > 0
+    property bool tooltipVisible: hovered || visualFocus || notice.length > 0
 
     signal moveFocus(int step)
 

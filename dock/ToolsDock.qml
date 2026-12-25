@@ -6,16 +6,70 @@ Item {
     required property DockState dockState
     required property string tooltipFont
     required property bool returnHovered
+    readonly property var editor: dockState.pinEditor
+    property Item owner: null
+    property var dragged: null
+    property bool external: false
+    property string token
+    property point pointer
+    readonly property bool editing: !!dragged
+    readonly property int sourceIndex: editing ? dockState.applications.findIndex(a => a.id === dragged.id) : -1
+    readonly property int slots: pinCount + (editing && sourceIndex < 0 ? 1 : 0)
+    readonly property bool overRow: editing && pointer.y >= 0 && pointer.y < hitHeight
+    readonly property bool removing: overRow && !external && pointer.x >= pinBoundary(slots) + gap
+        && pointer.x <= width
+    readonly property int destination: !overRow || pointer.x < pinBoundary(0) - gap / 2
+        || pointer.x > pinBoundary(slots) + gap / 2 ? -1
+        : Math.max(0, Math.min(slots - 1, Math.floor((pointer.x - pinBoundary(0)) / slotWidth)))
+    function begin(area, key, app, fromApps) {
+        if (!editor?.ready || editor.editToken !== key || !dockState.personalTools) return;
+        token = key;
+        external = fromApps;
+        owner = area;
+        dragged = app;
+        forceActiveFocus(Qt.MouseFocusReason);
+    }
+    function track(p): void { pointer = mapFromItem(null, p.x, p.y); }
+    function cancel(): void {
+        const wasEditing = editing;
+        owner = null;
+        dragged = null;
+        if (wasEditing && visible && !external) focusFirst();
+    }
+    function drop(): void {
+        const index = destination;
+        const bin = removing;
+        const id = dragged.id;
+        const before = dockState.applications.filter(a => a.id !== id)[index]?.id ?? null;
+        cancel();
+        if (bin || index >= 0) editor.commit(token, id, bin, before);
+    }
+    function position(i: int): real {
+        if (i === -1) return inset;
+        if (i === pinCount) return pinBoundary(slots) + gap;
+        if (destination < 0 || i === sourceIndex) return pinBoundary(i);
+        const compact = i - (sourceIndex >= 0 && i > sourceIndex ? 1 : 0);
+        return pinBoundary(compact + (compact >= destination ? 1 : 0));
+    }
+    Keys.onEscapePressed: event => {
+        event.accepted = editing;
+        if (editing) cancel();
+    }
+    onVisibleChanged: if (!visible) cancel()
+    Connections {
+        target: dock.editor
+        function onEditTokenChanged(): void { dock.cancel(); }
+    }
     readonly property real inset: height * 0.094
     readonly property real gap: height * 0.1875
-    readonly property real slotWidth: Math.min(height * 0.8125, (width - 2 * (inset + gap)) / buttons.count)
-    readonly property real iconSize: Math.min(slotWidth - 4, height * 0.625)
+    readonly property real slotWidth: Math.min(height * 0.8125, (width - 2 * (inset + gap)) / (slots + 2))
+    readonly property real iconSize: Math.max(1, Math.min(slotWidth - 4, height * 0.625))
     readonly property int hitHeight: Math.ceil((height + iconSize) / 2)
     readonly property int pinCount: dockState.applications.length
-    implicitWidth: 2 * (inset + gap) + (pinCount + 2) * height * 0.8125
+    implicitWidth: 2 * (inset + gap) + (slots + 2) * height * 0.8125
     implicitHeight: dockState.profile
     function focusFirst(): void { buttons.itemAt(0)?.forceActiveFocus(Qt.OtherFocusReason); }
-    // Insertion boundaries, including the empty range, for the later pin editor.
+    // Slot geometry is independent of animated button positions.
     function pinBoundary(index: int): real { return inset + gap + (index + 1) * slotWidth; }
 
     Item { id: tips; z: 1; width: parent.width; anchors.bottom: parent.top; anchors.bottomMargin: 8 }
@@ -24,7 +78,7 @@ Item {
         DockDivider {
             required property int index
             dockState: dock.dockState
-            centerX: index ? dock.pinBoundary(dock.pinCount) + dock.gap / 2 : dock.pinBoundary(0) - dock.gap / 2
+            centerX: index ? dock.pinBoundary(dock.slots) + dock.gap / 2 : dock.pinBoundary(0) - dock.gap / 2
             source: "assets/" + Profiles.atHeight(dock.height).divider
         }
     }
@@ -39,10 +93,23 @@ Item {
             required property var modelData
             readonly property bool bin: index === dock.pinCount + 1
             objectName: index === 0 ? "apps-grid" : bin ? "tools-bin" : "launch-" + modelData.id
-            x: index === 0 ? dock.inset : dock.pinBoundary(index - 1) + (bin ? dock.gap : 0)
+            x: dock.position(index - 1)
+            Behavior on x {
+                enabled: dock.editing && !dock.dockState.reducedMotion
+                NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
+            }
+            opacity: dock.editing && index > 0 && index - 1 === dock.sourceIndex ? 0 : 1
+            PinPointer {
+                enabled: !!dock.editor && button.index > 0 && !button.bin
+                targetDock: dock
+                entry: button.modelData
+                onClicked: if (!moved) button.click()
+            }
             width: dock.slotWidth
             height: dock.hitHeight
-            label: modelData.name
+            label: bin && dock.removing ? qsTr("Remove from Tools") : modelData.name
+            notice: bin && dock.removing ? label : ""
+            tooltipVisible: dock.editing ? (bin && dock.removing) : hovered || visualFocus
             tooltipFont: dock.tooltipFont
             tooltipLayer: tips
             onClicked: {
@@ -69,7 +136,8 @@ Item {
                         GradientStop { position: 0; color: button.bin ? "transparent" : "#4df3f3f3" }
                         GradientStop { position: 1; color: button.bin ? "transparent" : "#4dc1c1c1" }
                     }
-                    border.color: button.visualFocus ? "white" : "transparent"
+                    border.color: button.bin && dock.removing ? "#d44937" : button.visualFocus ? "white" : "transparent"
+                    border.width: dock.removing ? 2 : 1
                     Image {
                         anchors.centerIn: parent
                         width: parent.width * (button.bin ? 0.9 : 0.8); height: width
@@ -82,5 +150,22 @@ Item {
                 }
             }
         }
+    }
+    Rectangle {
+        visible: dock.destination >= 0 || (dock.editing && !dock.pinCount)
+        x: dock.pinBoundary(Math.max(0, dock.destination)) + (dock.slotWidth - width) / 2
+        anchors.verticalCenter: parent.verticalCenter
+        width: dock.iconSize; height: width; radius: width / 5
+        color: "#22000000"; border.color: "#80ffffff"
+    }
+    Image {
+        visible: dock.editing
+        z: 3
+        x: dock.pointer.x - width / 2
+        y: dock.pointer.y - height / 2
+        width: dock.iconSize; height: width; mipmap: true
+        opacity: dock.removing ? 0.45 : 0.86
+        source: dock.dragged?.icon ?? ""
+        fillMode: Image.PreserveAspectFit
     }
 }

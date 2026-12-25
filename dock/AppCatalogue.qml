@@ -10,7 +10,18 @@ Process {
     readonly property var installed: desktop.personal
         ? Tools.installed(snapshot.entries, desktop.loginSession) : []
     // Home defaults are local to this user. An explicit empty order is valid.
-    property var pinOrder: null
+    readonly property var pinOrder: desktop.arlo.pins
+    function publish(): void {
+        if (!desktop.personal || !desktop.arlo?.online) return;
+        desktop.arlo.send("catalogue", {generation: snapshot.revision,
+            entries: installed.map(app => ({id: app.id, name: app.name})),
+            defaults: Tools.homeDefaults(installed, desktop.loginSession)});
+    }
+    onSnapshotChanged: Qt.callLater(publish)
+    readonly property Connections serviceEvents: Connections {
+        target: catalogue.desktop.arlo
+        function onContextReady(): void { Qt.callLater(catalogue.publish); }
+    }
     readonly property var pins: desktop.personal ? Tools.pins(installed,
         pinOrder ?? Tools.homeDefaults(installed, desktop.loginSession), desktop.loginSession) : []
     readonly property bool ready: !!snapshot.revision
@@ -19,6 +30,19 @@ Process {
     running: desktop.personal && desktop.initialized
     function retry(): void {
         if (desktop.personal && !running) running = Qt.binding(() => desktop.personal && desktop.initialized);
+    }
+    function commit(token, id, remove, before) {
+        if (!desktop.personal || !ready || !desktop.arlo.online || token !== editToken
+            || !installed.some(a => a.id === id)) return;
+        desktop.arlo.send("pin", {generation: snapshot.revision, revision: desktop.arlo.pinRevision,
+            app: id, edit: remove ? "remove" : "place", before});
+        desktop.managerMode = "";
+        desktop.toolsOpen = true;
+    }
+    readonly property string editToken: snapshot.revision + "/" + desktop.arlo.epoch + "/" + desktop.arlo.pinRevision
+    function undo(): void {
+        if (desktop.personal && ready && desktop.arlo.pinUndo)
+            desktop.arlo.send("undoPin", {generation: snapshot.revision, revision: desktop.arlo.pinRevision});
     }
     function launch(id: string): void {
         if (!running || !desktop.personal || !ready || !installed.some(a => a.id === id)) return;
