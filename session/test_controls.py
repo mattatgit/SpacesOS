@@ -77,6 +77,19 @@ class ControlTests(unittest.TestCase):
                 controls.adjust(op, value, [])
         self.assertEqual(call.call_count, 2)
 
+    @patch("system_controls.levels")
+    @patch("system_controls.run")
+    def test_switch_only_the_validated_default(self, call, levels):
+        devices = [{"id": "42", "serial": "146"}]
+        levels.return_value = {"outputs": devices}
+        controls.adjust("output", "42", devices)
+        call.assert_called_once_with("wpctl", "set-default", "42")
+        # PipeWire can reuse a disappeared output's numeric node ID.
+        levels.return_value = {"outputs": [{"id": "42", "serial": "149"}]}
+        with self.assertRaises(ValueError):
+            controls.adjust("output", "42", devices)
+        self.assertEqual(call.call_count, 1)
+
     def test_network_profile(self):
         ap = Mock()
         ap.get_ssid.return_value = controls.GLib.Bytes.new(b"Studio")

@@ -66,6 +66,8 @@ def adjust(op, value, outputs):
             for s in levels()["outputs"]
         ):
             raise ValueError
+        # WirePlumber re-links active default followers on this change.
+        # Forcing individual target.object values would override app routing.
         run("wpctl", "set-default", value)
     elif op == "mute":
         run("wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle")

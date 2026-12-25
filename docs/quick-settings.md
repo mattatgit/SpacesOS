@@ -4,7 +4,11 @@ In a Spaces login, open the sliders immediately left of the clock in Home. Click
 
 - Select Wi-Fi to see connected, saved and other access points. Click a connected network to disconnect. Select a saved profile to reconnect or enter a new personal network’s password. Use Wi-Fi settings for enterprise networks or complex credentials.
 - Select Bluetooth to discover nearby devices, connect, disconnect or pair. Compare codes on both devices before accepting. Stop ends this client’s discovery. Battery readings depend on the device.
-- Click Sound for outputs. The selected PipeWire default applies to new streams. Existing streams can retain a per-app route. Use Sound settings for those. Mute is independent of the volume slider. Display opens advanced display settings. The brightness slider stops at 1% to avoid a black screen.
+- Click Sound for outputs. Selecting an output changes the WirePlumber default. The shipped policy moves active default-following streams. Apps with an explicit route can stay on their chosen device. Use Sound settings for those. Mute is independent of the volume slider. Display opens advanced display settings. The brightness slider previews the value and writes the backlight once on release, with a 1% floor. Volume keys adjust by two percentage points.
+
+## Menu bar status
+
+The login tracks the default PipeWire sink and the UPower display battery directly through Quickshell. The two neutral indicators can remain visible when leaving Home. The panel worker, network names, Bluetooth device names and credentials stay out of the persistent bar. Outside Home, private controls need an independently local surface excluded from guest and broadcast views, with host ownership checks on each action and a policy for screen sharing and lock transitions.
 
 ## Integration
 

@@ -85,6 +85,16 @@ DockState {
     property bool sidebarOpen: false
     property bool quickOpen: false
     readonly property bool simulatedControls: Quickshell.env("SPACES_CONTROLS_FIXTURE") === "1"
+    property int sampleVolume: 48
+    property bool sampleMuted: false
+    readonly property Loader indicators: Loader {
+        active: desktop.loginSession && !desktop.simulatedControls
+        sourceComponent: HardwareStatus {}
+    }
+    readonly property int volume: simulatedControls ? sampleVolume : indicators.item?.volume ?? -1
+    readonly property bool muted: simulatedControls ? sampleMuted : !!indicators.item?.muted
+    readonly property int charge: simulatedControls ? 74 : indicators.item?.charge ?? -1
+    readonly property bool charging: simulatedControls || !!indicators.item?.charging
     readonly property bool controlsAvailable: personal && independent && (loginSession || simulatedControls)
     onControlsAvailableChanged: if (!controlsAvailable) quickOpen = false
     function toggleControls(): void {

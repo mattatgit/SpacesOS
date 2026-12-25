@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Effects
 import Quickshell
 
 Rectangle {
@@ -260,6 +261,22 @@ Rectangle {
             }
         }
     }
+    component StatusIcon: BarButton {
+        id: statusIcon
+        required property string symbol
+        visible: bar.desktop.independent && (bar.desktop.loginSession || bar.desktop.simulatedControls)
+        width: 26
+        enabled: bar.desktop.controlsAvailable
+        onActivated: bar.desktop.toggleControls()
+        contentItem: Item {
+            Image {
+                anchors.centerIn: parent; width: 17; height: 17
+                source: "file://" + Quickshell.env("SPACES_CURSOR_PATH") + "/Adwaita/symbolic/status/" + statusIcon.symbol + "-symbolic.svg"
+                layer.enabled: true
+                layer.effect: MultiEffect { brightness: 1 }
+            }
+        }
+    }
     SystemClock { id: clock; precision: SystemClock.Minutes }
     Row {
         anchors.right: parent.right; anchors.rightMargin: 7
@@ -269,6 +286,20 @@ Rectangle {
             visible: bar.desktop.candidate
             text: qsTr("Candidate · Return to Spaces")
             onClicked: bar.exitSession()
+        }
+        StatusIcon {
+            readonly property int level: bar.desktop.volume
+            symbol: "audio-volume-" + (bar.desktop.muted || level <= 0 ? "muted" : level < 34 ? "low" : level < 67 ? "medium" : "high")
+            Accessible.name: level < 0 ? qsTr("Sound unavailable") : bar.desktop.muted ? qsTr("Muted") : qsTr("Volume %1%").arg(level)
+            opacity: level < 0 ? 0.48 : 1
+        }
+        StatusIcon {
+            readonly property int level: Math.max(-1, Math.min(100, bar.desktop.charge))
+            readonly property int bucket: level === 100 ? 100 : 10*Math.floor(level/10)
+            symbol: level < 0 ? "battery-missing" : "battery-level-" + bucket
+                + (bar.desktop.charging ? (bucket === 100 ? "-charged" : "-charging") : "")
+            Accessible.name: level < 0 ? qsTr("Battery unavailable")
+                : (bar.desktop.charging ? qsTr("Charging, %1%") : qsTr("Battery %1%")).arg(level)
         }
         BarButton {
             objectName: "quickSettings"

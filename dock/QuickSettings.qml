@@ -18,6 +18,8 @@ Rectangle {
     width: 232; height: 264; radius: 8; color: "#faffffff"; clip: true
     SystemControls {
         id: service
+        onVolumeChanged: if (panel.desktop.simulatedControls && volume >= 0) panel.desktop.sampleVolume = volume
+        onMutedChanged: if (panel.desktop.simulatedControls) panel.desktop.sampleMuted = muted
         onBluetoothChanged: if (bluetooth && panel.page === "bluetooth") discover(true)
         onWifiChanged: if (wifi && panel.page === "wifi") scan()
     }
@@ -96,7 +98,19 @@ Rectangle {
     component Level: Rectangle {
         id: level
         required property bool sound
-        readonly property int reading: sound ? service.volume : service.brightness
+        readonly property int reading: sound ? (panel.desktop.volume >= 0 ? panel.desktop.volume : service.volume) : service.brightness
+        property real displayed: slider.visualPosition
+        Behavior on displayed {
+            enabled: panel.motion && !slider.pressed
+            NumberAnimation { duration: 95; easing.type: Easing.OutCubic }
+        }
+        function flush() {
+            update.stop();
+            if (pending < 0) return;
+            if (sound) service.setVolume(pending);
+            else if (pending !== reading) service.setBrightness(pending);
+            settle.restart();
+        }
         property int pending: -1
         width: 216; height: 56; radius: 16; color: "#f3f3f3"
         Choice {
@@ -116,14 +130,10 @@ Rectangle {
             onClicked: service.mute()
         }
         Timer {
-            id: update; interval: 65
-            onTriggered: {
-                if (level.sound) service.setVolume(level.pending);
-                else service.setBrightness(level.pending);
-                settle.restart();
-            }
+            id: update; interval: 45
+            onTriggered: level.flush()
         }
-        Timer { id: settle; interval: 480; onTriggered: if (!slider.pressed) level.pending = -1 }
+        Timer { id: settle; interval: 950; onTriggered: if (!slider.pressed) level.pending = -1 }
         Slider {
             id: slider
             x: 8; y: 24; width: 200; height: 24; padding: 0
@@ -131,18 +141,29 @@ Rectangle {
             enabled: level.reading >= 0
             value: level.pending >= 0 ? level.pending : Math.max(0, level.reading)
             Accessible.name: level.sound ? qsTr("Volume") : qsTr("Brightness")
-            onMoved: { level.pending = Math.round(value); if (!update.running) update.start(); }
-            onPressedChanged: if (!pressed && level.pending >= 0) settle.restart()
+            // A drag previews continuously but commits one backlight change.
+            // Keep volume responsive and flush the last sample on release.
+            onMoved: {
+                level.pending = Math.round(value);
+                if ((level.sound || !pressed) && !update.running) update.start();
+            }
+            onPressedChanged: if (!pressed) level.flush()
+            Connections {
+                target: level
+                function onReadingChanged(): void {
+                    if (!slider.pressed && level.reading === level.pending) level.pending = -1;
+                }
+            }
             background: Rectangle {
                 color: "white"; radius: 12; height: 24; width: slider.width
                 border.color: slider.visualFocus ? "#9ea39e" : "transparent"
                 Rectangle {
                     x: 8; y: 8; width: 184; height: 8; radius: 4; color: "#fafafa"; border.color: "#ebebeb"
-                    Rectangle { width: parent.width * slider.visualPosition; height: 8; radius: 4; color: "#171717" }
+                    Rectangle { width: parent.width * level.displayed; height: 8; radius: 4; color: "#171717" }
                 }
             }
             handle: Rectangle {
-                width: 16; height: 16; radius: 8; y: 4; x: slider.visualPosition * 184
+                width: 16; height: 16; radius: 8; y: 4; x: level.displayed * 184
                 color: "white"; border.color: "#ebebeb"
                 Rectangle { anchors.centerIn: parent; width: 8; height: 8; radius: 4; color: slider.enabled ? "#17b239" : "#9ea39e" }
             }
@@ -222,7 +243,7 @@ Rectangle {
                         }
                         LabelText {
                             anchors.right: parent.right; anchors.rightMargin: 8; height: 40; color: "#757d78"
-                            text: panel.wifi ? (entry.item.signal ?? 0) + "%" : entry.item.battery >= 0 ? entry.item.battery + "%" : ""
+                            text: panel.page === "bluetooth" && entry.item.battery >= 0 ? entry.item.battery + "%" : ""
                         }
                         Image {
                             x: 159; y: 14; width: 12; height: 12; opacity: 0.6
