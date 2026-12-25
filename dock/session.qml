@@ -107,5 +107,28 @@ ShellRoot {
         color: "transparent"
         SpaceSidebar { id: sidebar; anchors.fill: parent; desktop: desktop }
     }
+    PanelWindow {
+        id: quick
+        readonly property DesktopState owner: desktop
+        screen: wallpaper.screen
+        anchors { top: true; right: true; bottom: true; left: true }
+        exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.namespace: "spaces-quick-settings"
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+        visible: desktop.quickOpen && desktop.controlsAvailable
+        color: "transparent"
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            onClicked: desktop.quickOpen = false
+        }
+        Loader {
+            active: quick.visible
+            anchors.top: parent.top; anchors.topMargin: 64
+            anchors.right: parent.right; anchors.rightMargin: 16
+            sourceComponent: QuickSettings { desktop: quick.owner }
+        }
+    }
     ManagerWindow { screen: wallpaper.screen; desktop: desktop }
 }

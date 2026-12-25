@@ -145,8 +145,8 @@ Rectangle {
                     : mark.workspaceActions.concat([
                     [qsTr("Screenshot…"), "screenshots"],
                     [qsTr("Open Spaces Candidate"), "candidate", bar.desktop.personal],
-                    [qsTr("Network & Wi-Fi"), "wifi"], [qsTr("Sound"), "audio"],
-                    [qsTr("Displays"), "displays"], [qsTr("Battery"), "battery"],
+                    [qsTr("Network & Wi-Fi"), "wifi", bar.desktop.personal], [qsTr("Sound"), "audio", bar.desktop.personal],
+                    [qsTr("Displays"), "displays", bar.desktop.personal], [qsTr("Battery"), "battery", bar.desktop.personal],
                     [qsTr("Trackpad…"), "trackpad", bar.desktop.personal],
                     [qsTr("Lock Screen"), "lock"]
                 ])
@@ -241,6 +241,26 @@ Rectangle {
             visible: bar.desktop.candidate
             text: qsTr("Candidate · Return to Spaces")
             onClicked: bar.exitSession()
+        }
+        BarButton {
+            objectName: "quickSettings"
+            width: 32
+            visible: bar.desktop.independent && (bar.desktop.loginSession || bar.desktop.simulatedControls)
+            enabled: bar.desktop.controlsAvailable
+            opacity: enabled ? 1 : 0.4
+            checked: bar.desktop.quickOpen
+            Accessible.name: qsTr("Quick Settings")
+            onActivated: bar.desktop.toggleControls()
+            contentItem: Item {
+                Repeater {
+                    model: 3
+                    Rectangle {
+                        required property int index
+                        x: 0; y: 10 + index * 6; width: 16; height: 1.4; radius: 1; color: "white"
+                        Rectangle { x: parent.index === 1 ? 3 : 9; y: -1.6; width: 5; height: 5; radius: 3; color: "white" }
+                    }
+                }
+            }
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter
