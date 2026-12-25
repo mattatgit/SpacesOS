@@ -279,7 +279,7 @@ Rectangle {
     readonly property var studio: desktop.studio
     readonly property var problem: desktop.chatClient.error ? desktop.chatClient : studio
     Rectangle {
-        visible: bar.desktop.personal && (studio.starting || studio.hidden || bar.problem.error.length > 0)
+        visible: bar.desktop.personal && (bar.desktop.launchError || studio.starting || studio.hidden || bar.problem.error.length > 0)
         anchors.centerIn: parent
         width: Math.min(parent.width - 16, message.implicitWidth + (actions.visible ? actions.width : 0) + 32)
         height: 38; radius: 9; color: "#28282f"
@@ -289,7 +289,8 @@ Rectangle {
             anchors.left: parent.left; anchors.leftMargin: 12
             anchors.right: parent.right; anchors.rightMargin: actions.visible ? actions.width + 12 : 12
             anchors.verticalCenter: parent.verticalCenter
-            text: bar.problem.error || (studio.stopping ? qsTr("Stopping Studio…")
+            text: bar.problem.error || (bar.desktop.launchError ? qsTr("Couldn’t open the application. Try again.")
+                : studio.stopping ? qsTr("Stopping Studio…")
                 : studio.hidden ? qsTr("Studio hidden · Resume in Tools")
                 : qsTr("Opening Studio…  ·  Super+Shift+R to return"))
             color: "white"; font: menuType.row; elide: Text.ElideRight

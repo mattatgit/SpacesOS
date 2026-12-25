@@ -1,28 +1,48 @@
-// The packaged Wayland client may include its profile directory in its ID.
+// Desktop IDs, per-person Home pins and observed window IDs are separate.
+// The packaged client may include its profile directory in its Wayland ID.
 function isClient(id, config) {
     return id === "chatgpt" || id === "chatgpt (" + config + "/Codex)";
 }
 
-function catalogue(entries, keepClient = false) {
-    const find = id => entries.find(entry => entry.id === id);
-    const result = [];
-    const client = find("chatgpt");
-    if (client || keepClient)
-        result.push({ id: "chatgpt", name: "ChatGPT", icon: client?.icon || "chatgpt" });
-    // Centaur deployments append a release label and have a stable, generated ID.
-    const inkpad = entries.find(entry => entry.id && /^Inkpad$/i.test(entry.name))
-        || entries.find(entry => /^org\.centaur\.App[0-9a-f]{32}$/.test(entry.id)
-            && /^Inkpad[ -].+/i.test(entry.name));
-    const available = [
-        find("org.gnome.Console"),
-        find("org.centaur.Gtk4"),
-        find("org.spacesos.filedrop") || find("LocalSend"),
-        find("org.gnome.Nautilus"),
-        inkpad
-    ];
-    for (const entry of available)
-        if (entry && !result.some(app => app.id === entry.id))
-            result.push({ id: entry.id, name: entry === inkpad ? "Inkpad" : entry.name,
-                icon: entry.icon, inkpad: entry === inkpad });
-    return result;
+const categoryNames = {
+    AudioVideo: "Media", Audio: "Audio", Video: "Video", Development: "Development",
+    Education: "Education", Game: "Games", Graphics: "Graphics", Network: "Internet",
+    Office: "Office", Science: "Science", Settings: "Settings", System: "System",
+    Utility: "Utilities", WebBrowser: "Browsers", TextEditor: "Text editors",
+    Email: "Email", InstantMessaging: "Messaging", FileManager: "File managers",
+    Security: "Security", Photography: "Photography", Player: "Media players"
+};
+
+function installed(entries, login) {
+    const rows = entries.map(entry => {
+        const inkpad = /^Inkpad$/i.test(entry.name)
+            || (/^org\.centaur\.App[0-9a-f]{32}$/.test(entry.id) && /^Inkpad[ -].+/i.test(entry.name));
+        const categories = (entry.categories || []).map(key => categoryNames[key]).filter(Boolean);
+        return { id: entry.id, name: inkpad ? "Inkpad" : entry.name, inkpad,
+            icon: entry.icon || "application-x-executable", categories: categories.length ? categories : ["Other"] };
+    });
+    if (login) rows.push({ id: "org.spacesos.Materials", name: "Materials Studio", categories: ["Graphics"] });
+    return rows.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+}
+
+function homeDefaults(rows, login) {
+    const inkpad = rows.find(app => app.inkpad);
+    const wormhole = rows.some(app => app.id === "org.spacesos.filedrop");
+    return [login && "chatgpt", "org.gnome.Console", "org.centaur.Gtk4",
+        wormhole ? "org.spacesos.filedrop" : "LocalSend", "org.gnome.Nautilus",
+        inkpad?.id, login && "org.spacesos.Materials"].filter(Boolean);
+}
+
+function pins(rows, ids, login) {
+    const lookup = new Map(rows.map(app => [app.id, app]));
+    // Preserve the retry path if the installed client temporarily disappears.
+    if (login && !lookup.has("chatgpt"))
+        lookup.set("chatgpt", { id: "chatgpt", name: "ChatGPT", icon: "chatgpt" });
+    return [...new Set(ids)].map(id => lookup.get(id)).filter(Boolean);
+}
+
+function filter(rows, query, category) {
+    const key = query.trim().toLocaleLowerCase();
+    return rows.filter(row => (!category || row.categories.includes(category))
+        && row.name.toLocaleLowerCase().includes(key));
 }

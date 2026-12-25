@@ -5,6 +5,11 @@ import "../PersonalTools.js" as PersonalTools
 TestCase {
     name: "PersonalTools"
 
+    function defaults(entries, login = false) {
+        const rows = PersonalTools.installed(entries, login);
+        return PersonalTools.pins(rows, PersonalTools.homeDefaults(rows, login), login);
+    }
+
     function test_installedApplications() {
         const browser = { id: "firefox", name: "Firefox", icon: "firefox" };
         const nativeClient = { id: "chatgpt", name: "ChatGPT", icon: "chatgpt" };
@@ -15,15 +20,30 @@ TestCase {
             { id: "org.centaur.Gtk4", name: "Centaur" },
             { id: "org.gnome.Nautilus", name: "Files" },
             { id: "com.example.Inkpad", name: "Inkpad", icon: "inkpad" }];
-        const tools = PersonalTools.catalogue(installed);
-        compare(tools.map(app => app.name), ["ChatGPT", "Console", "Centaur", "Wormhole", "Files", "Inkpad"]);
+        const tools = defaults(installed, true);
+        compare(tools.map(app => app.name), ["ChatGPT", "Console", "Centaur", "Wormhole", "Files", "Inkpad", "Materials Studio"]);
         compare(tools[0].id, "chatgpt");
         compare(tools[0].icon, "chatgpt");
-        compare(PersonalTools.catalogue([localSend])[0].id, "LocalSend");
-        compare(PersonalTools.catalogue([nativeClient])[0].id, "chatgpt");
-        compare(PersonalTools.catalogue([browser]).length, 0);
-        compare(PersonalTools.catalogue([browser], true)[0].id, "chatgpt");
-        compare(PersonalTools.catalogue([], true)[0].name, "ChatGPT");
+        compare(defaults([localSend])[0].id, "LocalSend");
+        compare(defaults([nativeClient], true)[0].id, "chatgpt");
+        compare(defaults([browser]).length, 0);
+        compare(defaults([browser], true)[0].id, "chatgpt");
+        compare(defaults([], true)[0].name, "ChatGPT");
+    }
+
+    function test_catalogueAndPinsAreIndependent() {
+        const rows = PersonalTools.installed([
+            {id:"firefox", name:"Firefox", categories:["WebBrowser", "Network"]},
+            {id:"chatgpt", name:"ChatGPT", categories:["Utility"]},
+            {id:"unlisted", name:"Unpinned Calculator", categories:["Utility", "GTK"]}
+        ], true);
+        compare(PersonalTools.pins(rows, [], true), []);
+        compare(PersonalTools.pins(rows, ["missing", "firefox", "firefox"], true).map(a=>a.id), ["firefox"]);
+        compare(PersonalTools.filter(rows, " CALC ", "Utilities").map(a=>a.id), ["unlisted"]);
+        compare(PersonalTools.filter(rows, "calc", "Browsers"), []);
+        compare(PersonalTools.filter(rows, "", "Browsers").map(a=>a.id), ["firefox"]);
+        compare(rows.map(a=>a.id), ["chatgpt", "firefox", "org.spacesos.Materials", "unlisted"]);
+        compare(PersonalTools.installed([], false), []);
     }
 
     function test_windowIdentity() {
@@ -36,10 +56,10 @@ TestCase {
 
     function test_deployedInkpad() {
         const app = { id: "org.centaur.App" + "a".repeat(32), name: "Inkpad Test", icon: "/app/icon.png" };
-        compare(PersonalTools.catalogue([app])[0].id, app.id);
-        verify(PersonalTools.catalogue([app])[0].inkpad);
-        compare(PersonalTools.catalogue([Object.assign({}, app, { id: "unrelated" })]).length, 0);
-        verify(PersonalTools.catalogue([Object.assign({}, app, { icon: "" })])[0].inkpad);
-        compare(PersonalTools.catalogue([{ id: "", name: "Inkpad" }]).length, 0);
+        compare(defaults([app])[0].id, app.id);
+        verify(defaults([app])[0].inkpad);
+        compare(defaults([Object.assign({}, app, { id: "unrelated" })]).length, 0);
+        verify(defaults([Object.assign({}, app, { icon: "" })])[0].inkpad);
+        compare(defaults([{ id: "", name: "Inkpad" }]).length, 0);
     }
 }

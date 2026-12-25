@@ -20,3 +20,7 @@ The images in this directory are individual Figma exports approved for the publi
 | `menu-spaces.svg`, `menu-sidebar.svg` | Approved white menu mark and Sidebar glyph from menu instance `3569:169864`; the Sidebar instance mirrors the glyph horizontally |
 
 Inter Tight is distributed under the [SIL Open Font License](fonts/OFL.txt).
+
+## Files and Apps
+
+The approved 2027 manager controls in `manager/` include the All Apps illustration, search, Installed, local storage, Bin and both view switcher states. The switcher buttons are native hit targets over the two exported control variants. The application catalogue supplies its own icons at runtime. Local file and folder illustrations use the packaged Adwaita theme. No desktop frames or example content are bundled.
