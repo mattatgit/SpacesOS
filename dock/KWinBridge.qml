@@ -8,6 +8,11 @@ Process {
     property var snapshot: ({windows:[], owner:"", focused:"", app:""})
     property string pending: ""
     property int failures: 0
+    property string launchError: ""
+    readonly property Timer clearError: Timer {
+        interval: 5500
+        onTriggered: bridge.launchError = ""
+    }
     command: ["python3","-B",Quickshell.shellPath("../session/kwin/adapter.py")]
     running: desktop.kwin && desktop.initialized
     stdinEnabled: true
@@ -45,7 +50,12 @@ Process {
     stdout: SplitParser {
         onRead: line => {
             const data = JSON.parse(line);
-            if (bridge.pending && bridge.pending !== data.space) return;
+            if (data.launchError) {
+                bridge.launchError = data.launchError;
+                bridge.clearError.restart();
+                return;
+            }
+            if (bridge.pending && !data.selected && bridge.pending !== data.space) return;
             bridge.pending = "";
             bridge.failures = 0;
             const d = bridge.desktop;

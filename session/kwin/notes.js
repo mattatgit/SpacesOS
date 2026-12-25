@@ -22,6 +22,16 @@ action.connect("activate", () => {
         GLib.file_set_contents(GLib.get_user_runtime_dir()+"/timestamps-"+pid, String(editor.buffer.get_line_count()-1));
 });
 actions.add_action(action);
+if (GLib.getenv("SPACES_CHECK")) {
+    // Exercise multiple toplevels sharing this exact process and bus owner.
+    const extra = new Gio.SimpleAction({name:"test-document"});
+    extra.connect("activate", () => {
+        const document = new Gtk.Window({title:"Notes", default_width:380, default_height:260});
+        document.add(new Gtk.TextView());
+        document.show_all();
+    });
+    actions.add_action(extra);
+}
 bus.export_action_group(path, actions);
 bus.export_menu_model(path+"/menus/menubar",menu);
 const pid = new Gio.Credentials().get_unix_pid();
