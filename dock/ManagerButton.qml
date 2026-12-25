@@ -6,6 +6,7 @@ AbstractButton {
     property bool selected: false
     property bool centred: false
     property string vector
+    property string itemArt: ""
     property string glyph: ""
     property string family
     property int pixels: 14
@@ -24,8 +25,15 @@ AbstractButton {
     }
     contentItem: Item {
         Image {
-            visible: !!control.glyph || !!control.vector
-            source: control.vector ? "assets/manager/" + control.vector + ".svg" : control.glyph ? "assets/manager/" + control.glyph + ".png" : ""
+            visible: !!control.glyph || !!control.vector || !!control.itemArt
+            width: control.itemArt ? 24 : implicitWidth
+            height: control.itemArt ? 24 : implicitHeight
+            fillMode: Image.PreserveAspectFit
+            asynchronous: !!control.itemArt
+            autoTransform: true
+            cache: !control.itemArt
+            sourceSize: control.itemArt ? Qt.size(48, 48) : Qt.size(-1,-1)
+            source: control.itemArt || (control.vector ? "assets/manager/" + control.vector + ".svg" : control.glyph ? "assets/manager/" + control.glyph + ".png" : "")
             x: control.centred ? (parent.width - width) / 2 : 8
             anchors.verticalCenter: parent.verticalCenter
             opacity: control.selected || control.hovered ? 1 : 0.68
@@ -33,7 +41,7 @@ AbstractButton {
         Text {
             id: title
             anchors.fill: parent
-            anchors.leftMargin: control.centred ? 0 : (control.glyph || control.vector) ? 40 : 8
+            anchors.leftMargin: control.centred ? 0 : (control.glyph || control.vector || control.itemArt) ? 40 : 8
             anchors.rightMargin: control.centred ? 0 : 8
             verticalAlignment: Text.AlignVCenter
             horizontalAlignment: control.centred ? Text.AlignHCenter : Text.AlignLeft

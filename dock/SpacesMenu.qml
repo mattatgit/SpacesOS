@@ -50,6 +50,7 @@ Menu {
 
     Option { entry: spacesMenu.entries[0] }
     MenuSeparator {
+        visible: spacesMenu.entries.length > 1
         padding: 0
         height: 0
         contentItem: Item {

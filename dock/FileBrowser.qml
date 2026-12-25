@@ -4,6 +4,8 @@ import QtQuick.Controls.Basic
 Item {
     id: browser
     required property LocalFolder files
+    property real previewLeft: 0
+    property real previewRight: 0
     property bool compact: false
     property bool collapsed: false
     property bool searchOpen: false
@@ -17,7 +19,10 @@ Item {
         : section === "All files" ? files.location + "/" + files.path : section) + (list ? "/list" : "/grid")
     function focusSearch(): void { searchOpen = true; search.forceActiveFocus(); }
     function backOut(): bool {
-        if (files.preview) files.closePreview();
+        if (files.preview) {
+            if (detailLoader.item?.dismissImage) detailLoader.item.dismissImage();
+            else files.closePreview();
+        }
         else if (files.searching || (compact && searchOpen)) {
             searchOpen = false; files.query = ""; files.here = false;
         } else return false;
@@ -54,7 +59,7 @@ Item {
                 Action {
                     required property string modelData
                     width: modelData === "Favourites" ? 84 : 60
-                    pixels: 13; text: modelData
+                    pixels: 13; text: modelData === "Recent" ? qsTr("Recents") : modelData
                     selected: browser.section === modelData
                     ink: selected || hovered ? "#171717" : "#858d87"
                     background: Rectangle {
@@ -246,7 +251,11 @@ Item {
         sourceComponent: FilesOverview { files: browser.files }
     }
     Loader {
-        anchors.fill: parent
+        id: detailLoader
+        readonly property bool wide: !!browser.files.preview?.image && !browser.compact
+        x: wide ? browser.previewLeft : 0
+        width: browser.width - x + (wide ? browser.previewRight : 0)
+        height: browser.height
         active: !!browser.files.preview && !browser.collapsed && (browser.compact
             ? browser.files.desktop.sidebarOpen && !browser.files.desktop.managerMode
             : browser.files.desktop.managerMode === "files")

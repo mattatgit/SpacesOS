@@ -157,8 +157,10 @@ Rectangle {
     FileBrowser {
         id: files
         files: manager.folder
-        x: manager.viewing ? nav.x + nav.width + manager.inset : installed.x
-        y: installed.y; width: manager.viewing ? manager.width - x - manager.inset : installed.width
+        // Keep the source grid fixed while the preview covers the wider canvas.
+        x: installed.x; y: installed.y; width: installed.width
+        previewLeft: nav.x + nav.width + manager.inset - x
+        previewRight: manager.rightGap - manager.inset
         height: installed.height
         visible: !manager.apps
     }

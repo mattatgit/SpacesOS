@@ -37,6 +37,11 @@ DockState {
         sidebarOpen = false;
     }
     property string managerMode: ""
+    property string quitError: ""
+    function ambiguousQuit(): void {
+        quitError = qsTr("Use the app’s own Quit command or close its other windows first.");
+        clearLaunchError.restart();
+    }
     property bool launchError: false
     function launchFailed(): void {
         launchError = true;
@@ -44,7 +49,7 @@ DockState {
     }
     readonly property Timer clearLaunchError: Timer {
         interval: 5000
-        onTriggered: desktop.launchError = false
+        onTriggered: { desktop.launchError = false; desktop.quitError = ""; }
     }
     function openManager(mode: string): void {
         if (!filesAvailable || (mode === "apps" && !personal)) return;
@@ -80,6 +85,16 @@ DockState {
     property bool sidebarOpen: false
     property bool quickOpen: false
     readonly property bool simulatedControls: Quickshell.env("SPACES_CONTROLS_FIXTURE") === "1"
+    property int sampleVolume: 48
+    property bool sampleMuted: false
+    readonly property Loader indicators: Loader {
+        active: desktop.loginSession && !desktop.simulatedControls
+        sourceComponent: HardwareStatus {}
+    }
+    readonly property int volume: simulatedControls ? sampleVolume : indicators.item?.volume ?? -1
+    readonly property bool muted: simulatedControls ? sampleMuted : !!indicators.item?.muted
+    readonly property int charge: simulatedControls ? 74 : indicators.item?.charge ?? -1
+    readonly property bool charging: simulatedControls || !!indicators.item?.charging
     readonly property bool controlsAvailable: personal && independent && (loginSession || simulatedControls)
     onControlsAvailableChanged: if (!controlsAvailable) quickOpen = false
     function toggleControls(): void {
@@ -112,6 +127,7 @@ DockState {
     onPersonalChanged: {
         managerMode = "";
         launchError = false;
+        quitError = "";
         sidebarOpen = false;
         toolsOpen = false;
     }

@@ -69,7 +69,8 @@ Inkpad and Notes use the Spaces title bar. Its three controls at the top left ar
 | Action | Control |
 | --- | --- |
 | Move or resize | Drag the middle of the title bar or a window edge. Apps with their own headers decide which areas can move the window. Use Super+left drag inside a window to move it, or Super+right drag to resize it. |
-| Maximise or restore | Use the centre control or double-click the title. The dock, menu bar and return control stay visible. Right-click the title for window actions. |
+| Traverse the Home dock | Super+Left or Super+Right wraps through the primary icons in place of side snapping. Escape returns to the previous app. Stepping over Bin never activates it. |
+| Maximise or restore | Use the centre control. Double-clicking the title leaves the window unchanged. The dock, menu bar and return control stay visible. Right-click the title for window actions. |
 | Enter or leave true fullscreen | Press Super+F11. Fullscreen hides the frame and desktop bars. |
 | Fold or unfold | Click the left circle to roll the window up to its title bar. Drag the folded bar, then click the circle again to restore the document there. |
 | Minimise and recover a window | Right-click the title and choose Minimize. Alt+Tab cycles windows in this Space, including minimised windows. In a nested desktop, the host may take keyboard shortcuts first. |
@@ -84,7 +85,7 @@ Inkpad and Notes use the Spaces title bar. Its three controls at the top left ar
 | Suspend or power | The Spaces mark opens About Spaces, Settings, Sleep, Restart, Sign out and Shut down. Sleep locks first. Restart, Sign out and Shut down ask for confirmation. Cancel keeps the session open. |
 | Recovery when the shell stops responding | Super+Shift+Escape ends the compositor immediately. Unsaved work can be lost. |
 
-The top bar and dock reserve room for maximised windows. The desktop uses labwc for pointer and keyboard focus, clipboard, drag-and-drop and native client placement. The global menu follows the focused client. Notes exports its application actions. Third-party apps can still use their own menus. Spaces separate live windows during a login. Application relaunch and window positions across logouts depend on the application.
+The top bar and dock reserve room for maximised windows. The desktop uses labwc for pointer and keyboard focus, clipboard, drag-and-drop and native client placement. The global menu follows the focused client. Notes exports its application actions. Click the focused app name for Quit. Right-click a running Home tool to bring it forward, keep or remove its pin, or quit. Removing a pin leaves the app running. A single-window client can cancel its normal close request or remain resident. Ambiguous multi-window clients should use their own Quit command. Studio retains its dedicated recovery and confirmed stop flow. See [application integration](application-integration.md). Spaces separate live windows during a login. Application relaunch and window positions across logouts depend on the application.
 
 Home also offers conversational dock settings with persistent activity and undo. [Try Arlo](arlo.md).
 

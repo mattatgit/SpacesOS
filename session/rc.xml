@@ -14,6 +14,8 @@
   </desktops>
   <keyboard>
     <default />
+    <keybind key="W-Left"><action name="Execute" command="spaces-dock-step Left" /></keybind>
+    <keybind key="W-Right"><action name="Execute" command="spaces-dock-step Right" /></keybind>
     <!-- Host recovery, independent of nested focus and the inner event loop. -->
     <keybind key="W-S-r"><action name="Execute" command="spaces-materials --return" /></keybind>
     <keybind key="W-F11"><action name="ToggleFullscreen" /></keybind>
@@ -58,6 +60,9 @@
   </libinput>
   <mouse>
     <default />
+    <context name="Title">
+      <mousebind button="Left" action="DoubleClick"><action name="None" /></mousebind>
+    </context>
     <!-- Desktop also matches Root. Replace all three default ShowMenu presses. -->
     <context name="Desktop">
       <mousebind button="Left" action="Press"><action name="Unfocus" /></mousebind>

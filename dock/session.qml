@@ -13,6 +13,13 @@ ShellRoot {
             if (desktop.loginSession) desktop.studio.recover();
         }
     }
+    IpcHandler {
+        target: "dockKeys"
+        function step(direction: string): void {
+            if (direction === "Left" || direction === "Right")
+                dock.step(direction === "Right" ? 1 : -1);
+        }
+    }
     WorkspaceBridge { desktop: desktop }
     ApplicationMenu { id: appMenu; applications: desktop.catalogue.installed }
 
@@ -52,20 +59,20 @@ ShellRoot {
         anchors { bottom: true; left: true; right: true }
         // Allow the grabbed shortcut to follow the pointer outside the strip.
         // The mask and reserved work area remain dock-sized throughout the drag.
-        implicitHeight: desktop.toolsOpen || desktop.arloOpen ? wallpaper.height : dock.implicitHeight
+        implicitHeight: desktop.toolsOpen || desktop.arloOpen || dock.stepping ? wallpaper.height : dock.implicitHeight
         exclusiveZone: dock.currentDock.height + dock.edgeInset
         WlrLayershell.namespace: "spaces-dock"
         // The composer owns a temporary keyboard seat, including during
         // asynchronous replies. Release it on close and let labwc choose the
         // current topmost client. No stored window or global Escape binding.
-        WlrLayershell.keyboardFocus: desktop.arloOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
+        WlrLayershell.keyboardFocus: desktop.arloOpen || dock.stepping ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
         color: "transparent"
         MouseArea {
             id: dismissArlo
             anchors.fill: parent
-            visible: desktop.arloOpen
+            visible: desktop.arloOpen || dock.stepping
             acceptedButtons: Qt.AllButtons
-            onClicked: desktop.arlo.opened = false
+            onClicked: { if (dock.stepping) dock.finishStep(); else desktop.arlo.opened = false; }
         }
         mask: Region {
             item: dock.currentDock

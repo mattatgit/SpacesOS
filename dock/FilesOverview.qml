@@ -24,7 +24,7 @@ Flickable {
                 Item {
                     width: parent.width; height: 32
                     Text {
-                        anchors.verticalCenter: parent.verticalCenter; text: group.modelData
+                        anchors.verticalCenter: parent.verticalCenter; text: group.modelData === "Recent" ? qsTr("Recents") : group.modelData
                         font.family: overview.family; font.pixelSize: 18; font.weight: Font.DemiBold; color: "#171717"
                     }
                     ManagerButton {

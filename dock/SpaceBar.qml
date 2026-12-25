@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Effects
 import Quickshell
 
 Rectangle {
@@ -198,13 +199,41 @@ Rectangle {
                 }
             }
         }
-        Text {
-            visible: text.length && bar.width > 600
-            anchors.verticalCenter: parent.verticalCenter
-            text: bar.applicationMenu ? bar.applicationMenu.identity : ""
-            width: Math.min(160, implicitWidth); elide: Text.ElideRight
+        BarButton {
+            id: appButton
+            property var ownerWindow: null
+            visible: !!text && bar.width > 600
+            text: bar.applicationMenu?.identity ?? ""
+            width: Math.min(170, implicitWidth)
             font: menuType.heading
-            color: "white"; textFormat: Text.PlainText
+            contentItem: Text {
+                text: appButton.text; color: "white"; font: appButton.font
+                verticalAlignment: Text.AlignVCenter; textFormat: Text.PlainText; elide: Text.ElideRight
+            }
+            checked: appActions.opened
+            onActivated: {
+                ownerWindow = bar.applicationMenu.focused;
+                if (!ownerWindow) return;
+                bar.applicationMenu.menuOwner = ownerWindow;
+                appActions.present(appButton);
+            }
+            Connections {
+                target: bar.applicationMenu
+                function onFocusedChanged(): void {
+                    if (appButton.ownerWindow !== bar.applicationMenu.focused) appActions.close();
+                }
+            }
+            SpacesMenu {
+                id: appActions
+                width: 190; font: menuType.label
+                entries: [[qsTr("Quit %1").arg(appButton.text), "quit", bar.desktop.personal]]
+                onClosed: {
+                    bar.rememberDismissal(appButton);
+                    bar.applicationMenu.menuOwner = null;
+                }
+                onChosen: if (appButton.ownerWindow && appButton.ownerWindow === bar.applicationMenu?.focused)
+                    bar.desktop.quitRequested(appButton.ownerWindow.appId)
+            }
         }
         Repeater {
             model: bar.applicationMenu ? bar.applicationMenu.menus : []
@@ -232,6 +261,22 @@ Rectangle {
             }
         }
     }
+    component StatusIcon: BarButton {
+        id: statusIcon
+        required property string symbol
+        visible: bar.desktop.independent && (bar.desktop.loginSession || bar.desktop.simulatedControls)
+        width: 26
+        enabled: bar.desktop.controlsAvailable
+        onActivated: bar.desktop.toggleControls()
+        contentItem: Item {
+            Image {
+                anchors.centerIn: parent; width: 17; height: 17
+                source: "file://" + Quickshell.env("SPACES_CURSOR_PATH") + "/Adwaita/symbolic/status/" + statusIcon.symbol + "-symbolic.svg"
+                layer.enabled: true
+                layer.effect: MultiEffect { brightness: 1 }
+            }
+        }
+    }
     SystemClock { id: clock; precision: SystemClock.Minutes }
     Row {
         anchors.right: parent.right; anchors.rightMargin: 7
@@ -241,6 +286,20 @@ Rectangle {
             visible: bar.desktop.candidate
             text: qsTr("Candidate · Return to Spaces")
             onClicked: bar.exitSession()
+        }
+        StatusIcon {
+            readonly property int level: bar.desktop.volume
+            symbol: "audio-volume-" + (bar.desktop.muted || level <= 0 ? "muted" : level < 34 ? "low" : level < 67 ? "medium" : "high")
+            Accessible.name: level < 0 ? qsTr("Sound unavailable") : bar.desktop.muted ? qsTr("Muted") : qsTr("Volume %1%").arg(level)
+            opacity: level < 0 ? 0.48 : 1
+        }
+        StatusIcon {
+            readonly property int level: Math.max(-1, Math.min(100, bar.desktop.charge))
+            readonly property int bucket: level === 100 ? 100 : 10*Math.floor(level/10)
+            symbol: level < 0 ? "battery-missing" : "battery-level-" + bucket
+                + (bar.desktop.charging ? (bucket === 100 ? "-charged" : "-charging") : "")
+            Accessible.name: level < 0 ? qsTr("Battery unavailable")
+                : (bar.desktop.charging ? qsTr("Charging, %1%") : qsTr("Battery %1%")).arg(level)
         }
         BarButton {
             objectName: "quickSettings"
@@ -299,7 +358,7 @@ Rectangle {
     readonly property var studio: desktop.studio
     readonly property var problem: desktop.chatClient.error ? desktop.chatClient : studio
     Rectangle {
-        visible: bar.desktop.personal && (bar.desktop.launchError || studio.starting || studio.hidden || bar.problem.error.length > 0)
+        visible: bar.desktop.personal && (!!bar.desktop.quitError || bar.desktop.launchError || studio.starting || studio.hidden || bar.problem.error.length > 0)
         anchors.centerIn: parent
         width: Math.min(parent.width - 16, message.implicitWidth + (actions.visible ? actions.width : 0) + 32)
         height: 38; radius: 9; color: "#28282f"
@@ -309,7 +368,7 @@ Rectangle {
             anchors.left: parent.left; anchors.leftMargin: 12
             anchors.right: parent.right; anchors.rightMargin: actions.visible ? actions.width + 12 : 12
             anchors.verticalCenter: parent.verticalCenter
-            text: bar.problem.error || (bar.desktop.launchError ? qsTr("Couldn’t open the application. Try again.")
+            text: bar.desktop.quitError || bar.problem.error || (bar.desktop.launchError ? qsTr("Couldn’t open the application. Try again.")
                 : studio.stopping ? qsTr("Stopping Studio…")
                 : studio.hidden ? qsTr("Studio hidden · Resume in Tools")
                 : qsTr("Opening Studio…  ·  Super+Shift+R to return"))

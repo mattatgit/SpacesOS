@@ -54,12 +54,40 @@ for (const signal of ['window-opened', 'window-closed', 'active-window-changed']
 group.connect('active-workspace-changed', report);
 const loop = new GLib.MainLoop(null, false);
 const input = new Gio.DataInputStream({base_stream: new GioUnix.InputStream({fd: 0})});
+// A Wayland app ID is not proof of D-Bus ownership. Only invoke the
+// opt-in action on our known client. Never infer a bus name from a title.
+function requestQuit(id) {
+    const current = group.get_active_workspace();
+    if (!id || current?.get_name() !== 'Home') return false;
+    const matches = screen.get_windows().filter(w => w.get_class_ids()?.[0] === id);
+    if (matches.length !== 1) return false;
+    const [window] = matches;
+    if ((window.get_workspace() ?? placement.get(window)) !== current) return false;
+    try {
+        if (id === 'org.spacesos.Notes') {
+            Gio.DBus.session.call_sync(id, '/org/spacesos/Notes', 'org.gtk.Actions', 'Activate',
+                new GLib.Variant('(sava{sv})', ['quit', [], {}]), null,
+                Gio.DBusCallFlags.NO_AUTO_START, 700, null);
+        } else {
+            // A single window owns the decision to save, close, cancel or
+            // stay resident. Never retry a veto or close a second window.
+            window.activate(screen.get_seats()[0], 0);
+            if (!window.close(0)) return false;
+        }
+        return true;
+    } catch (_) { return false; }
+}
 function read() {
     input.read_line_async(GLib.PRIORITY_DEFAULT, null, (_stream, result) => {
         const [id] = input.read_line_finish_utf8(result);
         if (id === null) { loop.quit(); return; }
         // Recheck the owning workspace at the click. A stale temporary
         // shortcut must never launch a replacement or change workspaces.
+        if (id.startsWith('quit ')) {
+            if (!requestQuit(JSON.parse(id.slice(5)))) print('quit-unavailable');
+            read();
+            return;
+        }
         if (id.startsWith('activate ')) {
             const current = group.get_active_workspace();
             const seat = screen.get_seats()[0];

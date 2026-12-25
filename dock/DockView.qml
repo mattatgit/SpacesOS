@@ -35,9 +35,49 @@ Item {
         mipmap: true
     }
 
+    property int stepIndex: -1
+    readonly property bool stepping: stepIndex >= 0
+    readonly property string stepId: main.items[stepIndex]?.id ?? ""
+    function finishStep(): void {
+        stepIndex = -1;
+        dockState.spacesOpen = dockState.toolsOpen = false;
+        if (dockState.arlo) dockState.arlo.opened = false;
+        view.forceActiveFocus(Qt.OtherFocusReason);
+    }
+    function step(direction: int): void {
+        if (tools.editing || !dockState.personalTools || dockState.managerMode || dockState.quickOpen) return;
+        const count = main.items.length;
+        const index = stepping ? (stepIndex + direction + count) % count : direction > 0 ? 0 : count - 1;
+        stepIndex = index;
+        dockState.spacesOpen = dockState.toolsOpen = false;
+        if (dockState.arlo) dockState.arlo.opened = false;
+        const id = main.items[index].id;
+        // Only transient sub-docks open on traversal. Never click Bin or
+        // dispatch an app, menu action or workspace selection by stepping.
+        if (["bot","tools","spaces"].includes(id)) dockState.activate(id);
+        else Qt.callLater(() => { if (stepIndex === index) main.focusPrimary(index); });
+    }
+    Connections {
+        target: view.dockState
+        function onArloOpenChanged(): void {
+            if (view.stepId === "bot" && !view.dockState.arloOpen) view.stepIndex = -1;
+        }
+        function onSubDockOpenChanged(): void {
+            if (!view.dockState.subDockOpen && ["spaces","tools"].includes(view.stepId)) view.stepIndex = -1;
+        }
+        function onPersonalToolsChanged(): void {
+            if (view.stepping && !view.dockState.personalTools) view.finishStep();
+        }
+    }
+    Shortcut {
+        sequence: "Escape"
+        enabled: view.stepping && !tools.editing
+        onActivated: view.finishStep()
+    }
     function focusSpaces(reason: int): void { main.focusSpaces(reason); }
 
     function closeSpaces(reason: int): void {
+        if (stepping) { finishStep(); return; }
         if (dockState.toolsOpen) {
             dockState.toolsOpen = false;
             main.focusTools(reason);
@@ -52,7 +92,7 @@ Item {
 
     Shortcut {
         sequence: "Escape"
-        enabled: view.dockState.subDockOpen && !tools.editing
+        enabled: !view.stepping && view.dockState.subDockOpen && !tools.editing
         onActivated: view.closeSpaces(Qt.BacktabFocusReason)
     }
 
@@ -98,7 +138,7 @@ Item {
     }
     Shortcut {
         sequence: "Escape"
-        enabled: view.dockState.arloOpen
+        enabled: view.dockState.arloOpen && !view.stepping
         onActivated: view.dockState.arlo.opened = false
     }
 
