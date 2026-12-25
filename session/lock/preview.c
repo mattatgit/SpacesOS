@@ -5,14 +5,14 @@
 int main(int argc, char **argv) {
 	if (argc != 2) return 2;
 	fonts();
-	const char *names[] = {"prompt", "checking", "rejected", "unavailable", "cleared", "caps"};
+	const char *names[] = {"prompt", "checking", "rejected", "unavailable", "reduced-motion", "caps"};
 	for (int i=0; i<6; i++) {
 		cairo_surface_t *out = cairo_image_surface_create(CAIRO_FORMAT_RGB24,1920,1200);
 		cairo_t *cr = cairo_create(out);
 		cairo_scale(cr,1.5,1.5);
 		cairo_set_source_rgb(cr,.14,.15,.145);
 		cairo_paint(cr);
-		if (i != UNAVAILABLE) {
+		if (i != 3) {
 			char *path = g_build_filename(argv[1],i%2 ? "ithos.png" : "home.png",NULL);
 			cairo_surface_t *bg = cairo_image_surface_create_from_png(path);
 			g_free(path);
@@ -27,9 +27,10 @@ int main(int argc, char **argv) {
 			cairo_restore(cr);
 			cairo_surface_destroy(bg);
 		}
-		struct face ui = {.name="Alex Morgan", .layout="English (US)", .battery=82,
-			.connected=true, .feedback=i<5 ? i : PROMPT, .caps=i==5,
-			.arrow_focus=i==5, .dots=i==5 ? 7 : 0};
+		struct face ui = {.name="Alex Morgan",
+			.feedback=i==1 ? CHECKING : i==3 ? UNAVAILABLE : PROMPT,
+			.field_dx=i==2 ? shake_offset(52) : 0, .outline=i==4,
+			.caps=i==5, .arrow_focus=i==5, .dots=i==5 ? 7 : 0};
 		draw_face(cr,1280,800,&ui,"10:42","Friday, 25 December");
 		cairo_set_source_rgb(cr,1,1,1);
 		label(cr,"Visual sample only",100,32,14,false,180,PANGO_ALIGN_CENTER);

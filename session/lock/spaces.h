@@ -1,12 +1,11 @@
 // Included only by the PAM locker. No IPC to the desktop or preview.
 #include "face.h"
-#include <glob.h>
 #include <pwd.h>
 #include <unistd.h>
-#include <ifaddrs.h>
-#include <linux/if.h>
 
-static struct face ui = { .battery = -1 };
+static struct face ui;
+static bool reduced_motion;
+static gint64 rejected_at;
 static char clock_text[32], date_text[128];
 
 static void account(void) {
@@ -28,54 +27,52 @@ static void account(void) {
 #endif
 }
 
-static void status(void) {
-	struct ifaddrs *list;
-	ui.connected = false;
-	if (!getifaddrs(&list)) {
-		for (struct ifaddrs *it = list; it; it = it->ifa_next) {
-			if (!(it->ifa_flags & IFF_LOOPBACK) && (it->ifa_flags & IFF_RUNNING)
-					&& it->ifa_addr && (it->ifa_addr->sa_family == AF_INET ||
-					it->ifa_addr->sa_family == AF_INET6)) ui.connected = true;
-		}
-		freeifaddrs(list);
-	}
-	glob_t files = {0};
-	ui.battery = -1;
-	if (glob("/sys/class/power_supply/BAT*/capacity", 0, NULL, &files) == 0) {
-		FILE *f = fopen(files.gl_pathv[0], "r");
-		if (f) {
-			int value;
-			if (fscanf(f, "%d", &value) == 1 && value >= 0 && value <= 100)
-				ui.battery = value;
-			fclose(f);
-		}
-	}
-	globfree(&files);
-}
-
 void refresh_face(void *data) {
 	struct swaylock_state *state = data;
 	static time_t last;
 	time_t now = time(NULL);
-	if (!ui.name) account();
-	if (!last || now / 15 != last / 15) {
-		int battery = ui.battery;
-		bool connected = ui.connected;
-		status();
+	if (!ui.name) {
+		account();
+		reduced_motion = g_strcmp0(g_getenv("SPACES_REDUCED_MOTION"), "1") == 0;
+	}
+	if (now / 60 != last / 60) {
 		struct tm local;
 		localtime_r(&now, &local);
 		strftime(clock_text, sizeof clock_text, "%H:%M", &local);
 		strftime(date_text, sizeof date_text, "%A, %-d %B", &local);
-		if (battery != ui.battery || connected != ui.connected || now/60 != last/60)
-			damage_state(state);
+		damage_state(state);
 		last = now;
 	}
+	// Check wall time after resume without repainting between minutes.
 	loop_add_timer(state->eventloop, 1000, refresh_face, state);
+}
+
+// Reuse swaylock's cancellable auth timer. Typing immediately cancels the
+// pending tick and restores the resting field. No per-output animation loops.
+static void rejection_tick(void *data) {
+	struct swaylock_state *state = data;
+	int elapsed = (g_get_monotonic_time() - rejected_at) / 1000;
+	state->auth_idle_timer = NULL;
+	if (state->auth_state != AUTH_STATE_INVALID) return;
+	if (elapsed < SHAKE_MS) {
+		int remaining = SHAKE_MS - elapsed;
+		state->auth_idle_timer = loop_add_timer(state->eventloop,
+			reduced_motion ? remaining : MIN(16, remaining), rejection_tick, state);
+	}
+	if (!state->auth_idle_timer) state->auth_state = AUTH_STATE_IDLE;
+	damage_state(state);
+}
+
+void reject_face(struct swaylock_state *state) {
+	if (state->auth_idle_timer)
+		loop_remove_timer(state->eventloop, state->auth_idle_timer);
+	rejected_at = g_get_monotonic_time();
+	rejection_tick(state);
 }
 
 static void spaces_frame(struct swaylock_surface *surface) {
 	struct swaylock_state *state = surface->state;
-	int w = MIN(440, surface->width), h = MIN(560, surface->height);
+	int w = MIN(FACE_WIDTH, surface->width), h = MIN(FACE_HEIGHT, surface->height);
 	struct pool_buffer *b = get_next_buffer(state->shm, surface->indicator_buffers,
 		w * surface->scale, h * surface->scale);
 	if (!b) return;
@@ -83,15 +80,12 @@ static void spaces_frame(struct swaylock_surface *surface) {
 	ui.caps = state->xkb.caps_lock;
 	ui.arrow_focus = state->arrow_focus;
 	ui.feedback = state->auth_state == AUTH_STATE_VALIDATING ? CHECKING :
-		state->auth_state == AUTH_STATE_UNAVAILABLE ? UNAVAILABLE :
-		state->auth_state == AUTH_STATE_INVALID ? REJECTED :
-		state->input_state == INPUT_STATE_CLEAR ? CLEARED : PROMPT;
-	ui.layout = NULL;
-	if (state->xkb.state) {
-		xkb_layout_index_t idx = xkb_state_serialize_layout(state->xkb.state, XKB_STATE_LAYOUT_EFFECTIVE);
-		ui.layout = xkb_keymap_layout_get_name(state->xkb.keymap, idx);
-	}
-	if (!ui.layout) ui.layout = "";
+		state->auth_state == AUTH_STATE_UNAVAILABLE ? UNAVAILABLE : PROMPT;
+	bool rejected = state->auth_state == AUTH_STATE_INVALID;
+	ui.outline = rejected && reduced_motion;
+	ui.field_dx = rejected && !reduced_motion ?
+		shake_offset((g_get_monotonic_time() - rejected_at) / 1000) : 0;
+	surface->field_dx = ui.field_dx;
 	cairo_t *cr = b->cairo;
 	cairo_save(cr);
 	cairo_identity_matrix(cr);

@@ -1,6 +1,6 @@
 #include <wayland-cursor.h>
 #include <linux/input-event-codes.h>
-#include <math.h>
+#include "geometry.h"
 
 static void show_cursor(struct swaylock_seat *seat, uint32_t serial) {
 	if (!seat->theme) seat->theme = wl_cursor_theme_load(NULL, 28, seat->state->shm);
@@ -19,14 +19,14 @@ static void activate(struct swaylock_seat *seat) {
 	struct swaylock_surface *s;
 	wl_list_for_each(s, &seat->state->surfaces, link) {
 		if (s->child != seat->over && s->surface != seat->over) continue;
-		double w = fmin(440, s->width), h = fmin(560, s->height);
-		double scale = fmin(w/440, h/560);
+		double w = fmin(FACE_WIDTH, s->width), h = fmin(FACE_HEIGHT, s->height);
+		double scale = fit(w,h);
 		if (scale <= 0) return;
-		double x = (seat->x - (seat->over == s->child ? w : s->width)/2.)/scale;
+		double x = (seat->x - (seat->over == s->child ? w : s->width)/2.)/scale - s->field_dx;
 		double y = (seat->y - (seat->over == s->child ? h : s->height)/2.)/scale;
-		if (hypot(x-144, y-112) <= 22) {
+		if (hypot(x-ARROW_X, y-FIELD_Y) <= 22) {
 			swaylock_handle_key(seat->state, XKB_KEY_Return, 0);
-		} else if (fabs(x) <= 170 && fabs(y-112) <= 26) {
+		} else if (fabs(x) <= 170 && fabs(y-FIELD_Y) <= 26) {
 			seat->state->arrow_focus = false;
 			damage_state(seat->state);
 		}

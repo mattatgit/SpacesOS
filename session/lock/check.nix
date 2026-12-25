@@ -3,7 +3,9 @@
 let
   lock = import ./. { inherit pkgs; };
 in pkgs.runCommand "spaces-lock-check" {
+  buildInputs = lock.graphics;
   nativeBuildInputs = with pkgs; [
+    pkg-config stdenv.cc
     (import ../compositor.nix { inherit pkgs; }) dbus grim wlr-randr wlrctl
     wtype swayidle wlopm util-linux gjs gtk3
     (python3.withPackages (p: [ p.pillow ]))
@@ -29,6 +31,9 @@ in pkgs.runCommand "spaces-lock-check" {
   patchShebangs scripts
   cp ${./control.py} session/lock/control.py
   export PATH="$PWD/scripts:$PATH"
+  cp ${lock.face} face.h
+  cp ${./geometry.h} geometry.h
+  $CC -O2 -I. ${./check.c} $(pkg-config --cflags --libs pangocairo fontconfig) -lm -o check-paint
   dbus-run-session --config-file=${pkgs.dbus}/share/dbus-1/session.conf -- python3 -B -u ${./check.py} ${./control.py}
   touch $out
 ''

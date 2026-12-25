@@ -44,6 +44,129 @@ def changed(a, b):
     return ImageChops.difference(a, b).getbbox() is not None
 
 
+def check_paint():
+    sp.run(["./check-paint"], check=True)
+    for percent in (100, 150, 200):
+        scale = percent / 100
+
+        def sample(name):
+            with Image.open(f"{percent}-{name}.png") as png:
+                return png.convert("RGBA")
+
+        def region(image, left, top, right, bottom):
+            # Logical coordinates relative to the centre of the face.
+            return image.crop(
+                (
+                    (220 + left) * scale,
+                    (228 + top) * scale,
+                    (220 + right) * scale,
+                    (228 + bottom) * scale,
+                )
+            )
+
+        prompt = sample("draw0")
+        for name in [f"draw{i}" for i in range(1, 12)] + [
+            "cleared",
+            "retry",
+            "shake0",
+            "shake5",
+        ]:
+            assert sample(name).tobytes() == prompt.tobytes(), (percent, name)
+        # No footer. Minute changes and editing are confined to their own rows.
+        assert not region(prompt, -220, 196, 220, 228).getbbox()
+        for name, top, bottom in (
+            ("minute", -174, -70),
+            ("typed", 150, 182),
+            ("tab", 138, 194),
+            ("reduced", 138, 194),
+            ("failure", 196, 228),
+        ):
+            delta = ImageChops.difference(prompt, sample(name)).getbbox(
+                alpha_only=False
+            )
+            assert (
+                delta
+                and delta[1] >= (228 + top) * scale
+                and delta[3] <= (228 + bottom) * scale
+            ), (percent, name, delta)
+        # A joining stroke from the empty placeholder to the focus ring
+        # would cross this otherwise empty portion of the field.
+        assert (
+            region(sample("tab"), -48, 146, 110, 186).tobytes()
+            == region(prompt, -48, 146, 110, 186).tobytes()
+        )
+        assert (
+            region(sample("tab"), 119, 141, 169, 191).tobytes()
+            != region(prompt, 119, 141, 169, 191).tobytes()
+        )
+        for i, dx in enumerate((0, -5, 4, -2, 1, 0)):
+            motion = sample(f"shake{i}")
+            assert (
+                region(motion, -220, -228, 220, 136).tobytes()
+                == region(prompt, -220, -228, 220, 136).tobytes()
+            )
+            field = region(motion, -220, 136, 220, 196)
+            left, _, right, _ = field.getbbox()
+            assert abs((left + right) / 2 - (220 + dx) * scale) <= 1
+            # The white submit button travels with the field.
+            arrow = (
+                region(motion, 116 + dx, 154, 164 + dx, 178)
+                .getchannel("R")
+                .point(lambda r: 255 if r > 220 else 0)
+            )
+            left, _, right, _ = arrow.getbbox()
+            assert abs((left + right) / 2 - 28 * scale) <= 1, (percent, dx, left, right)
+        print(
+            f"Repeated Cairo draws, Tab, mask, clear, minute and motion at {percent}% passed"
+        )
+
+
+def field():
+    # Grab a small region quickly enough to sample the 260 ms rejection.
+    data = sp.check_output(
+        ["grim", "-s", "1", "-t", "ppm", "-g", "440,530 400x72", "-"]
+    )
+    return Image.open(io.BytesIO(data)).convert("RGB")
+
+
+def arrow_x(image):
+    # Exclude the outer field border.
+    mask = (
+        image.crop((310, 25, 363, 47))
+        .getchannel("R")
+        .point(lambda r: 255 if r > 205 else 0)
+    )
+    left, _, right, _ = mask.getbbox()
+    return (left + right) / 2
+
+
+def submit_wrong(rest, retry=False, reduced=False):
+    keys(text="incorrect")
+    sp.run(["wtype", "-k", "Return"], check=True)
+    deadline = time.monotonic() + 0.25
+    offsets = []
+    while time.monotonic() < deadline:
+        current = field()
+        offsets.append(arrow_x(current) - arrow_x(rest))
+        if reduced and changed(
+            current.crop((45, 6, 355, 13)), rest.crop((45, 6, 355, 13))
+        ):
+            assert all(x == 0 for x in offsets)
+            break
+        if not reduced and abs(offsets[-1]) >= 1:
+            if retry:
+                # Type while the rejection is still moving.
+                sp.run(["wtype", "-"], input=b"x", check=True)
+            break
+    else:
+        raise AssertionError(("missing rejection feedback", reduced, offsets))
+    time.sleep(0.35)
+    if retry:
+        assert changed(field(), rest)
+        keys("-k", "Escape")
+    assert not changed(field(), rest), "field did not settle and refocus"
+
+
 def check():
     wait(lambda: (run / "wayland-0").is_socket())
     sp.run(
@@ -135,53 +258,53 @@ def check():
     initial = frame()
     print("Headless lock at 150%", initial.size)
     assert changed(initial, original)
-    w, h = initial.size
-    assert (
-        initial.crop((w * 0.35, h * 0.60, w * 0.65, h * 0.68)).getextrema()[0][1] > 230
-    )
+    assert initial.size == (1920, 1200)
+    rest = field()
+    assert abs(arrow_x(rest) - 34) < 1
     os.kill(sup.locker.pid, signal.SIGUSR1)
-
-    def layout():
-        return frame().crop((w * 0.32, h * 0.755, w * 0.68, h * 0.80))
-
     caps = sp.Popen(["wtype", "-M", "capslock", "-s", "900", "-m", "capslock"])
     time.sleep(0.35)
-    on = layout()
+    on = field()
     assert caps.wait() == 0
     time.sleep(0.2)
-    assert changed(on, layout()), "Caps indicator"
+    assert changed(on.crop((290, 24, 314, 48)), rest.crop((290, 24, 314, 48))), (
+        "Caps indicator"
+    )
+    assert not changed(field(), rest)
     keys(text="discard")
-    typed = frame()
-    assert changed(initial, typed)
+    assert changed(rest, field())
     keys("-k", "Escape")
-    assert changed(typed, frame()) and sup.locker.poll() is None
+    assert not changed(rest, field()) and sup.locker.poll() is None
     keys("-k", "Tab")
-    assert changed(initial, frame())
-    keys("-k", "Return", text="incorrect")
-    time.sleep(0.4)
+    assert changed(rest, field())
+    submit_wrong(rest)
+    submit_wrong(rest, retry=True)
     assert sup.locker.poll() is None
+    print("Two rejections, motion, settling and immediate retry passed")
 
     def feedback():
-        return frame().crop((w * 0.32, h * 0.72, w * 0.68, h * 0.75))
+        return frame().crop((620, 900, 1300, 945))
 
-    wrong = feedback()
-    print("Rejection", wrong.getextrema())
-    assert wrong.getextrema()[0][1] > 225
+    blank = feedback()
     Path("matrix").unlink()
     keys("-k", "Return", text="unavailable")
     time.sleep(0.4)
-    assert changed(wrong, feedback()) and sup.locker.poll() is None
+    assert changed(blank, feedback()) and sup.locker.poll() is None
+    assert not changed(field(), rest)
     database()
     keys(text="sample")
     sp.run(["wlrctl", "pointer", "move", "-4000", "-4000"], check=True)
-    sp.run(["wlrctl", "pointer", "move", "784", "512"], check=True)
+    sp.run(["wlrctl", "pointer", "move", "784", "566"], check=True)
     sp.run(["wlrctl", "pointer", "click"], check=True)
     assert sup.locker.wait(timeout=5) == 0
     keys(text="again")
     wait(lambda: Path("focus-draftagain").exists())
     print("PAM fixture retry, pointer submit, focus and unsaved text restored")
-    with patch.dict(os.environ, policy):
+    with patch.dict(os.environ, policy | {"SPACES_REDUCED_MOTION": "1"}):
         sup.lock()
+    time.sleep(0.3)
+    submit_wrong(field(), reduced=True)
+    print("Reduced motion outline passed")
     sp.run(
         ["wlr-randr", "--output", "HEADLESS-2", "--on", "--pos", "1280,0"], check=True
     )
@@ -277,6 +400,7 @@ def check():
     keyboard.terminate()
 
 
+check_paint()
 compositor = sp.Popen(["labwc", "-C", "config"])
 try:
     check()

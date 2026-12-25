@@ -29,10 +29,11 @@ let
   } ''
     mkdir -p $out/bin
     cp ${face} face.h
+    cp ${./geometry.h} geometry.h
     $CC -O2 -I. ${./preview.c} $(pkg-config --cflags --libs pangocairo fontconfig) -lm -o $out/bin/render
   '';
 in {
-  inherit wallpapers;
+  inherit wallpapers face graphics;
   # The separate timer has no logind connection. Only the always-on
   # sleep/lock listener should use the system bus and its delay inhibitor.
   timer = pkgs.swayidle.overrideAttrs (old: {
@@ -43,6 +44,7 @@ in {
     buildInputs = old.buildInputs ++ graphics;
     postPatch = (old.postPatch or "") + ''
       cp ${face} face.h
+      cp ${./geometry.h} geometry.h
       cp ${./pointer.h} pointer.h
       cp ${./spaces.h} spaces.h
     '';
