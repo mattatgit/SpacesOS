@@ -16,17 +16,30 @@ DockState {
     readonly property bool loginSession: independent && Quickshell.env("SPACES_SESSION_MODE") === "login"
     readonly property bool candidate: independent && Quickshell.env("SPACES_CANDIDATE") === "1"
     readonly property string returnLabel: candidate ? qsTr("Return to Spaces") : qsTr("Return to GNOME")
+    readonly property StudioLauncher studio: StudioLauncher { desktop: desktop }
+    studioRunning: studio.verified
+    readonly property ChatClient chatClient: ChatClient { desktop: desktop }
+    chatRunning: chatClient.available
     applications: {
         if (!personal) return [];
-        const installed = PersonalTools.catalogue(DesktopEntries.applications.values);
-        return installed.map(entry => ({ id: entry.id, name: entry.name, inkpad: !!entry.inkpad,
+        const installed = PersonalTools.catalogue(DesktopEntries.applications.values, loginSession);
+        if (!loginSession) return installed.filter(app => app.id !== "chatgpt").map(toolIcon);
+        installed.push({ id: "org.spacesos.Materials", name: qsTr("Materials Studio"), icon: "" });
+        return installed.map(toolIcon);
+    }
+    function toolIcon(entry) {
+        return { id: entry.id, name: entry.name, inkpad: !!entry.inkpad,
             // Use the menu mark until Inkpad has its own artwork.
-            icon: entry.inkpad ? Qt.resolvedUrl("assets/menu-spaces.svg")
-                : entry.icon.startsWith("/") ? "file://" + entry.icon : Quickshell.iconPath(entry.icon) }));
+            icon: entry.id === "org.spacesos.Materials" ? Qt.resolvedUrl("assets/materials.svg")
+                : entry.inkpad ? Qt.resolvedUrl("assets/menu-spaces.svg")
+                : entry.icon.startsWith("/") ? "file://" + entry.icon : Quickshell.iconPath(entry.icon) };
     }
     onApplicationRequested: desktopId => {
         if (!personal || !applications.some(app => app.id === desktopId)) return;
-        if (desktopId === "firefox") Quickshell.execDetached(["firefox", "--new-window", "https://chatgpt.com/"]);
+        if (desktopId === "org.spacesos.Materials") {
+            toolsOpen = false;
+            studio.present();
+        } else if (desktopId === "chatgpt") chatClient.present();
         else Quickshell.execDetached(["gtk-launch", desktopId]);
     }
     property bool sidebarOpen: false

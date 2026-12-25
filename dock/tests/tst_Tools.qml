@@ -17,10 +17,21 @@ TestCase {
             { id: "com.example.Inkpad", name: "Inkpad", icon: "inkpad" }];
         const tools = PersonalTools.catalogue(installed);
         compare(tools.map(app => app.name), ["ChatGPT", "Console", "Centaur", "Wormhole", "Files", "Inkpad"]);
-        compare(tools[0].id, "firefox");
+        compare(tools[0].id, "chatgpt");
         compare(tools[0].icon, "chatgpt");
         compare(PersonalTools.catalogue([localSend])[0].id, "LocalSend");
-        compare(PersonalTools.catalogue([nativeClient]).length, 0);
+        compare(PersonalTools.catalogue([nativeClient])[0].id, "chatgpt");
+        compare(PersonalTools.catalogue([browser]).length, 0);
+        compare(PersonalTools.catalogue([browser], true)[0].id, "chatgpt");
+        compare(PersonalTools.catalogue([], true)[0].name, "ChatGPT");
+    }
+
+    function test_windowIdentity() {
+        verify(PersonalTools.isClient("chatgpt", "/profile"));
+        verify(PersonalTools.isClient("chatgpt (/profile/Codex)", "/profile"));
+        for (const id of ["firefox", "ChatGPT", "org.spacesos.ChatElsewhere",
+                          "chatgpt (/other/Codex)", "chatgpt (/profile/Codex) preview"])
+            verify(!PersonalTools.isClient(id, "/profile"));
     }
 
     function test_deployedInkpad() {

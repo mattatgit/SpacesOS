@@ -81,7 +81,6 @@ Rectangle {
                 case "icons": bar.launchViewer(); break;
                 case "fullscreen": bar.toggleFullscreen(); break;
                 case "exit": bar.exitSession(); break;
-                case "materials": studio.present(); break;
                 case "trackpad":
                     if (bar.desktop.loginSession && bar.desktop.personal)
                         Quickshell.execDetached(["spaces-trackpad", "choose"]);
@@ -106,10 +105,9 @@ Rectangle {
                 id: systemMenu
                 onClosed: bar.rememberDismissal(mark)
                 font: menuType.row
-                width: bar.desktop.loginSession ? 224 : 160
+                width: bar.desktop.loginSession ? 128 : 160
                 entries: bar.desktop.loginSession ? [
                     [qsTr("About Spaces"), "about"],
-                    [qsTr("Open Materials Studio"), "materials", bar.desktop.personal],
                     [qsTr("Settings"), "settings"], [qsTr("Sleep"), "suspend"],
                     [qsTr("Restart"), "reboot"], [qsTr("Sign out"), "exit"],
                     [qsTr("Shut down"), "poweroff"]
@@ -278,9 +276,10 @@ Rectangle {
             onActivated: bar.desktop.sidebarOpen = !bar.desktop.sidebarOpen
         }
     }
-    StudioLauncher { id: studio; desktop: bar.desktop }
+    readonly property var studio: desktop.studio
+    readonly property var problem: desktop.chatClient.error ? desktop.chatClient : studio
     Rectangle {
-        visible: bar.desktop.personal && (studio.starting || studio.error.length > 0)
+        visible: bar.desktop.personal && (studio.starting || studio.hidden || bar.problem.error.length > 0)
         anchors.centerIn: parent
         width: Math.min(parent.width - 16, message.implicitWidth + (actions.visible ? actions.width : 0) + 32)
         height: 38; radius: 9; color: "#28282f"
@@ -290,16 +289,19 @@ Rectangle {
             anchors.left: parent.left; anchors.leftMargin: 12
             anchors.right: parent.right; anchors.rightMargin: actions.visible ? actions.width + 12 : 12
             anchors.verticalCenter: parent.verticalCenter
-            text: studio.error || qsTr("Opening Materials Studio…")
+            text: bar.problem.error || (studio.stopping ? qsTr("Stopping Studio…")
+                : studio.hidden ? qsTr("Studio hidden · Resume in Tools")
+                : qsTr("Opening Studio…  ·  Super+Shift+R to return"))
             color: "white"; font: menuType.row; elide: Text.ElideRight
         }
         Row {
             id: actions
             anchors.right: parent.right; anchors.rightMargin: 4
             anchors.verticalCenter: parent.verticalCenter
-            visible: !!studio.error
-            BarButton { text: qsTr("Retry"); onActivated: studio.present() }
-            BarButton { text: qsTr("Dismiss"); onActivated: studio.error = "" }
+            visible: !!bar.problem.error || (studio.hidden && !studio.stopping)
+            BarButton { visible: studio.hidden; text: qsTr("Stop Studio…"); onActivated: studio.confirmStop() }
+            BarButton { visible: !!bar.problem.error; text: qsTr("Retry"); onActivated: bar.problem.present() }
+            BarButton { visible: !!bar.problem.error; text: qsTr("Dismiss"); onActivated: bar.problem.error = "" }
         }
     }
 }

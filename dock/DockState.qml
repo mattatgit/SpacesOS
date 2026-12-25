@@ -17,9 +17,12 @@ QtObject {
     property bool personalTools: true
     property var applications: []
     property var homeWindowIds: []
+    property bool studioRunning: false
+    property bool chatRunning: false
     function hasWindow(id: string): bool {
-        // A Firefox toplevel cannot establish that a ChatGPT tab is open.
-        return personalTools && !!id && id !== "firefox" && homeWindowIds.includes(id);
+        if (id === "org.spacesos.Materials") return personalTools && studioRunning;
+        if (id === "chatgpt") return personalTools && chatRunning;
+        return personalTools && !!id && homeWindowIds.includes(id);
     }
     readonly property bool subDockOpen: spacesOpen || toolsOpen
     onSpacesOpenChanged: if (spacesOpen) toolsOpen = false

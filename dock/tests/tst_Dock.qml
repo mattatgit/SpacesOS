@@ -102,7 +102,9 @@ Item {
             state.setProfile(profile.height);
             const icon = Qt.resolvedUrl("../assets/menu-spaces.svg");
             state.applications = [{ id: "ink", name: "Inkpad", icon, inkpad: true },
-                                  { id: "firefox", name: "ChatGPT", icon }];
+                                  { id: "chatgpt", name: "ChatGPT", icon },
+                                  { id: "firefox", name: "Firefox", icon },
+                                  { id: "org.spacesos.Materials", name: "Materials Studio", icon }];
             launches.clear();
             const dock = view.currentDock;
             compare(dock.width, profile.width);
@@ -119,7 +121,15 @@ Item {
             compare(mark.width, profile.height / 8);
             compare(mark.height, profile.height / 16);
             compare(mark.y, 0.875 * profile.height);
-            verify(!findChild(view.currentDock, "launch-firefox-indicator").visible);
+            verify(findChild(view.currentDock, "launch-firefox-indicator").visible);
+            const chat = findChild(view.currentDock, "launch-chatgpt-indicator");
+            const studio = findChild(view.currentDock, "launch-org.spacesos.Materials-indicator");
+            verify(!chat.visible && !studio.visible);
+            state.chatRunning = true;
+            verify(chat.visible && !studio.visible);
+            state.studioRunning = true;
+            verify(studio.visible);
+            state.chatRunning = state.studioRunning = false;
             state.homeWindowIds = [];
             verify(!mark.visible);
             state.homeWindowIds = ["ink"];

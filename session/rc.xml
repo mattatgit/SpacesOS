@@ -14,6 +14,8 @@
   </desktops>
   <keyboard>
     <default />
+    <!-- Host recovery, independent of nested focus and the inner event loop. -->
+    <keybind key="W-S-r"><action name="Execute" command="spaces-materials --return" /></keybind>
     <keybind key="W-F11"><action name="ToggleFullscreen" /></keybind>
     <keybind key="Print"><action name="Execute" command="spaces-screenshot area" /></keybind>
     <keybind key="S-Print"><action name="Execute" command="spaces-screenshot screen" /></keybind>
@@ -39,6 +41,8 @@
     <!-- The generated Inkpad client hides its GTK titlebar. Keep normal
          compositor controls for its document windows, including unnamed ones. -->
     <windowRule identifier="org.centaur.App*" title="*Inkpad*" serverDecoration="yes" />
+    <windowRule identifier="chatgpt"><action name="SendToDesktop" to="1" follow="no" /></windowRule>
+    <windowRule identifier="chatgpt (*/Codex)"><action name="SendToDesktop" to="1" follow="no" /></windowRule>
     <windowRule identifier="firefox"><action name="SendToDesktop" to="1" follow="no" /></windowRule>
     <windowRule identifier="org.spacesos.Notes"><action name="SendToDesktop" to="1" follow="no" /></windowRule>
   </windowRules>
