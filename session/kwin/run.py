@@ -1,0 +1,178 @@
+"""Isolated nested candidate, never a login command."""
+
+from pathlib import Path
+import os
+import subprocess as sp
+import sys
+import tempfile
+import time
+import signal
+from contextlib import ExitStack
+
+BASE = Path(__file__).resolve().parent
+sys.path.insert(0, os.environ["SPACES_POINTER"])
+from pointer import blur_capability, virtual_pointer  # noqa: E402
+
+
+def wait(check, timeout=12):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        value = check()
+        if value:
+            return value
+        time.sleep(0.08)
+    raise TimeoutError(check)
+
+
+def child(stack, args, env, **options):
+    proc = sp.Popen(args, env=env, start_new_session=True, **options)
+
+    def stop():
+        try:
+            os.killpg(proc.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            return
+        try:
+            proc.wait(timeout=3)
+        except sp.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+
+    stack.callback(stop)
+    return proc
+
+
+def main(binary, check):
+    assert "arlo/demo.py" in (BASE.parents[1] / "dock/ArloController.qml").read_text()
+    with ExitStack() as stack:
+        root = Path(
+            stack.enter_context(tempfile.TemporaryDirectory(prefix="spaces-kwin-"))
+        )
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if k
+            in (
+                "PATH",
+                "LANG",
+                "LOCALE_ARCHIVE",
+                "USER",
+                "LOGNAME",
+                "XDG_DATA_DIRS",
+                "XCURSOR_PATH",
+                "GI_TYPELIB_PATH",
+                "SPACES_POINTER",
+                "XKB_CONFIG_ROOT",
+            )
+        }
+        for key, name in (
+            ("XDG_RUNTIME_DIR", "inner"),
+            ("XDG_DATA_HOME", "data"),
+            ("XDG_CONFIG_HOME", "config"),
+            ("XDG_CACHE_HOME", "cache"),
+            ("XDG_STATE_HOME", "state"),
+            ("HOME", "home"),
+        ):
+            (root / name).mkdir(mode=0o700)
+            env[key] = str(root / name)
+        env.update(
+            XDG_SESSION_TYPE="wayland",
+            XDG_CURRENT_DESKTOP="Spaces",
+            QT_QPA_PLATFORM="wayland",
+            GDK_BACKEND="wayland",
+            SPACES_NESTED="1",
+            SPACES_KWIN="1",
+            SPACES_CANDIDATE="1"
+            if os.environ.get("XDG_CURRENT_DESKTOP") == "Spaces"
+            else "0",
+            GTK_A11Y="none",
+            NO_AT_BRIDGE="1",
+        )
+        daemon = child(
+            stack,
+            [
+                "dbus-daemon",
+                "--nofork",
+                "--print-address=1",
+                "--config-file=" + str(BASE / "bus.conf"),
+            ],
+            env,
+            stdout=sp.PIPE,
+            text=True,
+        )
+        address = daemon.stdout.readline().strip()
+        if not address:
+            raise RuntimeError("Private bus unavailable")
+        env["DBUS_SESSION_BUS_ADDRESS"] = address
+        if check:
+            print("Private evidence directory", Path(check).resolve(), flush=True)
+            (root / "outer").mkdir(mode=0o700)
+            config = root / "sway.conf"
+            config.write_text(
+                "output * mode 1920x1200 scale 1.5\nseat seat0 fallback true\ndefault_border none\n"
+            )
+            outer = env | dict(
+                XDG_RUNTIME_DIR=str(root / "outer"),
+                WLR_BACKENDS="headless",
+                WLR_RENDERER="gles2",
+                WLR_LIBINPUT_NO_DEVICES="1",
+                WLR_RENDER_DRM_DEVICE="/dev/dri/renderD128",
+            )
+            child(stack, ["sway", "-c", config], outer)
+            parent = wait(
+                lambda: next(
+                    (p for p in (root / "outer").glob("wayland-*") if p.is_socket()),
+                    None,
+                )
+            )
+            outer["WAYLAND_DISPLAY"] = str(parent)
+            click = virtual_pointer(root / "outer", str(parent))
+            env["SPACES_CHECK"] = "1"
+        else:
+            parent = Path(os.environ["XDG_RUNTIME_DIR"]) / os.environ["WAYLAND_DISPLAY"]
+        (root / "config/kwinrc").write_text(
+            "[Plugins]\nblurEnabled=true\nslideEnabled=false\n[Effect-blur]\nBlurStrength=6\nSaturation=114\n[Desktops]\nNumber=3\nName_1=Home\nName_2=Ithos Studio\nName_3=Overview\n"
+        )
+        env["WAYLAND_DISPLAY"] = str(parent)
+        kwin = child(
+            stack,
+            [
+                binary,
+                "--wayland-display",
+                str(parent),
+                "--width",
+                "1280",
+                "--height",
+                "800",
+                "--scale",
+                "1.5",
+                "--no-lockscreen",
+            ],
+            env,
+        )
+        display = wait(
+            lambda: next(
+                (p for p in (root / "inner").glob("wayland-*") if p.is_socket()), None
+            )
+        )
+        env["WAYLAND_DISPLAY"] = str(display)
+        time.sleep(0.9)
+        sp.run(["kscreen-doctor", "output.WL-0.scale.1.5"], env=env, check=True)
+        time.sleep(0.5)
+        env["SPACES_BLUR"] = "1" if blur_capability(str(display)) else "0"
+        path = BASE.parents[1] / "dock/session.qml"
+        shell = child(stack, ["quickshell", "-p", path], env)
+        if check:
+            from check import exercise
+
+            exercise(Path(check), env, outer, click, path)
+        else:
+            while kwin.poll() is None and shell.poll() is None:
+                time.sleep(0.25)
+
+
+if __name__ == "__main__":
+    args = sys.argv[2:]
+    if args and (args[0] != "--check" or len(args) != 2):
+        sys.exit("Use --check OUTPUT or no arguments")
+    main(sys.argv[1], args[1] if args else "")

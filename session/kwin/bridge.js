@@ -1,0 +1,217 @@
+// Runs in the private KWin process. Desktop IDs and launch records survive
+// loss of the QML adapter. Never reconstruct ownership from a caption.
+const bus = "org.spacesos.Candidate";
+const keys = ["home", "ithos", "overview"];
+const names = ["Home", "Ithos Studio", "Overview"];
+while (workspace.desktops.length < 3) {
+    const i = workspace.desktops.length;
+    workspace.createDesktop(i, names[i]);
+}
+const originals = workspace.desktops.slice(0, 3);
+const ids = originals.map(d => d.id);
+const launches = {};
+const owned = {};
+const lastFocused = {};
+function restoreFocus() {
+    const key = here();
+    if (!key || background || active()) return;
+    const win = windows().find(w => id(w) === lastFocused[key] && !w.minimized && describe(w).space === key);
+    if (win) workspace.activeWindow = win;
+}
+const restore = new QTimer();
+restore.singleShot = true;
+restore.interval = 35;
+restore.timeout.connect(restoreFocus);
+let background = false;
+let sequence = 0;
+function here() {
+    // There is no per-output privacy policy in this prototype.
+    if (workspace.screens.length !== 1) return "";
+    const key = keys[ids.indexOf(workspace.currentDesktop.id)];
+    return key && desktop(key) === workspace.currentDesktop ? key : "";
+}
+function desktop(key) {
+    const i = keys.indexOf(key);
+    if (i < 0 || !ids[i] || ids.lastIndexOf(ids[i]) !== i) return null;
+    const matches = workspace.desktops.filter(d => d.id === ids[i]);
+    return matches.length === 1 && matches[0] === originals[i] ? matches[0] : null;
+}
+function id(w) { return String(w.internalId); }
+// Keep the window alive. Never substitute a same-named desktop or let
+// activation, unminimise or KWin's own desktop migration expose the window.
+function correct(w, entry) {
+    if (entry.correcting || w.deleted) return;
+    entry.correcting = true;
+    try {
+        const target = desktop(entry.space);
+        if (!target || entry.retired || entry.pending) {
+            if (!entry.hidden) {
+                entry.flags = [w.skipSwitcher, w.skipPager, w.skipTaskbar];
+                entry.hidden = true;
+            }
+            w.skipSwitcher = w.skipPager = w.skipTaskbar = true;
+            if (!w.minimized) w.minimized = true;
+            if (workspace.activeWindow === w) workspace.activeWindow = null;
+            restore.start();
+            return;
+        }
+        if (w.desktops.length !== 1 || w.desktops[0] !== target) w.desktops = [target];
+        if (entry.hidden) {
+            entry.hidden = false;
+            w.skipSwitcher = entry.flags[0];
+            w.skipPager = entry.flags[1];
+            w.skipTaskbar = entry.flags[2];
+        }
+    } finally {
+        entry.correcting = false;
+    }
+}
+function reconcile() {
+    for (const w of windows()) if (owned[id(w)]) correct(w, owned[id(w)]);
+}
+function windows() {
+    return workspace.windowList().filter(w => w.normalWindow && !w.deleted);
+}
+function describe(w) {
+    const entry = owned[id(w)];
+    const space = entry && !entry.hidden && !entry.pending && !entry.retired && w.desktops.length === 1 && w.desktops[0] === desktop(entry.space)
+        ? entry.space : "";
+    return {id:id(w), pid:w.pid, space, app:space ? entry.app : "", minimized:w.minimized,
+        ambiguous:!!(entry && entry.instance && entry.instance.multiple),
+        geometry:[w.x,w.y,w.width,w.height], desktop:w.desktops.length === 1 ? w.desktops[0].id : ""};
+}
+function active() {
+    const w = workspace.activeWindow;
+    if (background || !w || !w.normalWindow || w.minimized || !here()) return "";
+    return describe(w).space === here() ? id(w) : "";
+}
+function report(ack, registered) {
+    const data = {space:here(), desktop:workspace.currentDesktop.id, focused:active(),
+        windows:windows().filter(w => owned[id(w)]).map(describe),
+        instances:Object.keys(launches).map(pid => launches[pid]),
+        pending:windows().filter(w => owned[id(w)] && owned[id(w)].pending)
+            .map(w => ({id:id(w), pid:w.pid, token:owned[id(w)].instance.token})),
+        registered:registered || null, ack:ack || "", serial:++sequence};
+    callDBus(bus, "/Candidate", bus, "Report", JSON.stringify(data));
+}
+function watch(w) {
+    if (!w.normalWindow) return;
+    const instance = launches[w.pid];
+    const entry = instance ? {instance, space:instance.space, app:instance.app, pending:true} : null;
+    if (instance) {
+        if (instance.first && instance.first !== id(w)) instance.multiple = true;
+        else instance.first = id(w);
+    }
+    if (entry) {
+        owned[id(w)] = entry;
+
+        correct(w,entry);
+        // KWin centres a client-initiated resize. Anchor the Notes title
+        // when it crosses the collapsed-height boundary in either direction.
+        if (entry.app === "org.spacesos.Notes") {
+            let top = w.y, folded = w.height < 60;
+            w.frameGeometryChanged.connect(() => {
+                if (!w.resize && folded !== (w.height < 60)) {
+                    folded = !folded;
+                    w.frameGeometry = {x:w.x, y:top, width:w.width, height:w.height};
+                    report();
+                }
+                top = w.y;
+            });
+        }
+        w.desktopsChanged.connect(() => { correct(w,entry); report(); });
+    }
+    w.minimizedChanged.connect(() => { if (entry) correct(w, entry); report(); });
+    w.moveResizedChanged.connect(() => report());
+    report();
+}
+workspace.windowAdded.connect(watch);
+workspace.windowRemoved.connect(w => {
+    // Instance lifetime is independent of any individual document.
+    delete owned[id(w)];
+    report();
+});
+workspace.windowActivated.connect(w => {
+    if (w && owned[id(w)]) correct(w, owned[id(w)]);
+    if (w && workspace.activeWindow === w) background = false;
+    if (active()) lastFocused[here()] = active();
+    report();
+});
+workspace.currentDesktopChanged.connect(() => {
+    background = false;
+    if (!active()) restore.start();
+    report();
+});
+workspace.desktopsChanged.connect(() => { reconcile(); report(); });
+workspace.screensChanged.connect(() => report());
+windows().forEach(watch);
+
+function execute(cmd) {
+    const w = windows().find(w => id(w) === cmd.id);
+    if (cmd.op === "switch" && desktop(cmd.space)) workspace.currentDesktop = desktop(cmd.space);
+    if (cmd.op === "register") {
+        const target = desktop(cmd.space);
+        const ok = target && target.id === cmd.desktop && workspace.screens.length === 1
+            && cmd.token && cmd.pid > 0 && !launches[cmd.pid];
+        if (ok) launches[cmd.pid] = {space:cmd.space, desktop:cmd.desktop,
+            pid:cmd.pid, token:cmd.token, app:cmd.app};
+        report(cmd.token, ok ? launches[cmd.pid] : null);
+        return;
+    }
+    const instance = launches[cmd.pid];
+    if (cmd.op === "forget" && instance && instance.token === cmd.instance) {
+        delete launches[cmd.pid];
+        for (const entry of Object.values(owned)) {
+            if (entry.instance === instance) {
+                entry.retired = true;
+                entry.pending = false;
+            }
+        }
+        reconcile();
+    }
+    if (cmd.op === "admit" && w && instance && instance.token === cmd.instance
+            && owned[cmd.id] && owned[cmd.id].instance === instance && owned[cmd.id].pending) {
+        const entry = owned[cmd.id];
+        entry.pending = false;
+        correct(w, entry);
+        if (!entry.hidden) {
+            w.minimized = false;
+            lastFocused[entry.space] = cmd.id;
+            if (here() === entry.space) workspace.activeWindow = w;
+            else restore.start();
+        }
+    }
+    if (cmd.op === "background") { background = true; workspace.activeWindow = null; }
+    if (w && here() && owned[id(w)] && describe(w).space === here()) {
+        if (cmd.op === "activate") {
+            background = false;
+            w.minimized = false;
+            workspace.activeWindow = w;
+            workspace.raiseWindow(w);
+        }
+        if (cmd.op === "verify" && active() === cmd.id) { report(cmd.token); return; }
+        if (cmd.op === "close") w.closeWindow();
+        if (cmd.op === "minimize") w.minimized = true;
+        if (cmd.op === "moveTest") w.desktops = [desktop(cmd.space)];
+        if (cmd.op === "place") w.frameGeometry = cmd.rect;
+    }
+    report(cmd.op === "verify" ? "" : cmd.token);
+}
+// A blocking request on the bus is asynchronous to KWin's render loop.
+// Renew it after adapter loss even if the previous call never returned.
+let ticket = 0, since = 0;
+function next() {
+    const generation = ++ticket;
+    since = Date.now();
+    callDBus(bus, "/Candidate", bus, "Next", value => {
+        if (generation !== ticket || !value) return;
+        execute(JSON.parse(value));
+        next();
+    });
+}
+const watchdog = new QTimer();
+watchdog.interval = 1000;
+watchdog.timeout.connect(() => { if (Date.now() - since > 2200) next(); });
+watchdog.start();
+report();
+next();

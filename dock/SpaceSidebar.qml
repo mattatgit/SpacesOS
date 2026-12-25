@@ -5,7 +5,7 @@ ContextSidebar {
     id: sidebar
     required property DesktopState desktop
     opened: desktop.sidebarOpen && desktop.navigation.inside
-    personal: desktop.personal
+    personal: desktop.personal && !desktop.kwin
     reducedMotion: desktop.reducedMotion
 
     personalContent: ChatSidebar {

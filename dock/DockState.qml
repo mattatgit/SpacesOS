@@ -5,6 +5,7 @@ QtObject {
     id: state
 
     property var arlo: null
+    property bool neutral: false
     property string arloUnavailable: qsTr("Switch to Home to use Arlo")
     property string arloFamily: "sans-serif"
     property url portrait: ""

@@ -6,6 +6,8 @@ Rectangle {
     id: bar
     required property DesktopState desktop
     property var applicationMenu: null
+    readonly property bool showingMenu: systemMenu.visible
+    readonly property real editCentre: exports.count ? exports.itemAt(0).x + exports.itemAt(0).width / 2 + 16 : 0
     property bool fullscreen: false
     signal toggleFullscreen()
     signal moveWindow()
@@ -57,12 +59,17 @@ Rectangle {
                 Image { anchors.centerIn: parent; width: 18; height: 18; source: "assets/menu-spaces.svg" }
             }
             checked: systemMenu.opened || settingsMenu.opened || screenshots.opened
-            onActivated: systemMenu.present(mark)
+            property bool dismissing: false
+            onDownChanged: if (down) dismissing = bar.desktop.kwin && (systemMenu.visible || dismissed === mark)
+            onActivated: {
+                if (dismissing) systemMenu.close();
+                else systemMenu.present(mark);
+            }
 
             readonly property var workspaceActions: [
                 [qsTr("Show Overview"), "overview", bar.desktop.navigation.inside],
-                [qsTr("Open Notes"), "notes", bar.desktop.personal],
-                [qsTr("Open Icon Browser"), "icons", bar.desktop.personal]
+                [qsTr("Open Notes"), "notes", bar.desktop.personal || (bar.desktop.kwin && bar.desktop.navigation.inside)],
+                [bar.desktop.kwin ? qsTr("Colour study") : qsTr("Open Icon Browser"), "icons", bar.desktop.personal]
             ]
             Connections {
                 target: bar.desktop
@@ -108,7 +115,7 @@ Rectangle {
                     [qsTr("Restart"), "reboot"], [qsTr("Sign out"), "exit"],
                     [qsTr("Shut down"), "poweroff"]
                 ] : bar.desktop.independent
-                    ? [[qsTr("About Spaces"), "about"]].concat(mark.workspaceActions, [[qsTr("Screenshot…"), "screenshots"], [bar.desktop.returnLabel, "exit"]])
+                    ? [[qsTr("About Spaces"), "about"]].concat(mark.workspaceActions, (bar.desktop.kwin ? [] : [[qsTr("Screenshot…"), "screenshots"]]).concat([[bar.desktop.returnLabel, "exit"]]))
                     : [mark.workspaceActions[0],
                         [bar.fullscreen ? qsTr("Leave Fullscreen") : qsTr("Enter Fullscreen"), "fullscreen"],
                         [qsTr("Quit Spaces"), "exit"]]
@@ -202,6 +209,7 @@ Rectangle {
             color: "white"; textFormat: Text.PlainText
         }
         Repeater {
+            id: exports
             model: bar.applicationMenu ? bar.applicationMenu.menus : []
             BarButton {
                 id: menuButton
@@ -225,6 +233,19 @@ Rectangle {
                     }
                 }
             }
+        }
+    }
+    Rectangle {
+        visible: bar.desktop.kwin && !!bar.desktop.compositor.launchError
+        anchors.centerIn: parent
+        width: Math.min(bar.width - 32, errorText.implicitWidth + 32)
+        height: 36; radius: 10; color: "#382326"
+        Text {
+            id: errorText
+            anchors.centerIn: parent
+            width: parent.width - 24; elide: Text.ElideRight
+            font.pixelSize: 14; color: "white"
+            text: bar.desktop.kwin ? bar.desktop.compositor.launchError : ""
         }
     }
     SystemClock { id: clock; precision: SystemClock.Minutes }

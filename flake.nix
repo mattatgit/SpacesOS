@@ -7,6 +7,10 @@
     packages.x86_64-linux.session = import ./session/package.nix {
       pkgs = nixpkgs.legacyPackages.x86_64-linux; src = self;
     };
+    packages.x86_64-linux.kwin-runner = import ./session/kwin/package.nix {
+      pkgs = nixpkgs.legacyPackages.x86_64-linux; src = self;
+      session = self.packages.x86_64-linux.arlo-test;
+    };
     packages.x86_64-linux.arlo-test = import ./session/package.nix {
       pkgs = nixpkgs.legacyPackages.x86_64-linux; src = self; simulated = true;
     };
