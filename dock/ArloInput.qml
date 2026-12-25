@@ -157,7 +157,9 @@ Item {
             objectName: "arlo-mode"
             anchors.right: parent.right; anchors.rightMargin: 12
             anchors.verticalCenter: parent.verticalCenter
-            text: input.controller?.cloud ? qsTr("ChatGPT") : qsTr("Local settings")
+            visible: !!input.controller?.cloud
+            width: visible ? implicitWidth : 0
+            text: qsTr("ChatGPT")
             font.family: input.family; font.pixelSize: 12
             Accessible.name: text + qsTr(" · Choose conversation mode")
             height: 32

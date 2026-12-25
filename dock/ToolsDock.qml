@@ -161,8 +161,8 @@ Item {
     Image {
         visible: dock.editing
         z: 3
-        x: dock.pointer.x - width / 2
-        y: dock.pointer.y - height / 2
+        x: Math.max(-dock.x, Math.min(dock.parent.width - dock.x - width, dock.pointer.x - width / 2))
+        y: Math.max(-dock.y, Math.min(dock.parent.height - dock.y - height, dock.pointer.y - height / 2))
         width: dock.iconSize; height: width; mipmap: true
         opacity: dock.removing ? 0.45 : 0.86
         source: dock.dragged?.icon ?? ""

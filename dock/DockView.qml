@@ -15,8 +15,6 @@ Item {
     readonly property int returnHeight: dockState.subDockOpen
         ? edgeInset + (dockState.toolsOpen ? tools.height - tools.hitHeight : spaces.height - spaces.hitHeight) : 0
     implicitWidth: Math.max(main.implicitWidth, spaces.implicitWidth, tools.implicitWidth)
-    readonly property bool dragging: tools.editing
-    readonly property Item undoTarget: undo.visible ? undo : null
     readonly property Item activityTarget: activity.visible ? activity : null
     property real availableHeight: 480
     readonly property Item requestTarget: commandInput.requestTarget
@@ -148,23 +146,10 @@ Item {
         onVisibleChanged: if (visible) focusFirst()
     }
 
-    ManagerButton {
-        id: undo
-        objectName: "tools-undo"
-        visible: tools.visible && !tools.editing && !!tools.editor && !!view.dockState.arlo?.pinUndo
-        anchors.bottom: tools.top
-        anchors.bottomMargin: 6
-        anchors.left: tools.right
-        anchors.leftMargin: Math.min(6, view.width - tools.x - tools.width - width - 8)
-        width: 72; height: 32
-        family: view.tooltipFont; centred: true; fill: "#efffffff"
-        text: qsTr("Undo")
-        Accessible.name: qsTr("Undo last Tools change")
-        onClicked: tools.editor.undo()
-    }
     Shortcut {
         sequence: "Ctrl+Z"
-        enabled: undo.visible
+        enabled: tools.visible && tools.Window.active && !tools.editing
+            && !!tools.editor && !!view.dockState.arlo?.pinUndo
         onActivated: tools.editor.undo()
     }
     MouseArea {

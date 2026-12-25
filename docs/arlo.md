@@ -2,9 +2,9 @@
 
 ## Edit Home → Tools
 
-Open **Tools → Apps**. Drag an installed app from the grid or list towards the bottom of the screen. The Tools dock appears above Apps. Release in the gap to pin the app and return to Tools. Drag an existing pin horizontally to move it, or onto the highlighted Bin to remove just its shortcut. Press Escape or release outside a target to cancel. **Undo** above Tools or Ctrl+Z with Tools focused restores the previous order. Removing a shortcut leaves open windows and their files alone.
+Open **Tools → Apps**. Drag an installed app from the grid or list towards the bottom of the screen. The Tools dock appears above Apps. Release in the gap to pin the app and return to Tools. Drag an existing pin horizontally to move it, or onto the highlighted Bin to remove just its shortcut. Press Escape or release outside a target to cancel. Ctrl+Z with Tools focused or “Undo Tools” in local Arlo restores the previous order. Removing a shortcut leaves open windows and their files alone.
 
-In Home, click Arlo and stay in **Local settings**. Try these requests one at a time.
+In Home, click Arlo to open a new local conversation. Try these requests one at a time.
 
 - “What’s in Tools?” or “Add Firefox to Tools.” Use **Show Tools** to inspect the result.
 - “Move Firefox before Console.” Reply with a number if Arlo asks which app you meant.
@@ -18,7 +18,7 @@ In the everyday login, ask “How long before my screen locks?” or “Lock my 
 
 ## Chat in Home
 
-Click Arlo to start with a blank local composer. Click **Local settings** or press Ctrl+H to see the choices. **Continue with ChatGPT** opens the browser for [OpenAI’s local app sign-in](https://developers.openai.com/siwc/token-sharing-open-source/sign-in). Your workspace must allow the connection. Choose **New ChatGPT chat** and check the ChatGPT label before pressing Enter. Connecting alone sends no messages. Local and ChatGPT conversations keep separate drafts. Changing modes starts a blank conversation. History → Conversations reopens a draft or an earlier exchange.
+Click Arlo to start with a blank local composer. Click the portrait or press Ctrl+H to see the choices. **Continue with ChatGPT** opens the browser for [OpenAI’s local app sign-in](https://developers.openai.com/siwc/token-sharing-open-source/sign-in). Your workspace must allow the connection. Choose **New ChatGPT chat** and check the ChatGPT label before pressing Enter. Connecting alone sends no messages. Local and ChatGPT conversations keep separate drafts. Changing modes starts a blank conversation. History → Conversations reopens a draft or an earlier exchange.
 
 Eligible requests use the selected ChatGPT plan. Arlo picks the first listed model in the account catalog. Each [streaming Responses request](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) sends the new text and at most four completed turns in this Home conversation, with storage disabled and no tools. Chat accepts up to 64,000 characters. Limits are checked on send. Cancel stops adding text and keeps the partial answer. An interrupted stream requires explicit Retry. Closing the composer leaves accepted work running. Disconnect cancels pending chat, removes local credentials and attempts remote revocation. Existing conversations remain readable. Reconnect the original registration to continue them.
 

@@ -50,15 +50,26 @@ ShellRoot {
     PanelWindow {
         screen: wallpaper.screen
         anchors { bottom: true; left: true; right: true }
-        implicitHeight: dock.implicitHeight
+        // Allow the grabbed shortcut to follow the pointer outside the strip.
+        // The mask and reserved work area remain dock-sized throughout the drag.
+        implicitHeight: desktop.toolsOpen ? wallpaper.height : dock.implicitHeight
         exclusiveZone: dock.currentDock.height + dock.edgeInset
         WlrLayershell.namespace: "spaces-dock"
-        WlrLayershell.keyboardFocus: dock.dragging ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
+        // Release the layer seat on dismissal. Never activate a cached window
+        // across a workspace or a newer application selection.
+        WlrLayershell.keyboardFocus: releaseSeat.running ? WlrKeyboardFocus.None : WlrKeyboardFocus.OnDemand
+        Timer { id: releaseSeat; interval: 80 }
+        Connections {
+            target: desktop
+            function onArloOpenChanged(): void {
+                if (desktop.arloOpen) releaseSeat.stop();
+                else if (!desktop.toolsOpen) releaseSeat.restart();
+            }
+        }
         color: "transparent"
         mask: Region {
             item: dock.currentDock
             Region { item: dock.activityTarget }
-            Region { item: dock.undoTarget }
             Region { item: dock.requestTarget }
             Region { item: dock.replyTarget }
             Region {

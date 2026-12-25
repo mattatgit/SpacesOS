@@ -89,12 +89,15 @@ Item {
             layer.effect: MultiEffect {
                 maskEnabled: true
                 maskSource: portraitMask
+                maskThresholdMin: 0.5
+                maskSpreadAtMin: 0.8
             }
         }
         Rectangle {
             id: portraitMask
-            width: 32; height: 32; radius: 8
-            visible: false; layer.enabled: true
+            width: portrait.availableWidth; height: portrait.availableHeight; radius: 8
+            antialiasing: true
+            visible: false; layer.enabled: true; layer.smooth: true
         }
     }
     DockDivider {
