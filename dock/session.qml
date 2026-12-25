@@ -137,5 +137,11 @@ ShellRoot {
             sourceComponent: QuickSettings { desktop: quick.owner }
         }
     }
+    Variants {
+        model: desktop.candidate ? [] : Quickshell.screens
+        delegate: FullscreenRestore {
+            family: desktop.fontFamily
+        }
+    }
     ManagerWindow { screen: wallpaper.screen; desktop: desktop }
 }

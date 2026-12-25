@@ -10,6 +10,8 @@ Item {
     readonly property var battery: UPower.displayDevice
     readonly property int volume: sink?.audio && sink.ready ? Math.round(sink.audio.volume * 100) : -1
     readonly property bool muted: !!sink?.audio?.muted
-    readonly property int charge: battery?.ready && battery.isPresent ? Math.round(battery.percentage * 100) : -1
+    readonly property real charge: battery?.ready && battery.isPresent && Number.isFinite(battery.percentage)
+        && battery.percentage >= 0 ? Math.min(100, battery.percentage * 100) : -1
+    readonly property bool full: battery?.state === UPowerDeviceState.FullyCharged
     readonly property bool charging: battery?.state === UPowerDeviceState.Charging
 }

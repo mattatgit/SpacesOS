@@ -5,6 +5,7 @@ AbstractButton {
     id: control
     property bool selected: false
     property bool centred: false
+    property real artworkOpacity: selected || hovered ? 1 : 0.68
     property string vector
     property string itemArt: ""
     property string glyph: ""
@@ -36,7 +37,7 @@ AbstractButton {
             source: control.itemArt || (control.vector ? "assets/manager/" + control.vector + ".svg" : control.glyph ? "assets/manager/" + control.glyph + ".png" : "")
             x: control.centred ? (parent.width - width) / 2 : 8
             anchors.verticalCenter: parent.verticalCenter
-            opacity: control.selected || control.hovered ? 1 : 0.68
+            opacity: control.artworkOpacity
         }
         Text {
             id: title

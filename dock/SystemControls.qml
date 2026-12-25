@@ -6,6 +6,13 @@ import Quickshell.Io
 // Only the short-lived worker talks to host services.
 Process {
     id: service
+    required property bool active
+    property bool stopping: false
+    property int serial: 0
+    property int lastDisplay: 0
+    property int lastAudio: 0
+    property string wifiSummary: ""
+    property string bluetoothSummary: ""
     property var readings: ({})
     property var prompt: null
     property string status: ""
@@ -20,7 +27,21 @@ Process {
     readonly property var networks: wifi ? readings.networks ?? [] : []
     readonly property var devices: bluetooth ? readings.devices ?? [] : []
     readonly property var outputs: readings.outputs ?? []
+    readonly property string outputId: outputs.find(s => s.active)?.id ?? ""
     readonly property var connected: networks.find(n => n.active) ?? null
+    readonly property var stereoChoices: readings.bluetoothState === "ready" && ["ready","unavailable"].includes(readings.audioState)
+        ? devices.filter(d => d.active && d.paired && d.stereo
+            && !outputs.some(s => s.device && d.id.endsWith("/dev_" + s.device)))
+            .map(d => Object.assign({}, d, { active: false, repair: true })) : []
+    function state(name: string): string { return readings[name+"State"] ?? "loading"; }
+    function caption(name: string, value: string): string {
+        switch (state(name)) {
+        case "ready": return value;
+        case "unavailable": return qsTr("Unavailable");
+        case "failed": return value ? qsTr("%1 · Retry…").arg(value) : qsTr("Retrying…");
+        default: return value ? qsTr("%1 · Updating…").arg(value) : qsTr("Loading…");
+        }
+    }
     function setVolume(value: int): void { send("volume", value); }
     function setBrightness(value: int): void { send("brightness", Math.max(1, value)); }
     function mute(): void { send("mute"); }
@@ -34,19 +55,47 @@ Process {
     function device(id: string): void { send("device", id); }
     function answer(allowed: bool, pin: string): void { send("answer", allowed, pin); }
     function send(op, value, secret) {
-        if (!running) return;
+        if (!active || stopping || !running) return;
+        if (op === "volume") lastAudio = ++serial;
+        if (op === "brightness") lastDisplay = ++serial;
         status = "";
-        write(JSON.stringify({op,value,secret}) + "\n");
+        write(JSON.stringify({op,value,secret,sequence:serial,target:outputId}) + "\n");
     }
     command: ["python3", "-B", Quickshell.shellPath("../session/system_controls.py")]
-    running: true
+    // Retain only display summaries in Home. A fresh worker must validate
+    // each list before it can be used. Drain the final drag on dismissal.
+    function startPanel(): void {
+        if (!stopping && active && !running) {
+            lastAudio = lastDisplay = 0;
+            running = true;
+        }
+    }
+    onActiveChanged: {
+        if (active) startPanel();
+        else {
+            if (running && !stopping) { stopping = true; write("close\n"); }
+            prompt = null;
+            status = "";
+            readings = { volume, brightness, muted };
+        }
+    }
+    Component.onCompleted: startPanel()
+    property Timer expiry: Timer {
+        running: !service.active; interval: 30000
+        onTriggered: { service.readings = {}; service.wifiSummary = service.bluetoothSummary = ""; }
+    }
     stdinEnabled: true
     stdout: SplitParser {
         onRead: line => {
+            if (!service.active || service.stopping) return;
             const data = JSON.parse(line);
+            if (data.displaySequence < service.lastDisplay || data.audioSequence < service.lastAudio) return;
             if ("prompt" in data) service.prompt = data.prompt;
             else if ("status" in data) service.status = data.status;
             else {
+                if (data.wifiState === "ready") service.wifiSummary = !data.wifi ? qsTr("Off")
+                    : data.networks.find(n => n.active)?.name ?? qsTr("Not connected");
+                if (data.bluetoothState === "ready") service.bluetoothSummary = data.bluetooth ? qsTr("On") : qsTr("Off");
                 // Keep list delegates and focus when an unrelated sensor changes.
                 for (const name of Object.keys(data))
                     if (JSON.stringify(data[name]) === JSON.stringify(service.readings[name])) delete data[name];
@@ -54,5 +103,14 @@ Process {
             }
         }
     }
-    onExited: { readings = {}; prompt = null; status = qsTr("Controls unavailable"); }
+    onExited: {
+        if (stopping) {
+            stopping = false;
+            Qt.callLater(startPanel);
+        } else if (active) {
+            prompt = null;
+            readings = { wifiState: "failed", bluetoothState: "failed", audioState: "failed", displayState: "failed" };
+            status = qsTr("Controls stopped. Reopen to retry.");
+        }
+    }
 }

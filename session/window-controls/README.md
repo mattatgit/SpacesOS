@@ -14,7 +14,7 @@ SPACES_FRAME_STYLE=dark scripts/spaces-session nested --disposable
 Use **Spaces → Open Notes** for a built-in test window. A disposable profile has no personal Centaur deployment. Where Inkpad is available, use an untitled test document. At 150%, the visible group should measure 96 × 36 physical pixels. Try the following checks.
 
 1. Click the wallpaper. Hover each control, drag the middle of the title twice and resize at the edge.
-2. Fold over a second window, click the exposed window, move the folded bar and unfold it. Check separate Minimize and Alt+Tab recovery. Maximise and immediately restore. Check that the centre glyph changes and the window returns to its earlier size. A fixed-size window should keep a dim, inactive centre control.
+2. Fold over a second window, click the exposed window, move the folded bar and unfold it. Check separate Minimize and Alt+Tab recovery. Click the centre control, check that both desktop bars disappear, then move to the upper edge. Click Restore and check the previous position and size. Repeat with Super+F11. A fixed-size window should keep a dim, inactive centre control.
 3. In Inkpad, type some test text, click Close and cancel the save prompt. Verify the text remains. In Notes, activate Edit → Insert Timestamp once.
 4. Compare a client with its own header. Firefox tabs and Codex controls should remain directly accessible. Check menu clicks along both edges of the desktop bar.
 

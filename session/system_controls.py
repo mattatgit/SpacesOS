@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 import gi
@@ -22,64 +23,102 @@ def run(*argv):
         stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
-        timeout=3,
+        timeout=1.5,
         check=True,
         env=dict(os.environ, LC_ALL="C"),
     ).stdout.strip()
 
 
-def levels():
-    data = dict(volume=-1, brightness=-1, muted=False, outputs=[])
-    try:
-        s = run("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@")
-        data.update(volume=round(float(s.split()[1]) * 100), muted="[MUTED]" in s)
-        default = run("wpctl", "inspect", "@DEFAULT_AUDIO_SINK@")
-        for node in json.loads(run("pw-dump")):
-            p = (node.get("info") or {}).get("props", {})
-            if p.get("media.class") == "Audio/Sink" and p.get("node.name"):
-                data["outputs"].append(
-                    dict(
-                        id=str(node["id"]),
-                        serial=str(p.get("object.serial")),
-                        name=p.get("node.description") or p["node.name"],
-                        active=('node.name = "' + p["node.name"] + '"') in default,
-                    )
-                )
-    except (OSError, subprocess.SubprocessError, ValueError, IndexError):
-        pass
-    try:
-        data["brightness"] = round(
-            100
-            * int(run("brightnessctl", "-c", "backlight", "get"))
-            / int(run("brightnessctl", "-c", "backlight", "max"))
+def outputs():
+    graph = json.loads(run("pw-dump"))
+    cookie = next(n["info"]["cookie"] for n in graph if n["id"] == 0)
+    default = next(
+        (
+            entry["value"]["name"]
+            for node in graph
+            if node.get("type") == "PipeWire:Interface:Metadata"
+            for entry in node.get("metadata", [])
+            if entry.get("key") == "default.audio.sink"
+            and entry.get("subject") == 0
+            and isinstance(entry.get("value"), dict)
+        ),
+        None,
+    )
+    result = []
+    for node in graph:
+        p = (node.get("info") or {}).get("props", {})
+        if p.get("media.class") != "Audio/Sink" or not p.get("node.name"):
+            continue
+        # Node IDs and serials can both be reused after a server restart.
+        address = p.get("api.bluez5.address", "")
+        if not address and p["node.name"].startswith("bluez_output."):
+            address = p["node.name"].split(".")[1]
+        result.append(
+            dict(
+                id=f"{cookie}:{node['id']}:{p['object.serial']}:{p['node.name']}",
+                node=str(node["id"]),
+                name=p.get("node.description") or p["node.name"],
+                active=p["node.name"] == default,
+                device=address.upper().replace(":", "_"),
+            )
         )
-    except (OSError, subprocess.SubprocessError, ValueError, ZeroDivisionError):
-        pass
-    return data
+    return result
 
 
-def adjust(op, value, outputs):
-    if op == "output":
-        sink = next(s for s in outputs if s["id"] == value)
-        if not value.isdecimal() or not any(
-            s["serial"] == sink["serial"] and s["id"] == value
-            for s in levels()["outputs"]
-        ):
-            raise ValueError
-        # WirePlumber re-links active default followers on this change.
-        # Forcing individual target.object values would override app routing.
-        run("wpctl", "set-default", value)
-    elif op == "mute":
-        run("wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle")
-    elif type(value) is int and 0 <= value <= 100:
-        if op == "volume":
-            run("wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", f"{value}%")
-        elif op == "brightness":
-            run("brightnessctl", "-c", "backlight", "set", f"{max(1, value)}%")
-        else:
-            raise ValueError
-    else:
+def audio():
+    sinks = outputs()
+    current = next((s for s in sinks if s["active"]), None)
+    if not current:
+        return dict(volume=-1, muted=False, outputs=sinks, audioState="unavailable")
+    s = run("wpctl", "get-volume", current["node"])
+    return dict(
+        volume=round(float(s.split()[1]) * 100),
+        muted="[MUTED]" in s,
+        outputs=sinks,
+        audioState="ready",
+    )
+
+
+def display():
+    try:
+        level = int(run("brightnessctl", "-c", "backlight", "get"))
+        limit = int(run("brightnessctl", "-c", "backlight", "max"))
+    except subprocess.CalledProcessError as exc:
+        if "No devices found" not in (exc.stderr or ""):
+            raise
+        return dict(brightness=-1, displayState="unavailable")
+    return dict(brightness=round(100 * level / limit), displayState="ready")
+
+
+def adjust(op, value, known):
+    if op in ("volume", "brightness") and (
+        type(value) is not int or not 0 <= value <= 100
+    ):
         raise ValueError
+    if op == "brightness":
+        run("brightnessctl", "-c", "backlight", "set", f"{max(1, value)}%")
+        return
+    if op not in ("output", "mute", "volume"):
+        raise ValueError
+    # A queued drag or toggle belongs to the output the user actually saw.
+    # Use the validated node, never a default alias that could already point elsewhere.
+    token = (
+        value if op == "output" else next((s["id"] for s in known if s["active"]), None)
+    )
+    if not token or not any(s["id"] == token for s in known):
+        raise ValueError
+    live = next((s for s in outputs() if s["id"] == token), None)
+    if not live or not live["node"].isdecimal():
+        raise ValueError
+    if op == "output":
+        # Let WirePlumber move default followers. Never override app routes.
+        run("wpctl", "set-default", live["node"])
+    elif not live["active"]:
+        raise ValueError
+    elif op == "mute":
+        run("wpctl", "set-mute", live["node"], "toggle")
+    else:
+        run("wpctl", "set-volume", "-l", "1.0", live["node"], f"{value}%")
 
 
 def profile(ap, secret):
@@ -149,7 +188,7 @@ class Wireless:
             seen.add(key)
             known = next((c for c in profiles if ap.connection_valid(c)), None)
             flags = ap.get_wpa_flags() | ap.get_rsn_flags()
-            token = ap.get_path()
+            token = json.dumps([ap.get_path(), key[0].hex(), secured])
             self.targets[token] = (ap, known)
             data["networks"].append(
                 dict(
@@ -200,6 +239,7 @@ class Wireless:
             if self.device and self.nm.wireless_get_enabled():
                 self.device.request_scan_async(None, None, None)
             return
+        self.snapshot()
         ap, known = self.targets[key]
         if op == "disconnect":
             if self.device.get_active_access_point() != ap:
@@ -236,6 +276,7 @@ class Wireless:
 
 
 DEVICE = "org.bluez.Device1"
+A2DP_SINK = "0000110b-0000-1000-8000-00805f9b34fb"
 ADAPTER = "org.bluez.Adapter1"
 AGENT = "/org/spacesos/Pairing"
 AGENT_XML = """<node><interface name="org.bluez.Agent1">
@@ -257,6 +298,7 @@ class Bluetooth:
         self.adapter = None
         self.devices = {}
         self.pending = self.pairing = self.bluez_owner = None
+        self.stereo_pending = None
         self.discovery = self.registered = False
         self.node = Gio.DBusNodeInfo.new_for_xml(AGENT_XML)
         self.registration = None
@@ -299,6 +341,8 @@ class Bluetooth:
                 icon=d.get("Icon", ""),
                 active=d.get("Connected", False),
                 paired=d.get("Paired", False),
+                stereo=A2DP_SINK in d.get("UUIDs", []),
+                connecting=self.stereo_pending == path,
                 battery=obj.get("org.bluez.Battery1", {}).get("Percentage", -1),
             )
         return dict(
@@ -364,6 +408,7 @@ class Bluetooth:
     def start(self, path, method):
         self.owner.status(
             {
+                "ConnectProfile": "Connecting stereo audio…",
                 "Pair": "Pairing…",
                 "Connect": "Connecting…",
                 "Disconnect": "Disconnecting…",
@@ -374,10 +419,10 @@ class Bluetooth:
             path,
             DEVICE,
             method,
+            GLib.Variant("(s)", (A2DP_SINK,)) if method == "ConnectProfile" else None,
             None,
-            None,
-            Gio.DBusCallFlags.NONE,
-            90000,
+            Gio.DBusCallFlags.NO_AUTO_START,
+            12000 if method == "ConnectProfile" else 90000,
             None,
             self.finished,
             (path, method),
@@ -385,6 +430,8 @@ class Bluetooth:
 
     def finished(self, bus, result, info):
         path, method = info
+        if method == "ConnectProfile":
+            self.stereo_pending = None
         if method == "Pair":
             self.answer(False, "")
             self.pairing = None
@@ -421,8 +468,19 @@ class Bluetooth:
                     self.adapter, ADAPTER, "StartDiscovery" if key else "StopDiscovery"
                 )
                 self.discovery = bool(key)
-        elif op == "device":
+        elif op == "stereo":
+            self.snapshot()
             d = self.devices[key]
+            if self.stereo_pending or not (d["paired"] and d["active"] and d["stereo"]):
+                raise ValueError
+            self.stereo_pending = key
+            self.start(key, "ConnectProfile")
+        elif op == "device":
+            previous = self.devices[key]
+            self.snapshot()
+            d = self.devices[key]
+            if (d["active"], d["paired"]) != (previous["active"], previous["paired"]):
+                raise ValueError
             if d["active"] or d["paired"]:
                 self.start(key, "Disconnect" if d["active"] else "Connect")
             elif not self.pairing:
@@ -455,17 +513,95 @@ class Bluetooth:
             raise ValueError
 
 
+class Channel:
+    """One outstanding operation per subsystem. Only the latest slider sample waits."""
+
+    def __init__(self, owner, name, read):
+        self.owner, self.name, self.read = owner, name, read
+        self.busy = False
+        self.pending = {}
+        self.outputs = []
+        self.last_write = 0
+        self.sequence = 0
+        self.failed = False
+
+    def submit(self, op, fn, *args):
+        self.busy = True
+        self.owner.worker.submit(fn, *args).add_done_callback(
+            lambda result: GLib.idle_add(self.complete, op, result)
+        )
+
+    def refresh(self):
+        if not self.busy:
+            self.submit(None, self.read)
+
+    def request(self, op, value, sequence):
+        if op in ("volume", "brightness"):
+            self.sequence = sequence
+        elif op in self.pending:
+            return
+        self.pending[op] = value
+        if not self.busy:
+            self.advance()
+
+    def advance(self):
+        op = next(iter(self.pending))
+        self.submit(op, self.apply, op, self.pending.pop(op))
+
+    def apply(self, op, value):
+        if op == "brightness":
+            time.sleep(max(0, self.last_write + 0.075 - time.monotonic()))
+            self.last_write = time.monotonic()
+        if op == "stereo":
+            # Never repair against a cached or unavailable PipeWire graph.
+            if any(
+                s["device"] and value.endswith("/dev_" + s["device"]) for s in outputs()
+            ):
+                raise ValueError
+            return value
+        adjust(op, value, self.outputs)
+
+    def complete(self, op, result):
+        self.busy = False
+        if result.exception():
+            if op:
+                self.owner.status("Could not apply the change.")
+            if not op or self.name == "audio":
+                self.outputs = []
+                self.failed = True
+                self.owner.emit(**{self.name + "State": "failed"})
+                # Do not replay delayed audio commands on a replacement device.
+                if self.name == "audio":
+                    self.pending.clear()
+        elif op == "stereo" and not self.owner.closing:
+            try:
+                self.owner.providers["bluetooth"].request("stereo", result.result(), "")
+            except (GLib.Error, KeyError, ValueError):
+                self.owner.status("Stereo audio unavailable. Try again.")
+        elif not op and not self.pending:
+            self.failed = False
+            data = result.result()
+            self.outputs = data.get("outputs", [])
+            self.owner.emit(**data, **{self.name + "Sequence": self.sequence})
+        if self.pending:
+            self.advance()
+        elif op and not self.failed and not self.owner.closing:
+            self.refresh()
+        self.owner.check_exit()
+        return False
+
+
 class Controls:
     def __init__(self):
-        self.worker = ThreadPoolExecutor(1)
-        self.reading = False
-        self.outputs = []
+        self.worker = ThreadPoolExecutor(2)
+        self.sound = Channel(self, "audio", audio)
+        self.screen = Channel(self, "display", display)
         self.providers = {}
-        for name, factory in [("wifi", Wireless), ("bluetooth", Bluetooth)]:
-            try:
-                self.providers[name] = factory(self)
-            except GLib.Error:
-                pass
+        self.closing = False
+
+    def check_exit(self):
+        if self.closing and not (self.screen.busy or self.sound.busy):
+            self.closing.quit()
 
     def emit(self, **data):
         print(json.dumps(data), flush=True)
@@ -473,44 +609,37 @@ class Controls:
     def status(self, text):
         self.emit(status=text)
 
-    def changed(self, done):
-        if done.exception():
-            self.status("Could not apply the change.")
-        self.refresh()
-        return False
-
-    def read_levels(self, done):
-        self.reading = False
-        if not done.exception():
-            data = done.result()
-            self.outputs = data["outputs"]
-            self.emit(**data)
-        return False
-
     def refresh(self):
-        for name, provider in self.providers.items():
+        if self.closing:
+            return False
+        self.screen.refresh()
+        self.sound.refresh()
+        for name, factory in [("wifi", Wireless), ("bluetooth", Bluetooth)]:
             try:
-                self.emit(**provider.snapshot())
+                if name not in self.providers:
+                    self.providers[name] = factory(self)
+                data = self.providers[name].snapshot()
+                state = "ready" if data[name + "Available"] else "unavailable"
+                self.emit(**data, **{name + "State": state})
             except GLib.Error:
-                self.emit(
-                    **{
-                        name + "Available": False,
-                        name: False,
-                        "devices" if name == "bluetooth" else "networks": [],
-                    }
-                )
-        if not self.reading:
-            self.reading = True
-            self.worker.submit(levels).add_done_callback(
-                lambda result: GLib.idle_add(self.read_levels, result)
-            )
+                self.emit(**{name + "State": "failed"})
         return True
 
-    def request(self, op, value, secret):
-        if op in ("volume", "brightness", "mute", "output"):
-            self.worker.submit(adjust, op, value, self.outputs).add_done_callback(
-                lambda result: GLib.idle_add(self.changed, result)
-            )
+    def request(self, op, value, secret, sequence=0, target=None):
+        if op == "brightness":
+            self.screen.request(op, value, sequence)
+        elif op in ("volume", "mute", "output", "stereo"):
+            # Even a rejected volume action supersedes older replies. The
+            # next successful refresh must be accepted by the panel.
+            if op == "volume":
+                self.sound.sequence = sequence
+            if op in ("volume", "mute") and not any(
+                s["active"] and s["id"] == target for s in self.sound.outputs
+            ):
+                raise ValueError
+            if self.sound.failed:
+                raise ValueError
+            self.sound.request(op, value, sequence)
         elif op in ("wifi", "scan", "disconnect", "join"):
             self.providers["wifi"].request(op, value, secret)
         elif op in ("bluetooth", "discover", "answer", "device"):
@@ -524,6 +653,10 @@ class Fixture:
 
     def __init__(self):
         self.data = dict(
+            audioState="ready",
+            displayState="ready",
+            wifiState="ready",
+            bluetoothState="ready",
             wifiAvailable=True,
             bluetoothAvailable=True,
             wifi=True,
@@ -567,6 +700,18 @@ class Fixture:
             ],
         )
 
+        self.data["devices"].append(
+            dict(
+                id="4",
+                name="Earbuds",
+                icon="audio-headphones",
+                active=True,
+                stereo=True,
+                paired=True,
+                battery=75,
+            )
+        )
+
     emit = Controls.emit
     status = Controls.status
 
@@ -574,8 +719,10 @@ class Fixture:
         self.emit(**self.data)
         return True
 
-    def request(self, op, value, secret):
+    def request(self, op, value, secret, sequence=0, target=None):
         d = self.data
+        if op in ("volume", "brightness"):
+            d["audioSequence" if op == "volume" else "displaySequence"] = sequence
         if op in ("volume", "brightness", "wifi", "bluetooth"):
             d[op] = value
         elif op == "mute":
@@ -587,6 +734,9 @@ class Fixture:
                 r["active"] = op != "disconnect" and r["id"] == value
                 if op == "join" and r["active"]:
                     r["known"] = True
+        elif op == "stereo" and value == "4":
+            d["devices"][4]["stereo"] = False
+            d["outputs"].append(dict(id="2", name="Earbuds", active=False))
         elif op == "device":
             row = d["devices"][int(value)]
             if row["paired"]:
@@ -599,7 +749,7 @@ class Fixture:
                 )
         elif op == "answer":
             if value:
-                d["devices"][-1].update(active=True, paired=True)
+                d["devices"][3].update(active=True, paired=True)
             self.emit(prompt=None)
         self.refresh()
 
@@ -620,12 +770,23 @@ def main():
 
     def receive(source, result):
         line, _ = source.read_line_finish_utf8(result)
-        if line is None:
-            loop.quit()
+        if line is None or line == "close":
+            if isinstance(service, Controls):
+                service.closing = loop
+                service.sound.pending.clear()
+                service.check_exit()
+            else:
+                loop.quit()
             return
         try:
             msg = json.loads(line)
-            service.request(msg["op"], msg.get("value"), msg.get("secret", ""))
+            service.request(
+                msg["op"],
+                msg.get("value"),
+                msg.get("secret", ""),
+                msg.get("sequence", 0),
+                msg.get("target"),
+            )
         except (GLib.Error, KeyError, ValueError, TypeError, IndexError):
             service.status("Unavailable. Try again or open settings.")
         source.read_line_async(GLib.PRIORITY_DEFAULT, None, receive)

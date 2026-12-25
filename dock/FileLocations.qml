@@ -20,7 +20,7 @@ Flickable {
                 text: modelData === "Recent" ? qsTr("Recents") : modelData
                 selected: nav.files.section === modelData && !nav.files.searching
                 vector: ({Overview:"overview", Recent:"recents", Shared:"shared", Favourites:"favourites"})[modelData] || ""
-                glyph: modelData === "All files" ? "drive" : ""
+                glyph: modelData === "All files" ? "all-files" : ""
                 onClicked: nav.files.select(modelData)
             }
         }

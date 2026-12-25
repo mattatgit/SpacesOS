@@ -213,9 +213,9 @@ Item {
                 fromApps: true
                 entry: pane.apps ? pane.desktop.toolIcon(cell.modelData) : null
                 onClicked: if (!moved) pane.open(cell.index)
-                ToolTip.visible: pane.visible && !pane.desktop.files.preview && !pressed && containsMouse && (caption.truncated || (!pane.apps && !cell.modelData.directory))
+                ToolTip.visible: pane.apps && pane.visible && !pane.desktop.files.preview && !pressed && containsMouse && caption.truncated
                 ToolTip.delay: 650
-                ToolTip.text: cell.modelData.name.replace(/&/g, "&amp;").replace(/</g, "&lt;") + (!pane.apps && !cell.modelData.directory ? qsTr(" · Show in Files") : "")
+                ToolTip.text: pane.apps ? cell.modelData.name.replace(/&/g, "&amp;").replace(/</g, "&lt;") : ""
             }
         }
     }

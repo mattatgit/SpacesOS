@@ -93,10 +93,19 @@ DockState {
     }
     readonly property int volume: simulatedControls ? sampleVolume : indicators.item?.volume ?? -1
     readonly property bool muted: simulatedControls ? sampleMuted : !!indicators.item?.muted
-    readonly property int charge: simulatedControls ? 74 : indicators.item?.charge ?? -1
+    readonly property bool fullyCharged: !simulatedControls && !!indicators.item?.full
+    readonly property real charge: simulatedControls ? 74 : indicators.item?.charge ?? -1
     readonly property bool charging: simulatedControls || !!indicators.item?.charging
     readonly property bool controlsAvailable: personal && independent && (loginSession || simulatedControls)
-    onControlsAvailableChanged: if (!controlsAvailable) quickOpen = false
+    readonly property SystemControls controls: SystemControls {
+        active: desktop.quickOpen && desktop.controlsAvailable
+        onVolumeChanged: if (desktop.simulatedControls && volume >= 0) desktop.sampleVolume = volume
+        onMutedChanged: if (desktop.simulatedControls) desktop.sampleMuted = muted
+    }
+    onControlsAvailableChanged: if (!controlsAvailable) {
+        quickOpen = false;
+        controls.wifiSummary = controls.bluetoothSummary = "";
+    }
     function toggleControls(): void {
         if (!controlsAvailable) return;
         arlo.opened = false;

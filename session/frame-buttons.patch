@@ -1,8 +1,12 @@
 --- a/src/input/cursor.c
 +++ b/src/input/cursor.c
-@@ -1069,4 +1069,8 @@
+@@ -1069,4 +1069,12 @@
  	struct mousebind *mousebind;
  	bool double_click = is_double_click(rc.doubleclick_time, button, ctx);
++	if (ctx->type == LAB_NODE_BUTTON_MAXIMIZE && ctx->view
++			&& view_get_size_hints(ctx->view).fixed_size) {
++		return true;
++	}
 +	/* A quick restore or unfold is a new command. */
 +	if (ctx->type == LAB_NODE_BUTTON_MAXIMIZE || ctx->type == LAB_NODE_BUTTON_SHADE) {
 +		double_click = false;

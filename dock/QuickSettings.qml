@@ -16,12 +16,13 @@ Rectangle {
     property var joining: null
     readonly property var prompt: joining || service.prompt
     width: 232; height: 264; radius: 8; color: "#faffffff"; clip: true
-    SystemControls {
-        id: service
-        onVolumeChanged: if (panel.desktop.simulatedControls && volume >= 0) panel.desktop.sampleVolume = volume
-        onMutedChanged: if (panel.desktop.simulatedControls) panel.desktop.sampleMuted = muted
-        onBluetoothChanged: if (bluetooth && panel.page === "bluetooth") discover(true)
-        onWifiChanged: if (wifi && panel.page === "wifi") scan()
+    readonly property SystemControls service: desktop.controls
+    readonly property string listing: service.state(page)
+    readonly property bool fresh: listing === "ready" || (audio && listing === "unavailable")
+    Connections {
+        target: panel.service
+        function onBluetoothChanged(): void { if (panel.service.bluetooth && panel.page === "bluetooth") panel.service.discover(true) }
+        function onWifiChanged(): void { if (panel.service.wifi && panel.page === "wifi") panel.service.scan() }
     }
     Shortcut { sequence: "Escape"; onActivated: panel.desktop.quickOpen = false }
     Shortcut { sequence: "Alt+Left"; enabled: !!panel.page && !panel.prompt; onActivated: panel.navigate("") }
@@ -98,7 +99,10 @@ Rectangle {
     component Level: Rectangle {
         id: level
         required property bool sound
-        readonly property int reading: sound ? (panel.desktop.volume >= 0 ? panel.desktop.volume : service.volume) : service.brightness
+        readonly property string channel: sound ? "audio" : "display"
+        readonly property int reading: sound ? (service.state(channel) === "loading" && panel.desktop.volume >= 0
+            ? panel.desktop.volume : service.volume) : service.brightness
+        readonly property bool ready: service.state(channel) === "ready" && reading >= 0
         property real displayed: slider.visualPosition
         Behavior on displayed {
             enabled: panel.motion && !slider.pressed
@@ -106,12 +110,19 @@ Rectangle {
         }
         function flush() {
             update.stop();
-            if (pending < 0) return;
+            if (pending < 0 || !ready || !sameOutput) return;
             if (sound) service.setVolume(pending);
-            else if (pending !== reading) service.setBrightness(pending);
-            settle.restart();
+            else service.setBrightness(pending);
+            sent = sound ? service.lastAudio : service.lastDisplay;
         }
         property int pending: -1
+        property int sent: 0
+        readonly property int received: service.readings[channel + "Sequence"] ?? 0
+        onReceivedChanged: if (received >= sent && !slider.pressed && !update.running) pending = -1
+        onReadyChanged: if (!ready) pending = -1
+        property string dragTarget: ""
+        readonly property bool sameOutput: !sound || !dragTarget || dragTarget === service.outputId
+        onSameOutputChanged: if (!sameOutput) { update.stop(); pending = -1; }
         width: 216; height: 56; radius: 16; color: "#f3f3f3"
         Choice {
             x: 7; width: 66; height: 24
@@ -121,38 +132,36 @@ Rectangle {
         }
         LabelText {
             x: 68; height: 24; color: "#777f79"; font.weight: Font.Medium
-            text: level.reading < 0 ? qsTr("Unavailable") : (level.pending >= 0 ? level.pending : level.reading) + "%"
+            width: level.sound && level.ready ? 70 : 142
+            text: service.caption(level.channel, level.reading < 0 ? "" : (level.pending >= 0 ? level.pending : level.reading) + "%")
         }
         Choice {
-            visible: level.sound && level.reading >= 0
+            visible: level.sound && level.ready
             anchors.right: parent.right; anchors.rightMargin: 8; width: 70; height: 24; centred: true
             text: service.muted ? qsTr("Unmute") : qsTr("Mute")
             onClicked: service.mute()
         }
         Timer {
-            id: update; interval: 45
+            id: update; interval: level.sound ? 45 : 85
             onTriggered: level.flush()
         }
-        Timer { id: settle; interval: 950; onTriggered: if (!slider.pressed) level.pending = -1 }
         Slider {
             id: slider
             x: 8; y: 24; width: 200; height: 24; padding: 0
             from: level.sound ? 0 : 1; to: 100; stepSize: 1
-            enabled: level.reading >= 0
+            enabled: level.ready
             value: level.pending >= 0 ? level.pending : Math.max(0, level.reading)
             Accessible.name: level.sound ? qsTr("Volume") : qsTr("Brightness")
-            // A drag previews continuously but commits one backlight change.
-            // Keep volume responsive and flush the last sample on release.
+            // Sample a drag at a bounded rate. Always commit the final value,
+            // even when a change back to the starting point is still in flight.
             onMoved: {
+                if (!level.sameOutput) return;
                 level.pending = Math.round(value);
-                if ((level.sound || !pressed) && !update.running) update.start();
+                if (!update.running) update.start();
             }
-            onPressedChanged: if (!pressed) level.flush()
-            Connections {
-                target: level
-                function onReadingChanged(): void {
-                    if (!slider.pressed && level.reading === level.pending) level.pending = -1;
-                }
+            onPressedChanged: {
+                if (pressed) level.dragTarget = service.outputId;
+                else { level.flush(); level.dragTarget = ""; }
             }
             background: Rectangle {
                 color: "white"; radius: 12; height: 24; width: slider.width
@@ -177,14 +186,14 @@ Rectangle {
             x: 8; y: 8; spacing: 8; enabled: !panel.page
             RadioRow {
                 title: qsTr("Wi-Fi")
-                detail: !service.wifiAvailable ? qsTr("Unavailable") : !service.wifi ? qsTr("Off") : service.connected?.name ?? qsTr("Not connected")
+                detail: service.caption("wifi", service.wifiSummary)
                 symbol: panel.wireless(service.connected?.signal ?? 0)
                 active: !!service.connected
                 onClicked: panel.navigate("wifi")
             }
             RadioRow {
                 title: qsTr("Bluetooth")
-                detail: !service.bluetoothAvailable ? qsTr("Unavailable") : service.bluetooth ? qsTr("On") : qsTr("Off")
+                detail: service.caption("bluetooth", service.bluetoothSummary)
                 symbol: "devices/bluetooth"; active: service.bluetooth
                 onClicked: panel.navigate("bluetooth")
             }
@@ -197,7 +206,7 @@ Rectangle {
             LabelText { x: 48; height: 40; text: panel.wifi ? qsTr("Wi-Fi") : panel.audio ? qsTr("Sound output") : qsTr("Bluetooth") }
             Choice {
                 id: toggle
-                visible: !panel.audio; enabled: panel.available
+                visible: !panel.audio; enabled: panel.fresh && panel.available
                 x: 184; y: 4; width: 40
                 Accessible.name: panel.powered ? qsTr("Turn off") : qsTr("Turn on")
                 onClicked: panel.wifi ? service.wifiPower(!panel.powered) : service.bluetoothPower(!panel.powered)
@@ -216,7 +225,7 @@ Rectangle {
             ListView {
                 id: directory
                 x: 8; y: 48; width: 216; height: 168; clip: true
-                model: panel.wifi ? service.networks : panel.audio ? service.outputs : service.devices
+                model: !panel.fresh ? [] : panel.wifi ? service.networks : panel.audio ? service.outputs.concat(service.stereoChoices) : service.devices
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar { width: 3 }
                 delegate: Choice {
@@ -224,6 +233,7 @@ Rectangle {
                     required property var modelData
                     readonly property var item: modelData
                     width: 216; height: 40; padding: 0
+                    enabled: !item.connecting
                     Accessible.name: item.name + " " + subtitle.text
                     contentItem: Item {
                         Glyph {
@@ -236,7 +246,8 @@ Rectangle {
                             LabelText {
                                 id: subtitle
                                 width: parent.width; height: 15; font.weight: Font.Medium; color: "#757d78"
-                                text: entry.item.active ? (panel.audio ? qsTr("Selected") : entry.hovered ? qsTr("Disconnect") : qsTr("Connected"))
+                                text: entry.item.repair ? entry.item.connecting ? qsTr("Connecting…") : qsTr("Connect stereo")
+                                    : entry.item.active ? (panel.audio ? qsTr("Selected") : entry.hovered ? qsTr("Disconnect") : qsTr("Connected"))
                                     : panel.wifi ? entry.item.known ? qsTr("Known") : qsTr("Other")
                                     : panel.audio ? qsTr("Select") : entry.item.paired ? qsTr("Paired") : qsTr("Pair")
                             }
@@ -252,7 +263,8 @@ Rectangle {
                         }
                     }
                     onClicked: {
-                        if (panel.audio) service.output(item.id);
+                        if (panel.audio && item.repair) service.send("stereo", item.id);
+                        else if (panel.audio) service.output(item.id);
                         else if (!panel.wifi) service.device(item.id);
                         else if (item.active) service.disconnectWifi(item.id);
                         else if (!item.supported) service.status = qsTr("Use Wi-Fi settings for this network.");
@@ -263,7 +275,7 @@ Rectangle {
             }
             LabelText {
                 visible: !directory.count; x: 16; y: 92; width: 200; horizontalAlignment: Text.AlignHCenter
-                text: !panel.available ? qsTr("Unavailable") : !panel.powered ? qsTr("Off") : panel.wifi ? qsTr("No networks found")
+                text: !panel.fresh ? service.caption(panel.page, "") : !panel.available ? qsTr("Unavailable") : !panel.powered ? qsTr("Off") : panel.wifi ? qsTr("No networks found")
                     : panel.audio ? qsTr("No outputs found") : service.discovering ? qsTr("Looking for devices…") : qsTr("No devices found")
             }
             Rectangle { x: 16; y: 223; width: 200; height: 1; color: "#ebebeb" }
@@ -273,7 +285,7 @@ Rectangle {
                 onClicked: panel.advanced(panel.page)
             }
             Choice {
-                visible: !panel.audio && panel.powered; x: 152; y: 228; width: 72; centred: true
+                visible: panel.fresh && !panel.audio && panel.powered; x: 152; y: 228; width: 72; centred: true
                 text: panel.wifi ? qsTr("Refresh") : service.discovering ? qsTr("Stop") : qsTr("Find")
                 onClicked: panel.wifi ? service.scan() : service.discover(!service.discovering)
             }
