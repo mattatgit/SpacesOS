@@ -22,6 +22,23 @@ Click People for the Sidebar or Settings for the settings menu. In Tools or Spac
 
 In Tools, a white mark below an app means it has an open window in Home. Minimising keeps the mark. Closing the last window clears it even if a service stays running. The window tracker uses app IDs and observed workspace activation. On labwc, a window that has never had focus may have no known Space yet. The ChatGPT mark requires the client’s own Home window. A Firefox tab does not count. The Studio mark follows the nested compositor started by this launcher.
 
+## Files and Apps
+
+Choose **Home → Tools → Apps** (the grid at the left). **Installed** includes eligible desktop launchers, even when Tools has no pins. Choose a category or type part of a name. Click an app to open it, or use Down, the arrow keys and Enter. The regular Firefox entry, installed ChatGPT client and prepared Materials Studio are separate targets. The latter two are only available in the everyday login.
+
+Choose **Files** in the main dock to browse the current user’s Home folder in the same fullscreen manager. Click a folder to enter it. Use the up arrow to go back. Search applies to this folder. Click a file to reveal it in the system file manager, or choose **Open in Files** for the whole folder. Use that application for opening documents and changing files. The Bin link opens the system wastebasket. The native view skips hidden items and does not follow directory links. It does not index file contents.
+
+| Action | Keyboard |
+| --- | --- |
+| Switch Files and Apps | Ctrl+Tab |
+| Focus search | Ctrl+F |
+| Grid or list | Ctrl+1 or Ctrl+2 |
+| Parent folder or refresh | Alt+Up or F5 |
+| Clear search, then dismiss | Escape |
+| Dismiss directly | Click × in the upper right |
+
+Each tab remembers its search, selection, view and scroll while you stay in Home. Changing Space dismisses the manager and clears its private state. The Apps catalogue is local. Installing or updating software, editing pins and the compact Files sidebar are separate work.
+
 ## Screenshots
 
 | Shortcut | Capture |

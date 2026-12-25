@@ -1,7 +1,6 @@
 import QtQuick
 import QtCore
 import Quickshell
-import "PersonalTools.js" as PersonalTools
 
 DockState {
     id: desktop
@@ -20,27 +19,45 @@ DockState {
     studioRunning: studio.verified
     readonly property ChatClient chatClient: ChatClient { desktop: desktop }
     chatRunning: chatClient.available
-    applications: {
-        if (!personal) return [];
-        const installed = PersonalTools.catalogue(DesktopEntries.applications.values, loginSession);
-        if (!loginSession) return installed.filter(app => app.id !== "chatgpt").map(toolIcon);
-        installed.push({ id: "org.spacesos.Materials", name: qsTr("Materials Studio"), icon: "" });
-        return installed.map(toolIcon);
+    readonly property AppCatalogue catalogue: AppCatalogue { desktop: desktop }
+    applications: catalogue.pins.map(toolIcon)
+    property string managerMode: ""
+    property bool launchError: false
+    function launchFailed(): void {
+        launchError = true;
+        clearLaunchError.restart();
+    }
+    readonly property Timer clearLaunchError: Timer {
+        interval: 5000
+        onTriggered: desktop.launchError = false
+    }
+    function openManager(mode: string): void {
+        if (!personal || !independent) return;
+        toolsOpen = spacesOpen = sidebarOpen = false;
+        managerMode = mode;
+    }
+    onAppsRequested: openManager("apps")
+    onFilesRequested: openManager("files")
+    function iconFor(entry) {
+        if (entry.id === "org.spacesos.Materials") return Qt.resolvedUrl("assets/materials.svg");
+        if (entry.inkpad) return Qt.resolvedUrl("assets/menu-spaces.svg");
+        if (entry.icon.startsWith("/")) return "file://" + entry.icon.split("/").map(encodeURIComponent).join("/");
+        if (Quickshell.hasThemeIcon(entry.icon)) return Quickshell.iconPath(entry.icon);
+        return "file://" + Quickshell.env("SPACES_CURSOR_PATH") + "/Adwaita/scalable/mimetypes/application-x-executable.svg";
     }
     function toolIcon(entry) {
-        return { id: entry.id, name: entry.name, inkpad: !!entry.inkpad,
-            // Use the menu mark until Inkpad has its own artwork.
-            icon: entry.id === "org.spacesos.Materials" ? Qt.resolvedUrl("assets/materials.svg")
-                : entry.inkpad ? Qt.resolvedUrl("assets/menu-spaces.svg")
-                : entry.icon.startsWith("/") ? "file://" + entry.icon : Quickshell.iconPath(entry.icon) };
+        return { id: entry.id, name: entry.name, inkpad: !!entry.inkpad, icon: iconFor(entry) };
     }
     onApplicationRequested: desktopId => {
-        if (!personal || !applications.some(app => app.id === desktopId)) return;
+        if (!personal) return;
+        if (!catalogue.installed.some(app => app.id === desktopId)
+                && !(desktopId === "chatgpt" && loginSession)) return;
+        managerMode = "";
         if (desktopId === "org.spacesos.Materials") {
             toolsOpen = false;
             studio.present();
         } else if (desktopId === "chatgpt") chatClient.present();
-        else Quickshell.execDetached(["gtk-launch", desktopId]);
+        else catalogue.launch(desktopId);
     }
     property bool sidebarOpen: false
     readonly property bool personal: (!independent || workspaceConfirmed) && navigation.inside && navigation.activeSpace.id === "home"
@@ -63,17 +80,13 @@ DockState {
         onHeightConfirmed: height => desktop.profile = height
     }
     onPersonalChanged: {
+        managerMode = "";
+        launchError = false;
         sidebarOpen = false;
         toolsOpen = false;
     }
     personalTools: personal
     onPeopleRequested: if (navigation.inside) sidebarOpen = !sidebarOpen
-    onFilesRequested: {
-        if (!personal) return;
-        const folder = independent && Quickshell.env("SPACES_NESTED") === "1"
-            ? Quickshell.env("XDG_DATA_HOME") : Quickshell.env("HOME");
-        Quickshell.execDetached(independent ? ["nautilus", "--new-window", folder] : ["xdg-open", folder]);
-    }
     readonly property Connections persistence: Connections {
         target: desktop.navigation
         function onEntered(spaceId: string): void {

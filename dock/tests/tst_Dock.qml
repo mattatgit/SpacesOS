@@ -49,6 +49,7 @@ Item {
 
         SignalSpy { id: launches; target: state; signalName: "applicationRequested" }
 
+        SignalSpy { id: gridRequests; target: state; signalName: "appsRequested" }
         SignalSpy { id: people; target: state; signalName: "peopleRequested" }
         SignalSpy { id: settings; target: state; signalName: "settingsRequested" }
         SignalSpy { id: selections; target: state.navigation; signalName: "entered" }
@@ -143,6 +144,26 @@ Item {
             verify(!findChild(dock, "files-indicator"));
         }
 
+        function test_emptyTools_data() { return test_profiles_data(); }
+        function test_emptyTools(profile) {
+            state.setProfile(profile.height);
+            gridRequests.clear();
+            mouseClick(findChild(view.currentDock, "tools"));
+            verify(state.toolsOpen);
+            const grid = findChild(view.currentDock, "apps-grid");
+            const bin = findChild(view.currentDock, "tools-bin");
+            verify(grid.visible && bin.visible);
+            mouseClick(grid);
+            compare(gridRequests.count, 1);
+            mouseClick(bin);
+            verify(!state.binFull);
+            mouseClick(view.returnTarget, 1, view.returnTarget.height - 1);
+            verify(!state.toolsOpen);
+            state.personalTools = false;
+            mouseClick(findChild(view.currentDock, "tools"));
+            verify(!state.toolsOpen);
+        }
+
         function test_toolsKeyboardAndReturn() {
             state.applications = [{id: "sample", name: "Sample", icon: Qt.resolvedUrl("../assets/tools.png")}];
             const tools = findChild(view.currentDock, "tools");
@@ -150,6 +171,8 @@ Item {
             keyClick(Qt.Key_Return);
             verify(state.toolsOpen);
             const app = findChild(view.currentDock, "launch-sample");
+            tryVerify(() => findChild(view.currentDock, "apps-grid").activeFocus);
+            keyClick(Qt.Key_Right);
             tryVerify(() => app.activeFocus);
             launches.clear();
             keyClick(Qt.Key_Return);

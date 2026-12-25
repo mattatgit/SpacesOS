@@ -30,6 +30,7 @@ QtObject {
     readonly property SpaceNavigation navigation: SpaceNavigation {}
 
     signal applicationRequested(string desktopId)
+    signal appsRequested()
     signal filesRequested()
     signal peopleRequested()
     signal settingsRequested()
@@ -63,7 +64,7 @@ QtObject {
             state.settingsRequested();
             break;
         case "tools":
-            state.toolsOpen = state.applications.length > 0;
+            state.toolsOpen = state.personalTools;
             break;
         case "bin":
             state.binFull = !state.binFull;

@@ -90,4 +90,5 @@ ShellRoot {
         color: "transparent"
         SpaceSidebar { id: sidebar; anchors.fill: parent; desktop: desktop }
     }
+    ManagerWindow { screen: wallpaper.screen; desktop: desktop }
 }
