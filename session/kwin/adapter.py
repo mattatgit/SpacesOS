@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import select
 import subprocess
 import sys
 from gi.repository import Gio, GLib
@@ -17,7 +18,7 @@ XML = f"""<node><interface name="{NAME}">
 <method name="Report"><arg type="s" direction="in"/></method>
 <method name="Next"><arg type="s" direction="out"/></method>
 </interface></node>"""
-bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+bus = None
 
 
 def call(name, path, iface, method, sig="", *args):
@@ -47,7 +48,12 @@ def lookup(method, name):
 
 
 def menu_owner(w, windows):
-    if not w or w["app"] != NOTES or sum(x["pid"] == w["pid"] for x in windows) != 1:
+    if (
+        not w
+        or w.get("ambiguous")
+        or w["app"] != NOTES
+        or sum(x["pid"] == w["pid"] for x in windows) != 1
+    ):
         return ""
     try:
         unique = lookup("GetNameOwner", NOTES + ".p" + str(w["pid"]))
@@ -58,6 +64,21 @@ def menu_owner(w, windows):
     return ""
 
 
+def same_instance(pid, token):
+    # The gate inherits a fresh marker across exec. It can be checked even
+    # after the original adapter dies. An unreadable process fails closed.
+    try:
+        return b"SPACES_INSTANCE=" + token.encode("ascii") in (
+            Path("/proc") / str(pid) / "environ"
+        ).read_bytes().split(b"\0")
+    except OSError:
+        return False
+
+
+def acknowledged(expected, reply):
+    return bool(reply) and all(reply.get(k) == v for k, v in expected.items())
+
+
 class Adapter:
     def __init__(self):
         self.kwin = lookup("GetNameOwner", "org.kde.KWin")
@@ -65,6 +86,7 @@ class Adapter:
         self.queue = []
         self.gates = {}
         self.children = {}
+        self.handles = {}
         self.buffer = b""
         self.actions = {}
         self.state = {}
@@ -88,6 +110,7 @@ class Adapter:
         GLib.io_add_watch(sys.stdin, GLib.IO_IN | GLib.IO_HUP, self.read)
         GLib.timeout_add(1000, self.tick)
         self.deadline = GLib.get_monotonic_time() + 5000000
+        self.serial = 0
 
     def ready(self, *args):
         args = ("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting")
@@ -121,6 +144,21 @@ class Adapter:
             )
             self.pending = None
 
+    def alive(self, pid, marker):
+        # Pin the identity across exec. Reading environ while exec switches
+        # address spaces can transiently yield an empty buffer.
+        key = (pid, marker)
+        if key not in self.handles:
+            try:
+                fd = os.pidfd_open(pid)
+            except OSError:
+                return False
+            if not same_instance(pid, marker):
+                os.close(fd)
+                return False
+            self.handles[key] = fd
+        return not select.select([self.handles[key]], [], [], 0)[0]
+
     def receive(self, conn, sender, path, iface, method, args, invocation):
         if sender != self.kwin:
             invocation.return_dbus_error(NAME + ".Denied", "Unknown compositor")
@@ -135,14 +173,44 @@ class Adapter:
         self.deadline = GLib.get_monotonic_time() + 3500000
         state = json.loads(args.unpack()[0])
         token = state.pop("ack")
-        state.pop("serial")
+        serial = state.pop("serial")
+        if serial <= self.serial:
+            return
+        self.serial = serial
+        reply = state.pop("registered")
+        instances = state.pop("instances")
+        pending = state.pop("pending")
+        live = {(item["pid"], item["token"]) for item in instances}
+        for key in self.handles.keys() - live:
+            os.close(self.handles.pop(key))
         if token in self.gates:
-            child = self.gates.pop(token)
-            if child.poll() is None:
-                child.stdin.write(b"go\n")
-                child.stdin.close()
-        if token == self.selection:
+            child, expected, deadline = self.gates[token]
+            if (
+                GLib.get_monotonic_time() < deadline
+                and acknowledged(expected, reply)
+                and any(acknowledged(expected, record) for record in instances)
+                and self.alive(child.pid, token)
+            ):
+                try:
+                    child.stdin.write(b"go\n")
+                    child.stdin.close()
+                    self.gates.pop(token)
+                except OSError:
+                    self.cancel(token)
+            else:
+                self.cancel(token)
+        for instance in instances:
+            pid, marker = instance["pid"], instance["token"]
+            if not self.alive(pid, marker):
+                self.send("forget", pid=pid, instance=marker)
+                state["windows"] = [w for w in state["windows"] if w["pid"] != pid]
+                continue
+            for window in pending:
+                if window["pid"] == pid and window["token"] == marker:
+                    self.send("admit", id=window["id"], pid=pid, instance=marker)
+        if token and token == self.selection:
             self.selection = ""
+            state["selected"] = True
         if self.selection:
             return
         windows = state["windows"]
@@ -154,6 +222,9 @@ class Adapter:
             ),
             None,
         )
+        if not focused or not state["space"]:
+            state["focused"] = ""
+            focused = None
         owner = menu_owner(focused, windows)
         state.update(owner=owner, app=focused["app"] if focused else "")
         self.state = state
@@ -182,6 +253,26 @@ class Adapter:
             except GLib.Error:
                 self.actions.clear()
 
+    def error(self, message):
+        print(json.dumps({"launchError": message}), flush=True)
+        if os.environ.get("SPACES_CHECK"):
+            print(message, file=sys.stderr, flush=True)
+
+    def cancel(self, token):
+        record = self.gates.pop(token, None)
+        if record:
+            child, expected, _ = record
+            self.queue = [msg for msg in self.queue if msg.get("token") != token]
+            try:
+                child.stdin.close()
+            except OSError:
+                pass
+            self.send("forget", pid=child.pid, instance=token)
+            self.error(
+                f"Could not open {expected['app']}. Check the original Space and retry."
+            )
+        return False
+
     def launch(self, app, delay):
         space = self.state.get("space")
         if space not in ("home", "ithos"):
@@ -191,24 +282,35 @@ class Adapter:
             "colour": ["quickshell", "-p", str(BASE / "Colour.qml")],
         }
         if app not in commands:
-            return
+            return self.error("This app cannot be assigned to a Space safely.")
         # The gate keeps the PID across exec. No client can map before KWin
         # records the initiating Space, even if focus changes during startup.
+        token = secrets.token_hex(16)
         process = subprocess.Popen(
             ["bash", "-c", 'read -r go && exec "$@"', "gate", *commands[app]],
             stdin=subprocess.PIPE,
             stdout=subprocess.DEVNULL,
-            env=dict(os.environ, SPACES_NOTE_DELAY=str(delay)),
+            env=dict(os.environ, SPACES_NOTE_DELAY=str(delay), SPACES_INSTANCE=token),
         )
-        token = secrets.token_hex(16)
-        self.gates[token] = process
-        self.send("register", token=token, pid=process.pid, space=space, app=app)
+        expected = dict(
+            token=token,
+            pid=process.pid,
+            space=space,
+            desktop=self.state["desktop"],
+            app=app,
+        )
+        self.gates[token] = (process, expected, GLib.get_monotonic_time() + 2500000)
+        GLib.timeout_add(2500, self.cancel, token)
         self.children[process.pid] = process
-        GLib.child_watch_add(GLib.PRIORITY_DEFAULT, process.pid, self.finished)
+        GLib.child_watch_add(GLib.PRIORITY_DEFAULT, process.pid, self.finished, token)
+        self.send("register", **expected)
 
-    def finished(self, pid, status):
+    def finished(self, pid, status, token):
         self.children.pop(pid).returncode = os.waitstatus_to_exitcode(status)
-        self.send("forget", pid=pid)
+        if token in self.gates:
+            self.cancel(token)
+        else:
+            self.send("forget", pid=pid, instance=token)
 
     def read(self, source, cond):
         line = os.read(0, 65536)
@@ -262,6 +364,8 @@ class Adapter:
             and not self.selection
         ):
             self.launch(msg["app"], msg.get("delay", 0))
+        elif op == "launch":
+            self.error("The launch Space is no longer active. Select it and retry.")
         elif (
             op == "action"
             and msg.get("action") == "timestamp"
@@ -284,4 +388,11 @@ class Adapter:
         return True
 
 
-Adapter().loop.run()
+if __name__ == "__main__":
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    adapter = Adapter()
+    try:
+        adapter.loop.run()
+    finally:
+        for token in list(adapter.gates):
+            adapter.cancel(token)

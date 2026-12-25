@@ -25,7 +25,7 @@ Item {
             case "dismiss": a.opened=false; break;
             default: b.dispatch(command);
             }
-            return JSON.stringify({state:b.snapshot, mark:barRef.showingMenu, edit:barRef.editCentre, connected:a.connected,menus:menu.menus, personal:stateRef.personal, open:stateRef.arloOpen,
+            return JSON.stringify({state:b.snapshot, marks:stateRef.homeWindowIds, mark:barRef.showingMenu, edit:barRef.editCentre, connected:a.connected,menus:menu.menus, personal:stateRef.personal, open:stateRef.arloOpen,
                 thread:a.threadId, cloud:a.cloud, tasks:a.tasks.length, busy:a.busy, status:a.latest?.state || "",
                 height:stateRef.profile, width:viewRef.width, sub:stateRef.subDockOpen});
         }

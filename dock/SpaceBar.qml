@@ -235,6 +235,19 @@ Rectangle {
             }
         }
     }
+    Rectangle {
+        visible: bar.desktop.kwin && !!bar.desktop.compositor.launchError
+        anchors.centerIn: parent
+        width: Math.min(bar.width - 32, errorText.implicitWidth + 32)
+        height: 36; radius: 10; color: "#382326"
+        Text {
+            id: errorText
+            anchors.centerIn: parent
+            width: parent.width - 24; elide: Text.ElideRight
+            font.pixelSize: 14; color: "white"
+            text: bar.desktop.kwin ? bar.desktop.compositor.launchError : ""
+        }
+    }
     SystemClock { id: clock; precision: SystemClock.Minutes }
     Row {
         anchors.right: parent.right; anchors.rightMargin: 7

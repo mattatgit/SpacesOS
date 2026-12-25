@@ -231,7 +231,56 @@ def exercise(out, env, outer, click, path):
     assert active()["id"] == new["id"]
     timestamp(new, 2)
     print("PASS compositor switch, late stream and adapter restart", flush=True)
+
+    def another():
+        sp.run(
+            [
+                "gdbus",
+                "call",
+                "--session",
+                "--dest",
+                NOTES + ".p" + str(new["pid"]),
+                "--object-path",
+                "/org/spacesos/Notes",
+                "--method",
+                "org.gtk.Actions.Activate",
+                "test-document",
+                "[]",
+                "{}",
+            ],
+            env=env,
+            check=True,
+        )
+
+        def documents(s):
+            return [
+                w
+                for w in s["state"]["windows"]
+                if w["pid"] == new["pid"] and w["space"] == "home"
+            ]
+
+        pair = until(lambda s: len(documents(s)) == 2)
+        assert all(w["ambiguous"] for w in documents(pair))
+        return next(w for w in documents(pair) if w["id"] != new["id"])
+
+    extra = another()
+    until(lambda s: not s["menus"] and not s["state"]["owner"] and NOTES in s["marks"])
+    call("close", id=extra["id"])
+    until(lambda s: not find(s, extra["id"]) and not s["menus"])
+    switch("ithos")
+    third = another()
+    assert third["desktop"] == home["desktop"]
+    assert active()["id"] == shared["id"] and not call()["marks"]
+    timestamp(shared, 4)
+    switch("home")
+    until(lambda s: not s["menus"] and NOTES in s["marks"])
+    call("close", id=third["id"])
     call("close", id=new["id"])
+    until(lambda s: NOTES not in s["marks"])
+    print(
+        "PASS same-process document close/reopen, delayed focus, marks and ambiguous menus",
+        flush=True,
+    )
     call("height", value=80)
     until(lambda s: s["height"] == 80)
     call("launch", app="colour")
