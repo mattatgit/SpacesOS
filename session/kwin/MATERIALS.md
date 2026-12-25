@@ -1,6 +1,6 @@
 # Materials · candidate design tool · #28
 
-In the everyday Home workspace, choose **Spaces → Open Materials Studio** with the separate [everyday launcher](https://github.com/mattatgit/SpacesOS/issues/28) installed. The prepared package opens a disposable KWin desktop with the editor ready. Choosing the same item inside Studio brings the existing editor forward. **Return to Spaces** at top right or the editor close button ends Studio. Save before leaving. The surrounding desktop stays open.
+In the everyday Home workspace, choose **Tools → Materials Studio** with the separate [everyday launcher](https://github.com/mattatgit/SpacesOS/issues/28) installed. The prepared package opens a disposable KWin desktop with the editor ready. **Super+Shift+R** on the host hides Studio without losing the draft, including during startup. Use Tools to resume. If the editor is stuck, return first, then use **Stop Studio…** and confirm. Stopping discards unsaved edits. Saved presets stay on disk. Inside Studio, **Spaces → Show editor** brings the editor forward. **Return to Spaces** at top right or the editor close button ends Studio. Save before leaving. The surrounding desktop stays open.
 
 For development, run `scripts/spaces-kwin` in this checkout and use **Spaces → Open Materials Studio** in Home. The `materials-studio` flake output packages the same runner with KWin and KScreen from the locked experiment and a revision marker. Its dedicated launcher keeps a private control pipe open for readiness and reactivation.
 

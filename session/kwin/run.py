@@ -83,6 +83,10 @@ def main(binary, check, mode):
             QT_QPA_PLATFORM="wayland",
             GDK_BACKEND="wayland",
             SPACES_NESTED="1",
+            # Match the packaged theme. Without both values KWin falls back
+            # to Breeze, absent from this deliberately short XCURSOR_PATH.
+            XCURSOR_THEME="Adwaita",
+            XCURSOR_SIZE="24",
             SPACES_KWIN="1",
             SPACES_CANDIDATE="1"
             if studio or os.environ.get("XDG_CURRENT_DESKTOP") == "Spaces"
@@ -166,6 +170,9 @@ def main(binary, check, mode):
             ],
             env,
         )
+        if mode == "--studio":
+            # Sent only over the launcher's own pipe, before the first map.
+            print(f"window {kwin.pid}", flush=True)
         display = wait(
             lambda: next(
                 (p for p in (root / "inner").glob("wayland-*") if p.is_socket()), None
@@ -207,8 +214,13 @@ def main(binary, check, mode):
                     if not line:
                         break
                     if line.strip() == "open":
-                        wait(open_editor, 12)
-                        print("ready", flush=True)
+                        # A stalled editor must not take the draft down with it.
+                        try:
+                            wait(open_editor, 12)
+                        except (sp.TimeoutExpired, TimeoutError):
+                            print("stalled", flush=True)
+                        else:
+                            print("ready", flush=True)
         else:
             while kwin.poll() is None and shell.poll() is None:
                 time.sleep(0.25)

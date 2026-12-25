@@ -152,7 +152,7 @@ Rectangle {
                     [qsTr("Restart"), "reboot"], [qsTr("Sign out"), "exit"],
                     [qsTr("Shut down"), "poweroff"]
                 ] : bar.desktop.independent
-                    ? [[qsTr("About Spaces"), "about"]].concat(mark.workspaceActions, (bar.desktop.kwin ? [[qsTr("Open Materials Studio"), "materials", bar.desktop.personal && !!bar.desktop.library.draft]] : [[qsTr("Screenshot…"), "screenshots"]]).concat([[bar.desktop.returnLabel, "exit"]]))
+                    ? [[qsTr("About Spaces"), "about"]].concat(mark.workspaceActions, (bar.desktop.kwin ? [[Quickshell.env("SPACES_STUDIO") === "1" ? qsTr("Show editor") : qsTr("Open Materials Studio"), "materials", bar.desktop.personal && !!bar.desktop.library.draft]] : [[qsTr("Screenshot…"), "screenshots"]]).concat([[bar.desktop.returnLabel, "exit"]]))
                     : [mark.workspaceActions[0],
                         [bar.fullscreen ? qsTr("Leave Fullscreen") : qsTr("Enter Fullscreen"), "fullscreen"],
                         [qsTr("Quit Spaces"), "exit"]]
@@ -292,6 +292,12 @@ Rectangle {
         anchors.right: parent.right; anchors.rightMargin: 7
         anchors.verticalCenter: parent.verticalCenter
         spacing: 8
+        Text {
+            visible: Quickshell.env("SPACES_STUDIO") === "1" && bar.width >= 940
+            anchors.verticalCenter: parent.verticalCenter
+            text: qsTr("Hide Studio  ·  Super+Shift+R")
+            font: menuType.label; color: bar.surface?.ink ?? "white"
+        }
         BarButton {
             visible: bar.desktop.candidate
             text: Quickshell.env("SPACES_STUDIO") === "1" ? qsTr("Return to Spaces") : qsTr("Candidate · Return to Spaces")
