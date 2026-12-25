@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -eu
+[[ ${SPACES_NESTED:-} == 1 && ${SPACES_DOCK_KEYS:-} == 1 ]] || exit 1
+case ${1:-} in Left|Right) ;; *) exit 2 ;; esac
+exec quickshell ipc -p "${SPACES_SESSION_QML:?}" call dockKeys step "$1"

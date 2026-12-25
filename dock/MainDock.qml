@@ -20,6 +20,8 @@ Item {
     implicitWidth: profile.width
     implicitHeight: dockState.profile
 
+    function focusPrimary(index: int): void { buttons.itemAt(index)?.forceActiveFocus(Qt.TabFocusReason); }
+
     function focusSpaces(reason: int): void {
         buttons.itemAt(1).forceActiveFocus(reason);
     }

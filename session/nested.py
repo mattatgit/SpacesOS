@@ -38,6 +38,15 @@ def acquire_or_activate(lock, address):
                 time.sleep(0.05)
 
 
+def dock_key_config(xml):
+    keys = "".join(
+        f'<keybind key="W-{direction}"><action name="Execute" '
+        f'command="spaces-dock-step {direction}" /></keybind>'
+        for direction in ("Left", "Right")
+    )
+    return xml.replace("<default />", "<default />" + keys, 1)
+
+
 def run_desktop(parent, runtime, home, activation, profile_lock):
     env = os.environ.copy()
     for key in (
@@ -103,6 +112,14 @@ def run_desktop(parent, runtime, home, activation, profile_lock):
         "-S",
         "spaces-shell-client",
     ]
+    if activation is None and env.get("SPACES_DOCK_KEYS") == "1":
+        # Labwc reads the last binding after <default/>. Do not edit the
+        # shared login config or the persistent GNOME test profile.
+        experimental = runtime / "dock-keys.xml"
+        experimental.write_text(dock_key_config((config / "rc.xml").read_text()))
+        command.extend(["-c", str(experimental)])
+    else:
+        env.pop("SPACES_DOCK_KEYS", None)
     with subprocess.Popen(
         command,
         env=env,
