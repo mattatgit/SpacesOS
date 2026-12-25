@@ -10,6 +10,17 @@ TestCase {
         return PersonalTools.pins(rows, PersonalTools.homeDefaults(rows, login), login);
     }
 
+    function test_runningProjection() {
+        const apps = [{id:"firefox"}, {id:"calculator"}, {id:"other"}];
+        const saved = [apps[1]];
+        const visible = PersonalTools.withRunning(saved, apps, id => id !== "other");
+        compare(visible.map(a => a.id), ["calculator","firefox"]);
+        verify(visible[1].temporary);
+        compare(saved.length, 1);
+        verify(!apps[0].temporary);
+        compare(PersonalTools.withRunning(saved, apps, () => false), saved);
+    }
+
     function test_installedApplications() {
         const browser = { id: "firefox", name: "Firefox", icon: "firefox" };
         const nativeClient = { id: "chatgpt", name: "ChatGPT", icon: "chatgpt" };

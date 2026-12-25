@@ -24,6 +24,7 @@ Process {
     }
     readonly property var pins: desktop.personal ? Tools.pins(installed,
         pinOrder ?? Tools.homeDefaults(installed, desktop.loginSession), desktop.loginSession) : []
+    readonly property var items: Tools.withRunning(pins, installed, id => desktop.hasWindow(id))
     readonly property bool ready: !!snapshot.revision
     command: ["gjs", Quickshell.shellPath("../session/catalogue.js")]
     stdinEnabled: true

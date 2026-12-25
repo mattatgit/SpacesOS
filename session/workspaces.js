@@ -58,6 +58,20 @@ function read() {
     input.read_line_async(GLib.PRIORITY_DEFAULT, null, (_stream, result) => {
         const [id] = input.read_line_finish_utf8(result);
         if (id === null) { loop.quit(); return; }
+        // Recheck the owning workspace at the click. A stale temporary
+        // shortcut must never launch a replacement or change workspaces.
+        if (id.startsWith('activate ')) {
+            const current = group.get_active_workspace();
+            const seat = screen.get_seats()[0];
+            if (seat && current?.get_name() === 'Home') {
+                const candidate = screen.get_windows().find(w =>
+                    (w.get_workspace() ?? placement.get(w)) === current &&
+                    JSON.stringify(w.get_class_ids()?.[0]) === id.slice(9));
+                try { candidate?.activate(seat, 0); } catch (_) {}
+            }
+            read();
+            return;
+        }
         const target = group.list_workspaces().find(ws => ids.get(ws.get_name()) === id);
         if (target && target !== group.get_active_workspace()) {
             try { target.activate(); } catch (error) { logError(error); report(); }

@@ -1,0 +1,36 @@
+--- a/src/interactive.c
++++ b/src/interactive.c
+@@ -8,6 +8,7 @@
+ #include "output.h"
+ #include "regions.h"
+ #include "resize-indicator.h"
++#include "ssd.h"
+ #include "view.h"
+ #include "window-rules.h"
+
+@@ -251,7 +252,9 @@
+ 	int right = area->x + area->width - cursor_x;
+
+ 	if (top < top_range) {
++		/* Mark the top release without advertising a snap overlay. */
+ 		*edge1 = LAB_EDGE_TOP;
++		return false;
+ 	} else if (bottom < bottom_range) {
+ 		*edge1 = LAB_EDGE_BOTTOM;
+ 	} else if (left < left_range) {
+@@ -286,6 +289,15 @@
+ 	struct output *output;
+ 	enum lab_edge edge1, edge2;
+ 	if (!edge_from_cursor(&view->server->seat, &output, &edge1, &edge2)) {
++		/* Disabling topMaximize alone would tile the upper half.
++		 * Keep the title accessible below the bar without resizing. */
++		if (output && edge1 == LAB_EDGE_TOP) {
++			struct wlr_box usable = output_usable_area_in_layout_coords(output);
++			int y = usable.y + ssd_get_margin(view->ssd).top;
++			if (view->pending.y < y) {
++				view_move(view, view->pending.x, y);
++			}
++		}
+ 		return false;
+ 	}
+ 	enum lab_edge edge = edge1 | edge2;

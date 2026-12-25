@@ -14,13 +14,14 @@ Item {
     property point pointer
     readonly property bool editing: !!dragged
     readonly property int sourceIndex: editing ? dockState.applications.findIndex(a => a.id === dragged.id) : -1
+    readonly property int savedCount: dockState.applications.filter(a => !a.temporary).length
     readonly property int slots: pinCount + (editing && sourceIndex < 0 ? 1 : 0)
     readonly property bool overRow: editing && pointer.y >= 0 && pointer.y < hitHeight
-    readonly property bool removing: overRow && !external && pointer.x >= pinBoundary(slots) + gap
+    readonly property bool removing: overRow && !external && !dragged.temporary && pointer.x >= pinBoundary(slots) + gap
         && pointer.x <= width
     readonly property int destination: !overRow || pointer.x < pinBoundary(0) - gap / 2
-        || pointer.x > pinBoundary(slots) + gap / 2 ? -1
-        : Math.max(0, Math.min(slots - 1, Math.floor((pointer.x - pinBoundary(0)) / slotWidth)))
+        || pointer.x > pinBoundary(Math.min(slots, savedCount + 1)) + gap / 2 ? -1
+        : Math.max(0, Math.min(savedCount, slots - 1, Math.floor((pointer.x - pinBoundary(0)) / slotWidth)))
     function begin(area, key, app, fromApps) {
         if (!editor?.ready || editor.editToken !== key || !dockState.personalTools) return;
         token = key;
@@ -40,7 +41,7 @@ Item {
         const index = destination;
         const bin = removing;
         const id = dragged.id;
-        const before = dockState.applications.filter(a => a.id !== id)[index]?.id ?? null;
+        const before = dockState.applications.filter(a => !a.temporary && a.id !== id)[index]?.id ?? null;
         cancel();
         if (bin || index >= 0) editor.commit(token, id, bin, before);
     }
@@ -115,6 +116,8 @@ Item {
             onClicked: {
                 if (!index) dock.dockState.appsRequested();
                 else if (bin) dock.dockState.activate("bin");
+                else if (modelData.temporary && !["chatgpt","org.spacesos.Materials"].includes(modelData.id))
+                    dock.dockState.runningRequested(modelData.id);
                 else dock.dockState.applicationRequested(modelData.id);
             }
             onMoveFocus: step => buttons.itemAt((index + step + buttons.count) % buttons.count)
