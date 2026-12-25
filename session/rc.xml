@@ -58,6 +58,9 @@
   </libinput>
   <mouse>
     <default />
+    <context name="Title">
+      <mousebind button="Left" action="DoubleClick"><action name="None" /></mousebind>
+    </context>
     <!-- Desktop also matches Root. Replace all three default ShowMenu presses. -->
     <context name="Desktop">
       <mousebind button="Left" action="Press"><action name="Unfocus" /></mousebind>
