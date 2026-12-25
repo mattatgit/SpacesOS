@@ -5,7 +5,7 @@ Review scope covers the 2027 UI page, its marked exports and the Design System U
 | Surface and icon | Current source | Reference and remaining need |
 | --- | --- | --- |
 | Bar sliders | Marked Quick-settings-icon SVG, 24 × 24, two tracks | Menu bar apps → Top nav bar. Retain the 32 × 48 target and native active fill. |
-| Battery body, terminal, bolt | Battery half, full and charging SVGs. Partial fill uses the 20 × 12 body. | Battery set. Review light bolt contrast on white. Need an unavailable export to replace the Adwaita question mark. |
+| Battery body, terminal, bolt | Battery half, full and charging SVGs. Partial fill uses the 20 × 12 body. | Battery set. The charging stroke is darkened for contrast on white. Need an unavailable export to replace the Adwaita question mark. |
 | Sound | Adwaita mute, low, medium and high | The Design System volume exports in the talk widget do not cover the bar states. Need matching level, mute and unavailable variants. |
 | Spaces mark, privacy, sidebar and menus | Approved white mark and sidebar glyph, native coloured dot, Qt menu checks and submenu arrows, native dotted divider | Top nav bar and menus. Confirm current optical weight and arrow states. Decorative prototype items omitted. |
 | Wi-Fi, secure network and Bluetooth | Adwaita five signal strengths, lock, Bluetooth, keyboard, mouse, headset, headphones and speaker | Design System Settings and Quick Settings include default, hover and detail layouts. Need isolated signal, off, secured and device state exports. |

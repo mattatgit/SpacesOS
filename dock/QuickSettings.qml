@@ -18,22 +18,31 @@ Rectangle {
     width: 232; height: 264; radius: 8; color: "#faffffff"; clip: true
     readonly property SystemControls service: desktop.controls
     readonly property string listing: service.state(page)
+    readonly property bool cached: listing === "refresh"
     readonly property bool fresh: listing === "ready" || (audio && listing === "unavailable")
     Connections {
         target: panel.service
-        function onBluetoothChanged(): void { if (panel.service.bluetooth && panel.page === "bluetooth") panel.service.discover(true) }
-        function onWifiChanged(): void { if (panel.service.wifi && panel.page === "wifi") panel.service.scan() }
+        function onCurrentChanged(): void { panel.refreshRadio() }
+        function onBluetoothChanged(): void { panel.refreshRadio() }
+        function onWifiChanged(): void { panel.refreshRadio() }
     }
     Shortcut { sequence: "Escape"; onActivated: panel.desktop.quickOpen = false }
     Shortcut { sequence: "Alt+Left"; enabled: !!panel.page && !panel.prompt; onActivated: panel.navigate("") }
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
     NumberAnimation on opacity { from: 0; to: 1; duration: panel.motion ? 50 : 0 }
+    property bool requested: false
+    function refreshRadio(): void {
+        if (requested || !fresh || !powered || audio || !page) return;
+        requested = true;
+        if (wifi) service.scan();
+        else service.discover(true);
+    }
     function navigate(name: string): void {
         if (page === "bluetooth") service.discover(false);
         service.status = "";
         page = name;
-        if (name === "wifi" && service.wifi) service.scan();
-        if (name === "bluetooth" && service.bluetooth) service.discover(true);
+        requested = false;
+        refreshRadio();
         directory.positionViewAtBeginning();
     }
     function advanced(name: string): void {
@@ -102,6 +111,7 @@ Rectangle {
         readonly property string channel: sound ? "audio" : "display"
         readonly property int reading: sound ? (service.state(channel) === "loading" && panel.desktop.volume >= 0
             ? panel.desktop.volume : service.volume) : service.brightness
+        readonly property bool warm: service.state(channel) === "refresh" && reading >= 0
         readonly property bool ready: service.state(channel) === "ready" && reading >= 0
         property real displayed: slider.visualPosition
         Behavior on displayed {
@@ -132,11 +142,12 @@ Rectangle {
         }
         LabelText {
             x: 68; height: 24; color: "#777f79"; font.weight: Font.Medium
-            width: level.sound && level.ready ? 70 : 142
+            width: 82
             text: service.caption(level.channel, level.reading < 0 ? "" : (level.pending >= 0 ? level.pending : level.reading) + "%")
         }
         Choice {
-            visible: level.sound && level.ready
+            visible: level.sound
+            enabled: level.ready
             anchors.right: parent.right; anchors.rightMargin: 8; width: 70; height: 24; centred: true
             text: service.muted ? qsTr("Unmute") : qsTr("Mute")
             onClicked: service.mute()
@@ -174,7 +185,7 @@ Rectangle {
             handle: Rectangle {
                 width: 16; height: 16; radius: 8; y: 4; x: level.displayed * 184
                 color: "white"; border.color: "#ebebeb"
-                Rectangle { anchors.centerIn: parent; width: 8; height: 8; radius: 4; color: slider.enabled ? "#17b239" : "#9ea39e" }
+                Rectangle { anchors.centerIn: parent; width: 8; height: 8; radius: 4; color: slider.enabled || level.warm ? "#17b239" : "#9ea39e" }
             }
         }
     }
@@ -225,7 +236,7 @@ Rectangle {
             ListView {
                 id: directory
                 x: 8; y: 48; width: 216; height: 168; clip: true
-                model: !panel.fresh ? [] : panel.wifi ? service.networks : panel.audio ? service.outputs.concat(service.stereoChoices) : service.devices
+                model: !panel.fresh && !panel.cached ? [] : panel.wifi ? service.networks : panel.audio ? service.outputs : service.devices
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar { width: 3 }
                 delegate: Choice {
@@ -233,7 +244,7 @@ Rectangle {
                     required property var modelData
                     readonly property var item: modelData
                     width: 216; height: 40; padding: 0
-                    enabled: !item.connecting
+                    enabled: panel.fresh && !item.connecting
                     Accessible.name: item.name + " " + subtitle.text
                     contentItem: Item {
                         Glyph {
@@ -246,8 +257,7 @@ Rectangle {
                             LabelText {
                                 id: subtitle
                                 width: parent.width; height: 15; font.weight: Font.Medium; color: "#757d78"
-                                text: entry.item.repair ? entry.item.connecting ? qsTr("Connecting…") : qsTr("Connect stereo")
-                                    : entry.item.active ? (panel.audio ? qsTr("Selected") : entry.hovered ? qsTr("Disconnect") : qsTr("Connected"))
+                                text: entry.item.active ? (panel.audio ? qsTr("Selected") : entry.hovered ? qsTr("Disconnect") : qsTr("Connected"))
                                     : panel.wifi ? entry.item.known ? qsTr("Known") : qsTr("Other")
                                     : panel.audio ? qsTr("Select") : entry.item.paired ? qsTr("Paired") : qsTr("Pair")
                             }
@@ -263,8 +273,7 @@ Rectangle {
                         }
                     }
                     onClicked: {
-                        if (panel.audio && item.repair) service.send("stereo", item.id);
-                        else if (panel.audio) service.output(item.id);
+                        if (panel.audio) service.output(item.id);
                         else if (!panel.wifi) service.device(item.id);
                         else if (item.active) service.disconnectWifi(item.id);
                         else if (!item.supported) service.status = qsTr("Use Wi-Fi settings for this network.");
@@ -290,6 +299,12 @@ Rectangle {
                 onClicked: panel.wifi ? service.scan() : service.discover(!service.discovering)
             }
         }
+    }
+    Rectangle {
+        visible: service.routeFailed && !service.status && !panel.prompt
+        x: 8; y: 8; width: 216; height: 52; radius: 12; color: "#252925"
+        LabelText { x: 9; y: 6; width: 138; height: 40; color: "white"; wrapMode: Text.Wrap; text: qsTr("Headphone audio couldn’t start.") }
+        Choice { x: 151; y: 10; width: 57; text: qsTr("Retry"); centred: true; fill: "white"; onClicked: service.retryAudio() }
     }
     Rectangle {
         visible: !!service.status; x: 8; y: 180; width: 216; height: 42; radius: 10; color: "#333333"

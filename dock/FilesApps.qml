@@ -60,8 +60,19 @@ Rectangle {
     Shortcut { sequence: "Alt+Up"; enabled: manager.visible && !manager.apps && !!folder.path; onActivated: manager.folder.visit(manager.folder.parentPath) }
     Shortcut { sequence: "F5"; enabled: manager.visible && !manager.apps; onActivated: manager.folder.request("refresh") }
 
+    // Behind the interactive subtrees. A release after a content press
+    // cannot become a tap here. Qt cancels the tap on drag or grab theft.
+    Item {
+        anchors.fill: parent
+        enabled: !manager.folder.preview && !targetDock.editing
+        TapHandler {
+            gesturePolicy: TapHandler.DragThreshold
+            onTapped: if (!manager.folder.preview && !targetDock.editing) manager.dismiss()
+        }
+    }
     Rectangle {
         id: nav
+        MouseArea { anchors.fill: parent }
         x: manager.inset; y: x; height: parent.height - 2 * y
         width: Math.min(264, Math.max(184, Math.round(264 * manager.scaleFactor)))
         color: "#f3f3f3"; radius: 16
@@ -163,14 +174,6 @@ Rectangle {
         previewRight: manager.rightGap - manager.inset
         height: installed.height
         visible: !manager.apps
-    }
-    ManagerButton {
-        visible: !manager.viewing
-        objectName: "dismiss-manager"
-        x: parent.width - width - manager.inset; y: manager.inset + 6
-        width: 36; height: 36; pixels: 23; centred: true
-        text: "×"; Accessible.name: qsTr("Close"); family: manager.family
-        onClicked: manager.dismiss()
     }
     DockSurface {
         visible: targetDock.visible

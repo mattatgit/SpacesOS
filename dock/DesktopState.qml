@@ -99,12 +99,14 @@ DockState {
     readonly property bool controlsAvailable: personal && independent && (loginSession || simulatedControls)
     readonly property SystemControls controls: SystemControls {
         active: desktop.quickOpen && desktop.controlsAvailable
+        home: desktop.controlsAvailable
+        watchHeadphones: desktop.loginSession && !desktop.simulatedControls && desktop.controlsAvailable
         onVolumeChanged: if (desktop.simulatedControls && volume >= 0) desktop.sampleVolume = volume
         onMutedChanged: if (desktop.simulatedControls) desktop.sampleMuted = muted
     }
     onControlsAvailableChanged: if (!controlsAvailable) {
         quickOpen = false;
-        controls.wifiSummary = controls.bluetoothSummary = "";
+        controls.forget();
     }
     function toggleControls(): void {
         if (!controlsAvailable) return;

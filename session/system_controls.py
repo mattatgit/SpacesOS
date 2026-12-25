@@ -59,6 +59,9 @@ def outputs():
                 node=str(node["id"]),
                 name=p.get("node.description") or p["node.name"],
                 active=p["node.name"] == default,
+                stereo=not str(p.get("api.bluez5.profile", ""))
+                .lower()
+                .startswith(("headset", "handsfree", "hfp", "hsp")),
                 device=address.upper().replace(":", "_"),
             )
         )
@@ -706,7 +709,7 @@ class Fixture:
                 name="Earbuds",
                 icon="audio-headphones",
                 active=True,
-                stereo=True,
+                stereo=False,
                 paired=True,
                 battery=75,
             )
