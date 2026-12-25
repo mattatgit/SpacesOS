@@ -42,4 +42,8 @@ if [[ $mode == nested ]]; then
     exec python3 -B "$repo/session/nested.py" "$@"
 fi
 unset DISPLAY WAYLAND_DISPLAY WLR_BACKENDS SWAYSOCK I3SOCK XDG_ACTIVATION_TOKEN DESKTOP_STARTUP_ID SPACES_NESTED
-exec labwc -C "$repo/session" -S spaces-shell-client
+config="$repo/session/rc.xml"
+if [[ -f ${XDG_CONFIG_HOME:-$HOME/.config}/SpacesOS/trackpad-tapping && -r ${SPACES_TAPPING_CONFIG:-} ]]; then
+    config=$SPACES_TAPPING_CONFIG
+fi
+exec labwc -C "$repo/session" -c "$config" -S spaces-shell-client

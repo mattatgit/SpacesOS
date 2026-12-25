@@ -82,6 +82,10 @@ Rectangle {
                 case "fullscreen": bar.toggleFullscreen(); break;
                 case "exit": bar.exitSession(); break;
                 case "materials": studio.present(); break;
+                case "trackpad":
+                    if (bar.desktop.loginSession && bar.desktop.personal)
+                        Quickshell.execDetached(["spaces-trackpad", "choose"]);
+                    break;
                 case "candidate":
                     if (bar.desktop.loginSession && bar.desktop.personal)
                         Quickshell.execDetached(["spaces-candidate"]);
@@ -145,6 +149,7 @@ Rectangle {
                     [qsTr("Open Spaces Candidate"), "candidate", bar.desktop.personal],
                     [qsTr("Network & Wi-Fi"), "wifi"], [qsTr("Sound"), "audio"],
                     [qsTr("Displays"), "displays"], [qsTr("Battery"), "battery"],
+                    [qsTr("Trackpad…"), "trackpad", bar.desktop.personal],
                     [qsTr("Lock Screen"), "lock"]
                 ])
                 onChosen: action => mark.dispatch(action)

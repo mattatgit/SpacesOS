@@ -72,6 +72,7 @@
       in
       pkgs.mkShell {
         SPACES_DOCK_DEVSHELL = "1";
+        SPACES_TAPPING_CONFIG = import ./session/tapping.nix { inherit pkgs; };
         SPACES_IDLE_TIMER = "${(import ./session/lock { inherit pkgs; }).timer}/bin/swayidle";
         SPACES_LOCKER = "${(import ./session/lock { inherit pkgs; }).locker}/bin/swaylock";
         SPACES_LOCK_WALLPAPERS = (import ./session/lock { inherit pkgs; }).wallpapers;
