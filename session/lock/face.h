@@ -13,7 +13,7 @@ struct face {
 	cairo_surface_t *avatar;
 	int dots;
 	double field_dx;
-	bool caps, arrow_focus, outline;
+	bool caps, arrow_focus, outline, hide_caret;
 	enum feedback feedback;
 };
 
@@ -74,13 +74,6 @@ static void draw_face(cairo_t *cr, int width, int height, const struct face *ui,
 	cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
 	cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
 	cairo_set_source_rgb(cr, 1,1,1);
-	cairo_set_line_width(cr, 2);
-	cairo_arc(cr, 0,-190,5,G_PI,2*G_PI);
-	cairo_line_to(cr,5,-185);
-	cairo_move_to(cr,-5,-190); cairo_line_to(cr,-5,-185);
-	cairo_stroke(cr);
-	rounded(cr,-8,-186,16,12,3);
-	cairo_fill(cr);
 	label(cr,clock,0,-122,86,true,430,PANGO_ALIGN_CENTER);
 	label(cr,date,0,-59,21,true,430,PANGO_ALIGN_CENTER);
 
@@ -128,8 +121,8 @@ static void draw_face(cairo_t *cr, int width, int height, const struct face *ui,
 			cairo_fill(cr);
 		}
 	}
-	if (!ui->arrow_focus && !ui->dots && ui->feedback != CHECKING) {
-		cairo_rectangle(cr,-152,-10,1.5,20);
+	if (!ui->arrow_focus && !ui->hide_caret && ui->feedback != CHECKING) {
+		cairo_rectangle(cr,-152 + 10 * MIN(ui->dots,23),-10,1.5,20);
 		cairo_fill(cr);
 	}
 	cairo_set_source_rgb(cr,1,1,1);

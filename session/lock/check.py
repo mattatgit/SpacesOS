@@ -121,12 +121,16 @@ def check_paint():
         )
 
 
-def field():
+def field(*, raw=False):
     # Grab a small region quickly enough to sample the 260 ms rejection.
     data = sp.check_output(
         ["grim", "-s", "1", "-t", "ppm", "-g", "440,530 400x72", "-"]
     )
-    return Image.open(io.BytesIO(data)).convert("RGB")
+    sample = Image.open(io.BytesIO(data)).convert("RGB")
+    if not raw:
+        # Ignore only the blinking empty caret while comparing steady frames.
+        sample.paste((0, 0, 0), (46, 24, 52, 48))
+    return sample
 
 
 def arrow_x(image):
@@ -263,6 +267,8 @@ def check():
     print("Headless lock at 150%", initial.size)
     assert changed(initial, original)
     assert initial.size == (1920, 1200)
+    cursor = field(raw=True).crop((46, 24, 52, 48))
+    wait(lambda: changed(cursor, field(raw=True).crop((46, 24, 52, 48))))
     rest = field()
     assert abs(arrow_x(rest) - 34) < 1
     os.kill(sup.locker.pid, signal.SIGUSR1)

@@ -30,6 +30,7 @@ static void account(void) {
 void refresh_face(void *data) {
 	struct swaylock_state *state = data;
 	static time_t last;
+	bool first = !ui.name;
 	time_t now = time(NULL);
 	if (!ui.name) {
 		account();
@@ -43,8 +44,14 @@ void refresh_face(void *data) {
 		damage_state(state);
 		last = now;
 	}
-	// Check wall time after resume without repainting between minutes.
-	loop_add_timer(state->eventloop, 1000, refresh_face, state);
+	// Keep the existing clock timer. Only repaint a focused prompt.
+	if (!reduced_motion && !state->arrow_focus && state->auth_state != AUTH_STATE_VALIDATING) {
+		ui.hide_caret = !first && !ui.hide_caret;
+		damage_state(state);
+	} else {
+		ui.hide_caret = false;
+	}
+	loop_add_timer(state->eventloop, reduced_motion ? 1000 : 550, refresh_face, state);
 }
 
 // Reuse swaylock's cancellable auth timer. Typing immediately cancels the
