@@ -20,7 +20,8 @@ Item {
     function focusSearch(): void { searchOpen = true; search.forceActiveFocus(); }
     function backOut(): bool {
         if (files.preview) {
-            if (detailLoader.item?.dismissImage) detailLoader.item.dismissImage();
+            if (detailLoader.item?.info) detailLoader.item.info = false;
+            else if (detailLoader.item?.dismissImage) detailLoader.item.dismissImage();
             else files.closePreview();
         }
         else if (files.searching || (compact && searchOpen)) {
@@ -122,31 +123,12 @@ Item {
             id: views
             anchors.right: parent.right; anchors.rightMargin: browser.compact ? 3 : 0
             anchors.verticalCenter: parent.verticalCenter
-            Item {
+            ViewSelector {
                 visible: !browser.collapsed && (!browser.compact || (tabs.visible && header.width >= 334))
                 width: browser.compact ? 62 : 88
                 height: browser.compact ? 32 : 48
-                Image {
-                    anchors.fill: parent
-                    source: browser.list ? "assets/manager/list.png" : "assets/manager/grid.png"
-                }
-                Row {
-                    anchors.fill: parent
-                    Repeater {
-                        model: ["grid", "list"]
-                        Action {
-                            required property string modelData
-                            width: parent.width / 2; height: parent.height
-                            Accessible.name: modelData === "list" ? qsTr("List view") : qsTr("Grid view")
-                            selected: browser.list === (modelData === "list")
-                            background: Rectangle {
-                                radius: 8
-                                color: parent.hovered || parent.visualFocus ? "#15000000" : "transparent"
-                            }
-                            onClicked: browser.files.list = modelData === "list"
-                        }
-                    }
-                }
+                family: browser.family; list: browser.list
+                onChoose: listView => browser.files.list = listView
             }
             Action {
                 visible: browser.compact; width: 30

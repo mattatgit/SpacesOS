@@ -70,7 +70,7 @@ Inkpad and Notes use the Spaces title bar. Its three controls at the top left ar
 | --- | --- |
 | Move or resize | Drag the middle of the title bar or a window edge. Apps with their own headers decide which areas can move the window. Use Super+left drag inside a window to move it, or Super+right drag to resize it. |
 | Traverse the Home dock | Super+Left or Super+Right wraps through the primary icons in place of side snapping. Escape returns to the previous app. Stepping over Bin never activates it. |
-| Enter or leave fullscreen | Click the centre control or press Super+F11. The dock, bar and frame disappear. Move to the top edge and click Restore at the centre, or press Super+F11 again. The previous window geometry returns. |
+| Enter or leave fullscreen | Click the centre control or press Super+F11. The dock, bar and frame disappear. Move to the top edge and click Restore at the centre, or press Super+F11 again. The previous window geometry returns. Spaces Notes also restores on an unhandled Escape. Client-owned shortcuts and dialog dismissal take priority. |
 | Fold or unfold | Click the left circle to roll the window up to its title bar. Drag the folded bar, then click the circle again to restore the document there. |
 | Minimise and recover a window | Right-click the title and choose Minimize. Alt+Tab cycles windows in this Space, including minimised windows. In a nested desktop, the host may take keyboard shortcuts first. |
 | Switch Space | Click the Space name or the dock picker. Super+1 selects Home and Super+2 selects Ithos Studio. |

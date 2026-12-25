@@ -3,10 +3,36 @@ import Quickshell
 import Quickshell.Io
 
 // Display clients receive typed readings and request a finite set of actions.
-// Only the short-lived worker talks to host services.
+// The Home listener only handles connection edges. Discovery and control
+// queries belong to the short-lived panel worker.
 Process {
     id: service
     required property bool active
+    required property bool home
+    required property bool watchHeadphones
+    property bool routeFailed: false
+    property Process headphones: Process {
+        command: ["python3", "-B", Quickshell.shellPath("../session/headphones.py")]
+        running: service.watchHeadphones
+        stdinEnabled: true
+        stdout: SplitParser {
+            onRead: line => service.routeFailed = service.home && line === "failed"
+        }
+    }
+    function retryAudio(): void {
+        if (headphones.running && home) { routeFailed = false; headphones.write("retry\n"); }
+    }
+    property var current: ({})
+    property bool delayed: false
+    property Timer grace: Timer {
+        interval: 650
+        onTriggered: service.delayed = true
+    }
+    function forget(): void {
+        readings = {}; current = {}; routeFailed = false;
+        wifiSummary = bluetoothSummary = "";
+    }
+    readonly property bool presentable: ["wifi","bluetooth","audio","display"].every(k => !!readings[k+"State"]) || delayed
     property bool stopping: false
     property int serial: 0
     property int lastDisplay: 0
@@ -29,23 +55,26 @@ Process {
     readonly property var outputs: readings.outputs ?? []
     readonly property string outputId: outputs.find(s => s.active)?.id ?? ""
     readonly property var connected: networks.find(n => n.active) ?? null
-    readonly property var stereoChoices: readings.bluetoothState === "ready" && ["ready","unavailable"].includes(readings.audioState)
-        ? devices.filter(d => d.active && d.paired && d.stereo
-            && !outputs.some(s => s.device && d.id.endsWith("/dev_" + s.device)))
-            .map(d => Object.assign({}, d, { active: false, repair: true })) : []
-    function state(name: string): string { return readings[name+"State"] ?? "loading"; }
+    function state(name: string): string {
+        if (!current[name]) return delayed ? "delayed" : "refresh";
+        return readings[name+"State"] ?? "loading";
+    }
     function caption(name: string, value: string): string {
         switch (state(name)) {
         case "ready": return value;
         case "unavailable": return qsTr("Unavailable");
-        case "failed": return value ? qsTr("%1 · Retry…").arg(value) : qsTr("Retrying…");
-        default: return value ? qsTr("%1 · Updating…").arg(value) : qsTr("Loading…");
+        case "failed": return qsTr("Retrying…");
+        case "delayed": return qsTr("Taking longer…");
+        default: return value || (readings[name+"State"] === "unavailable" ? qsTr("Unavailable") : qsTr("Loading…"));
         }
     }
     function setVolume(value: int): void { send("volume", value); }
     function setBrightness(value: int): void { send("brightness", Math.max(1, value)); }
     function mute(): void { send("mute"); }
-    function output(id: string): void { send("output", id); }
+    function output(id: string): void {
+        if (headphones.running) headphones.write("manual\n");
+        send("output", id);
+    }
     function wifiPower(value: bool): void { send("wifi", value); }
     function scan(): void { send("scan"); }
     function join(id: string, password: string): void { send("join", id, password); }
@@ -71,12 +100,15 @@ Process {
         }
     }
     onActiveChanged: {
-        if (active) startPanel();
+        delayed = false;
+        current = {};
+        if (active) { grace.restart(); startPanel(); }
         else {
             if (running && !stopping) { stopping = true; write("close\n"); }
             prompt = null;
             status = "";
-            readings = { volume, brightness, muted };
+            grace.stop();
+            if (!home) forget();
         }
     }
     Component.onCompleted: startPanel()
@@ -90,6 +122,9 @@ Process {
             if (!service.active || service.stopping) return;
             const data = JSON.parse(line);
             if (data.displaySequence < service.lastDisplay || data.audioSequence < service.lastAudio) return;
+            for (const key of ["display","audio","wifi","bluetooth"])
+                if (key+"State" in data && !service.current[key])
+                    service.current = Object.assign({}, service.current, {[key]:true});
             if ("prompt" in data) service.prompt = data.prompt;
             else if ("status" in data) service.status = data.status;
             else {
@@ -109,6 +144,7 @@ Process {
             Qt.callLater(startPanel);
         } else if (active) {
             prompt = null;
+            current = { wifi:true, bluetooth:true, display:true, audio:true };
             readings = { wifiState: "failed", bluetoothState: "failed", audioState: "failed", displayState: "failed" };
             status = qsTr("Controls stopped. Reopen to retry.");
         }

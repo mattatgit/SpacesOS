@@ -1,6 +1,6 @@
 // A native GTK client used to exercise the exported application menu.
 imports.gi.versions.Gtk = '3.0';
-const {Gio, GLib} = imports.gi;
+const {Gio, GLib, Gdk} = imports.gi;
 GLib.set_prgname('org.spacesos.Notes');
 const Gtk = imports.gi.Gtk;
 GLib.set_application_name('Notes');
@@ -30,6 +30,13 @@ app.connect('activate', () => {
         show_menubar: false
     });
     editor = new Gtk.TextView({left_margin: 18, top_margin: 18, wrap_mode: Gtk.WrapMode.WORD_CHAR});
+    // The focused widget and any modal get first refusal.
+    window.connect_after("key-press-event", (_, event) => {
+        if (event.get_keyval()[1] !== Gdk.KEY_Escape || app.active_window !== window ||
+            !(window.get_window().get_state() & Gdk.WindowState.FULLSCREEN)) return false;
+        window.unfullscreen();
+        return true;
+    });
     window.add(editor);
     window.show_all();
 });

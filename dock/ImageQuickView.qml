@@ -76,7 +76,17 @@ Rectangle {
     Key { sequence: "Ctrl+I"; onActivated: viewer.info = !viewer.info }
     component Tool: ManagerButton {
         height: 32; width: 32; centred: true; family: viewer.family; fill: "white"
-        opacity: enabled ? 1 : 0.4
+        id: tool
+        opacity: enabled ? 1 : 0.38
+        artworkOpacity: 1
+        ink: "#252a27"
+        background: Rectangle {
+            radius: 8
+            color: tool.down ? "#cdd5ce" : tool.selected ? (tool.hovered ? "#d2dcd4" : "#dce5de")
+                : tool.hovered && tool.enabled ? "#e2e7e3" : "white"
+            border.color: tool.visualFocus ? "#395c46" : "transparent"
+            Behavior on color { ColorAnimation { duration: viewer.files.desktop.reducedMotion ? 0 : 75 } }
+        }
     }
     Rectangle {
         id: toolbar
@@ -88,7 +98,7 @@ Rectangle {
             Tool { text: "×"; pixels: 20; Accessible.name: qsTr("Close preview"); onClicked: viewer.dismissImage() }
             Rectangle {
                 width: Math.min(224, viewer.width * 0.23); height: 32; radius: 8; color: "white"
-                Tool { vector: "minus"; Accessible.name: qsTr("Zoom out"); onClicked: viewer.magnify(viewer.zoom / 1.25) }
+                Tool { vector: "minus"; enabled: viewer.zoom > 0.25; Accessible.name: qsTr("Zoom out"); onClicked: viewer.magnify(viewer.zoom / 1.25) }
                 Slider {
                     id: scale
                     x: 32; width: parent.width-64; height: 32; padding: 0
@@ -106,7 +116,7 @@ Rectangle {
                         Rectangle { anchors.centerIn: parent; width: 12; height: 12; radius: 6; color: "#9ea39e" }
                     }
                 }
-                Tool { anchors.right: parent.right; vector: "plus"; Accessible.name: qsTr("Zoom in"); onClicked: viewer.magnify(viewer.zoom * 1.25) }
+                Tool { anchors.right: parent.right; vector: "plus"; enabled: viewer.zoom < viewer.maxZoom; Accessible.name: qsTr("Zoom in"); onClicked: viewer.magnify(viewer.zoom * 1.25) }
             }
             Tool {
                 width: 60; text: Math.round(viewer.zoom*100) + "%"; pixels: 12
@@ -133,8 +143,7 @@ Rectangle {
             Tool { text: "←"; Accessible.name: qsTr("Previous image"); enabled: viewer.files.imageIndex > 0; onClicked: viewer.files.step(-1) }
             Tool { text: "→"; Accessible.name: qsTr("Next image"); enabled: viewer.files.imageIndex >= 0 && viewer.files.imageIndex+1 < viewer.files.sequence.length; onClicked: viewer.files.step(1) }
             Tool {
-                vector: "info"; selected: viewer.info; artworkOpacity: 1
-                fill: selected ? "#d9ddda" : "white"
+                vector: "info"; selected: viewer.info
                 Accessible.name: qsTr("Image information")
                 Accessible.checked: viewer.info
                 onClicked: viewer.info = !viewer.info

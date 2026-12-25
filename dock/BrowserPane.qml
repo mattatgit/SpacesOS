@@ -75,33 +75,11 @@ Item {
             onClicked: { pane.query = ""; pane.focusSearch(); }
         }
     }
-    Rectangle {
+    ViewSelector {
         id: viewSwitch
-        width: 88; height: 48; anchors.right: parent.right
-        color: "#ebebeb"; radius: 16
-        Image {
-            anchors.fill: parent
-            source: pane.list ? "assets/manager/list.png" : "assets/manager/grid.png"
-        }
-        Row {
-            anchors.centerIn: parent
-            Repeater {
-                model: ["grid", "list"]
-                ManagerButton {
-                    required property string modelData
-                    objectName: "view-" + modelData
-                    family: pane.family; centred: true
-                    width: 40; height: 40
-                    Accessible.name: modelData === "list" ? qsTr("List view") : qsTr("Grid view")
-                    selected: pane.list === (modelData === "list")
-                    background: Rectangle {
-                        color: parent.hovered ? "#0d000000" : "transparent"; radius: 8
-                        border.color: parent.visualFocus ? "#686d69" : "transparent"
-                    }
-                    onClicked: pane.list = modelData === "list"
-                }
-            }
-        }
+        anchors.right: parent.right
+        family: pane.family; list: pane.list
+        onChoose: listView => pane.list = listView
     }
     Row {
         y: grid.y - 46; width: parent.width; spacing: 8
