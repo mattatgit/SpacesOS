@@ -54,6 +54,16 @@ The top bar and dock reserve room for maximised windows. The desktop uses labwc 
 
 Home also offers conversational dock settings with persistent activity and undo. [Try Arlo](arlo.md).
 
+## Materials Studio
+
+In Home, choose **Spaces → Open Materials Studio**. The editor opens directly in a separate fullscreen desktop. Choosing it again brings the existing editor forward. The surrounding login, work and general candidate selection stay in place.
+
+- Choose **Scene… → Colour study**. Drag the study window halfway behind the dock. Try the opacity slider and the three dock sizes in **Scene…**.
+- Choose **Sample reply** to try the Arlo material on synthetic content. Use **View saved** and **View edits** to compare.
+- Enter a preset name and choose **Save** before leaving. Only named saves and exports persist. Use **Return to Spaces** at top right or close the editor. Reopen and use **Load…** to restore a preset. The everyday appearance is unchanged.
+
+For Install, run `scripts/spaces-materials --prepare` once from the everyday source before finishing this revision. It builds the pinned [Studio package](https://github.com/mattatgit/SpacesOS/pull/37) into a separate, versioned Nix output link. From the running shell's environment the same command is `spaces-materials --prepare`. A menu click only runs that local build. If it is missing, prepare it and choose **Retry**. A future Studio update should pin a tested revision, prepare it and stage the matching launcher. Keep previous outputs for rollback. Never run everyday finish on the KWin branch.
+
 ## Working on Spaces
 
 In Home, choose **Spaces menu → Settings → Open Spaces Candidate**. The candidate builds from the selected checkout. Its menu bar shows **Candidate · Return to Spaces**. Click that control to close the candidate and return to your work. Reopen after editing to load the new version. The candidate uses its own test profile, bus, display socket and runtime. Keep Build and Console in the surrounding desktop.

@@ -81,6 +81,7 @@ Rectangle {
                 case "icons": bar.launchViewer(); break;
                 case "fullscreen": bar.toggleFullscreen(); break;
                 case "exit": bar.exitSession(); break;
+                case "materials": studio.present(); break;
                 case "candidate":
                     if (bar.desktop.loginSession && bar.desktop.personal)
                         Quickshell.execDetached(["spaces-candidate"]);
@@ -101,9 +102,10 @@ Rectangle {
                 id: systemMenu
                 onClosed: bar.rememberDismissal(mark)
                 font: menuType.row
-                width: bar.desktop.loginSession ? 128 : 160
+                width: bar.desktop.loginSession ? 224 : 160
                 entries: bar.desktop.loginSession ? [
                     [qsTr("About Spaces"), "about"],
+                    [qsTr("Open Materials Studio"), "materials", bar.desktop.personal],
                     [qsTr("Settings"), "settings"], [qsTr("Sleep"), "suspend"],
                     [qsTr("Restart"), "reboot"], [qsTr("Sign out"), "exit"],
                     [qsTr("Shut down"), "poweroff"]
@@ -269,6 +271,30 @@ Rectangle {
                 Image { anchors.centerIn: parent; width: 16; height: 16; mirror: true; source: "assets/menu-sidebar.svg" }
             }
             onActivated: bar.desktop.sidebarOpen = !bar.desktop.sidebarOpen
+        }
+    }
+    StudioLauncher { id: studio; desktop: bar.desktop }
+    Rectangle {
+        visible: bar.desktop.personal && (studio.starting || studio.error.length > 0)
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 16, message.implicitWidth + (actions.visible ? actions.width : 0) + 32)
+        height: 38; radius: 9; color: "#28282f"
+        MouseArea { anchors.fill: parent }
+        Text {
+            id: message
+            anchors.left: parent.left; anchors.leftMargin: 12
+            anchors.right: parent.right; anchors.rightMargin: actions.visible ? actions.width + 12 : 12
+            anchors.verticalCenter: parent.verticalCenter
+            text: studio.error || qsTr("Opening Materials Studio…")
+            color: "white"; font: menuType.row; elide: Text.ElideRight
+        }
+        Row {
+            id: actions
+            anchors.right: parent.right; anchors.rightMargin: 4
+            anchors.verticalCenter: parent.verticalCenter
+            visible: !!studio.error
+            BarButton { text: qsTr("Retry"); onActivated: studio.present() }
+            BarButton { text: qsTr("Dismiss"); onActivated: studio.error = "" }
         }
     }
 }

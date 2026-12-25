@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+revision=7ca8fa6098d5ac8c1577409492ac1c8159cdb109
+root="${XDG_STATE_HOME:-$HOME/.local/state}/SpacesOS/materials-studio"
+package="$root/$revision"
+if [[ ${1:-} == --prepare ]]; then
+    mkdir -p "$root"
+    ref="git+https://github.com/mattatgit/SpacesOS.git?ref=codex/materials-28&rev=$revision"
+    nix --extra-experimental-features 'nix-command flakes' build --no-update-lock-file \
+        --out-link "$package" "$ref#materials-studio"
+    [[ $(cat "$package/studio-revision") == "$revision" ]]
+    exit
+fi
+
+[[ $# == 0 && ${SPACES_SESSION_MODE:-} == login && -z ${SPACES_KWIN:-} ]] || exit 1
+[[ -x "$package/bin/spaces-materials-studio" && -f "$package/studio-revision" &&
+   $(cat "$package/studio-revision") == "$revision" ]] || exit 78
+exec "$package/bin/spaces-materials-studio"
