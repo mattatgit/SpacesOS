@@ -1,2 +1,2 @@
 # A unified diff prefixes context with one space, even on blank or tab-indented lines.
-session/*.patch whitespace=-blank-at-eol,-space-before-tab
+session/**/*.patch whitespace=-blank-at-eol,-space-before-tab

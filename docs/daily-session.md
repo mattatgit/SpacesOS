@@ -62,7 +62,7 @@ The default checkout is `~/Projects/SpacesOS`. For another checkout, create a sy
 
 ## Services and display
 
-**Settings** includes Wi-Fi through NetworkManager, Sound through PipeWire, display controls and battery status. The Framework volume and backlight keys work through WirePlumber and brightnessctl. Notifications use mako and privileged operations use a polkit authentication dialog. Ten minutes of inactivity locks a Spaces login. Lock requests from logind and preparation for sleep also use swaylock. The NixOS module installs its PAM policy and selects GTK file dialogs and the wlroots capture portal for Spaces.
+**Settings** includes Wi-Fi through NetworkManager, Sound through PipeWire, display controls and battery status. The Framework volume and backlight keys work through WirePlumber and brightnessctl. Notifications use mako and privileged operations use a polkit authentication dialog. By default, ten minutes of inactivity locks a Spaces login. See the [lock screen guide](lock-screen.md) for password entry, timeout controls, offline previews and recovery. Lock requests from logind and preparation for sleep also use swaylock. The NixOS module installs its PAM policy and selects GTK file dialogs and the wlroots capture portal for Spaces.
 
 For persistent monitor settings, create a kanshi profile at `~/.config/SpacesOS/outputs`. Spaces reads it at login. For example, the Framework internal panel at 150% uses the following profile. **Settings → Displays** adjusts layout and scale for the current session. The shell panels currently use the compositor's default output.
 
