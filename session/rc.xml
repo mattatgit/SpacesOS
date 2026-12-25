@@ -60,6 +60,12 @@
   </libinput>
   <mouse>
     <default />
+    <!-- Maximize is labwc's name for the centre frame slot. -->
+    <context name="Maximize">
+      <mousebind button="Left" action="Click"><action name="ToggleFullscreen" /></mousebind>
+      <mousebind button="Right" action="Click"><action name="None" /></mousebind>
+      <mousebind button="Middle" action="Click"><action name="None" /></mousebind>
+    </context>
     <context name="Title">
       <mousebind button="Left" action="DoubleClick"><action name="None" /></mousebind>
     </context>

@@ -12,13 +12,13 @@ On the supported Framework clickpad, **press with one finger** for a primary cli
 
 In Home, open **Spaces → Settings → Trackpad…**. Select **Also allow tap-to-click and tap-drag** to restore tapping, or **Physical clicks only** to turn it off again. The choice applies at your next Spaces sign-in. Both choices keep finger-count clicks. From a Spaces terminal use `spaces-trackpad tapping`, `spaces-trackpad physical` or `spaces-trackpad status`.
 
-Dragging a window to the top keeps its size and its title accessible below the bar. Double-click its title to maximise or restore. Side snapping and keyboard snapping remain available.
+Dragging a window to the top keeps its size and its title accessible below the bar. Double-clicking a Spaces title leaves the window unchanged. Super+Left and Super+Right navigate the Home dock.
 
 Click empty wallpaper to clear app focus and restore the Space menus. Secondary and middle wallpaper clicks have no action. Applications retain their own context menus. Nested desktops receive the host's interpreted pointer events. See the [input checks and standalone KWin handoff](trackpad.md).
 
 ## Using the dock
 
-Open **Home → Tools → Inkpad**. The white Spaces menu mark stands in for Inkpad until it has its own artwork. App launchers and running marks stay in Tools, leaving the main dock unchanged. Centaur deployments with a release label use their generated launcher. Spaces adds a titlebar to their Inkpad document windows for minimise, maximise and close. If the tool is missing, check that Inkpad is installed in that profile. Nested test homes have separate per-user installations.
+Open **Home → Tools → Inkpad**. The white Spaces menu mark stands in for Inkpad until it has its own artwork. App launchers and running marks stay in Tools, leaving the main dock unchanged. Centaur deployments with a release label use their generated launcher. Spaces adds a titlebar to their Inkpad document windows for Fold, Fullscreen and Close. If the tool is missing, check that Inkpad is installed in that profile. Nested test homes have separate per-user installations.
 
 Click People for the Sidebar or Settings for the settings menu. In Tools or Spaces, click anywhere below the icons, including the gap at either corner of the screen, to return to the main dock. The boundary stays fixed while the icons lift. Drag either divider to resize.
 
@@ -62,16 +62,15 @@ Without a Print key, open **Settings → Screenshot…** or use **Screenshot…*
 
 Open **Spaces → About Spaces** to see the short revision of this desktop and its source revision date in UTC when available. The panel checks the installed selection every time it opens. A different revision takes effect on a fresh login. A rollback or recovery is labelled separately. Nested desktops show their own package identity and leave the everyday selection alone. Dismiss with Done, Escape or a click outside.
 
-The menu targets extend to the top edge of the screen. The active application's name is a label. Apps that export menus, such as Notes, show their commands next to that label.
+The menu targets extend to the top edge of the screen. The active application's name opens its application menu. Apps that export menus, such as Notes, show their commands next to that label.
 
-Inkpad and Notes use the Spaces title bar. Its three controls at the top left are **Fold**, **Maximise or restore** and **Close**. Close asks the app to close that window, so Inkpad can prompt you to save. Apps such as Firefox and Codex keep their own headers.
+Inkpad and Notes use the Spaces title bar. Its three controls at the top left are **Fold**, **Fullscreen** and **Close**. Close asks the app to close that window, so Inkpad can prompt you to save. Apps such as Firefox and Codex keep their own headers.
 
 | Action | Control |
 | --- | --- |
 | Move or resize | Drag the middle of the title bar or a window edge. Apps with their own headers decide which areas can move the window. Use Super+left drag inside a window to move it, or Super+right drag to resize it. |
 | Traverse the Home dock | Super+Left or Super+Right wraps through the primary icons in place of side snapping. Escape returns to the previous app. Stepping over Bin never activates it. |
-| Maximise or restore | Use the centre control. Double-clicking the title leaves the window unchanged. The dock, menu bar and return control stay visible. Right-click the title for window actions. |
-| Enter or leave true fullscreen | Press Super+F11. Fullscreen hides the frame and desktop bars. |
+| Enter or leave fullscreen | Click the centre control or press Super+F11. The dock, bar and frame disappear. Move to the top edge and click Restore at the centre, or press Super+F11 again. The previous window geometry returns. |
 | Fold or unfold | Click the left circle to roll the window up to its title bar. Drag the folded bar, then click the circle again to restore the document there. |
 | Minimise and recover a window | Right-click the title and choose Minimize. Alt+Tab cycles windows in this Space, including minimised windows. In a nested desktop, the host may take keyboard shortcuts first. |
 | Switch Space | Click the Space name or the dock picker. Super+1 selects Home and Super+2 selects Ithos Studio. |
