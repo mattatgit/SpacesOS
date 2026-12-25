@@ -54,6 +54,30 @@ Item {
             state.activate("bot");
             tryVerify(() => findChild(view, "arlo-field").activeFocus);
         }
+        function test_primaryDockWrapAndEscape() {
+            keyClick(Qt.Key_Escape);
+            const full = state.binFull;
+            view.step(-1);
+            compare(view.stepId, "bin");
+            compare(state.binFull, full);
+            view.step(1);
+            verify(state.arloOpen);
+            view.step(1);
+            verify(state.spacesOpen);
+            view.step(1);
+            compare(view.stepId, "people");
+            verify(!state.subDockOpen);
+            view.step(1);
+            verify(state.toolsOpen);
+            keyClick(Qt.Key_Escape);
+            tryVerify(() => !state.subDockOpen && !view.stepping);
+            view.step(1);
+            view.step(-1);
+            compare(view.stepId, "bin");
+            compare(state.binFull, full);
+            keyClick(Qt.Key_Escape);
+            tryVerify(() => !view.stepping);
+        }
         function test_realClickAndHomeBoundary() {
             const fallback = findChild(view.currentDock, "arlo-fallback");
             verify(fallback.visible);

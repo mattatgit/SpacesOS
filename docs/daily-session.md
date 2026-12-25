@@ -85,7 +85,7 @@ Inkpad and Notes use the Spaces title bar. Its three controls at the top left ar
 | Suspend or power | The Spaces mark opens About Spaces, Settings, Sleep, Restart, Sign out and Shut down. Sleep locks first. Restart, Sign out and Shut down ask for confirmation. Cancel keeps the session open. |
 | Recovery when the shell stops responding | Super+Shift+Escape ends the compositor immediately. Unsaved work can be lost. |
 
-The top bar and dock reserve room for maximised windows. The desktop uses labwc for pointer and keyboard focus, clipboard, drag-and-drop and native client placement. The global menu follows the focused client. Notes exports its application actions. Third-party apps can still use their own menus. Spaces separate live windows during a login. Application relaunch and window positions across logouts depend on the application.
+The top bar and dock reserve room for maximised windows. The desktop uses labwc for pointer and keyboard focus, clipboard, drag-and-drop and native client placement. The global menu follows the focused client. Notes exports its application actions. Click the focused app name for Quit. Right-click a running Home tool to bring it forward, keep or remove its pin, or quit. Removing a pin leaves the app running. A single-window client can cancel its normal close request or remain resident. Ambiguous multi-window clients should use their own Quit command. Studio retains its dedicated recovery and confirmed stop flow. See [application integration](application-integration.md). Spaces separate live windows during a login. Application relaunch and window positions across logouts depend on the application.
 
 Home also offers conversational dock settings with persistent activity and undo. [Try Arlo](arlo.md).
 

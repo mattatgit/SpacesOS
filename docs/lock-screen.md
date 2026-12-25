@@ -1,6 +1,6 @@
 # Locking the everyday Spaces desktop
 
-Press **Super+L** or choose **Spaces → Settings → Lock Screen**. Type your login password and press **Return** or click the arrow. **Tab** and **Shift+Tab** switch focus between the field and arrow. **Escape** clears the field and leaves the desktop locked. A small symbol inside the field indicates Caps Lock. A wrong password clears the field and shakes it once for 260 ms. Type again immediately to retry. With `SPACES_REDUCED_MOTION=1`, the outline briefly changes colour instead. The desktop keeps its active keyboard layout. If authentication is unavailable, wait a moment and try again.
+Press **Super+L** or choose **Spaces → Settings → Lock Screen**. Type your login password and press **Return** or click the arrow. **Tab** and **Shift+Tab** switch focus between the field and arrow. **Escape** clears the field and leaves the desktop locked. The focused field has a blinking caret, steady with reduced motion. A small symbol inside the field indicates Caps Lock. A wrong password clears the field and shakes it once for 260 ms. Type again immediately to retry. With `SPACES_REDUCED_MOTION=1`, the outline briefly changes colour instead. The desktop keeps its active keyboard layout. If authentication is unavailable, wait a moment and try again.
 
 ## Preview and checks
 
