@@ -88,6 +88,8 @@ Process {
     function rows(name) {
         if (searching) return results;
         if (name === "All files") return snapshot.entries ?? [];
+        if (name === "Spaces" && desktop.kwin && context !== "home")
+            return snapshot.fixture ? [{id:"", key:"ithos", space:"ithos", directory:true, name:qsTr("Ithos Studio"), detail:qsTr("Test storage"), icon:"assets/manager/drive.png"}] : [];
         if (name === "Spaces") return [{id:"", key:"home", space:"home", directory:true, name:qsTr("Home"), detail:qsTr("Personal"), icon:"assets/manager/drive.png"}]
             .concat(snapshot.fixture ? [{id:"", key:"ithos", space:"ithos", directory:true, name:qsTr("Ithos Studio"), detail:qsTr("Test storage"), icon:"assets/manager/drive.png"}] : []);
         return snapshot[name.toLowerCase()] ?? [];
@@ -201,6 +203,13 @@ Process {
         invalidate();
         snapshot = {}; results = []; message = ""; selected = "";
         backward = []; forward = []; positions = {};
+        if (desktop.kwin) {
+            path = query = "";
+            here = false;
+            location = context === "ithos" ? "ithos" : "home";
+            lastTab = context === "ithos" ? "Shared" : "Recent";
+            section = context === "ithos" ? "Shared" : "Overview";
+        }
         if (showing) request("view");
     }
     onShowingChanged: {

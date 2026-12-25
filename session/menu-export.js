@@ -1,7 +1,7 @@
 // Read the opt-in GTK application menu on this session's bus. Watch the unique
 // owner so that closing/restarting a client invalidates its actions.
 const {Gio, GLib} = imports.gi;
-const app = 'org.spacesos.Notes';
+const app = ARGV[0] || 'org.spacesos.Notes';
 const path = '/org/spacesos/Notes';
 let subscriptions = [], idle = 0, owner = '', root, actions;
 function clearSubscriptions() {

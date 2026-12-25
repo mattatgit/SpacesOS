@@ -25,7 +25,7 @@ Rectangle {
     function dismiss(): void { desktop.dismissManager(); dismissed(); }
     function choose(mode: string): void { desktop.openManager(mode); }
     function openTrash(): void {
-        if (!desktop.personal || !desktop.managerMode) return;
+        if (desktop.kwin || !desktop.personal || !desktop.managerMode) return;
         desktop.dismissManager();
         Quickshell.execDetached(["nautilus", "--new-window", "trash:///"]);
     }
@@ -139,13 +139,13 @@ Rectangle {
         ManagerButton {
             id: external
             x: primary.x; y: bin.y - height - 4; width: primary.width; family: manager.family
-            visible: !manager.apps && manager.desktop.personal && manager.folder.location === "home"
+            visible: !manager.apps && !manager.desktop.kwin && manager.desktop.personal && manager.folder.location === "home"
             text: qsTr("GNOME Files ↗")
             onClicked: manager.folder.request("external")
         }
         ManagerButton {
             id: bin
-            visible: manager.desktop.personal
+            visible: !manager.desktop.kwin && manager.desktop.personal
             x: primary.x; y: parent.height - height - nav.padding
             width: primary.width; text: qsTr("Bin ↗"); family: manager.family; vector: "bin"
             onClicked: manager.openTrash()
@@ -160,7 +160,7 @@ Rectangle {
         visible: manager.apps
         rows: desktop.catalogue.installed
         busy: !desktop.catalogue.ready && desktop.catalogue.running
-        failed: !desktop.catalogue.running
+        failed: !desktop.catalogue.ready && !desktop.catalogue.running
         title: category || qsTr("All")
         onChosen: row => desktop.applicationRequested(row.id)
         onRetry: desktop.catalogue.retry()

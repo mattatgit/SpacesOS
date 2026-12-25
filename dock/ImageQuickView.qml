@@ -153,7 +153,7 @@ Rectangle {
                 Accessible.name: qsTr("Toggle favourite"); onClicked: viewer.files.request("star",viewer.row)
             }
             Tool {
-                width: 64; visible: viewer.files.desktop.personal && viewer.row?.space === "home"
+                width: 64; visible: !viewer.files.desktop.kwin && viewer.files.desktop.personal && viewer.row?.space === "home"
                 text: qsTr("Open ↗"); pixels: 12; Accessible.name: qsTr("Open in default application")
                 onClicked: viewer.files.open(viewer.row)
             }

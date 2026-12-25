@@ -7,16 +7,33 @@ Rectangle {
     id: bar
     required property DesktopState desktop
     property var applicationMenu: null
+    readonly property bool showingMenu: systemMenu.visible
+    readonly property real editCentre: exports.count ? exports.itemAt(0).x + exports.itemAt(0).width / 2 + 16 : 0
     property bool fullscreen: false
     signal toggleFullscreen()
     signal moveWindow()
+    signal focusDock()
     signal showOverview()
     signal exitSession()
     signal launchNotes()
     signal launchViewer()
 
     implicitHeight: 48
-    color: "#40959595"
+    readonly property var surface: desktop.materials?.paint("bar") ?? null
+    readonly property var menuSurface: desktop.materials?.paint("menu", true) ?? null
+    readonly property color ink: surface?.ink ?? "white"
+    color: surface ? "transparent" : "#40959595"
+    Loader {
+        anchors.fill: parent
+        active: !!bar.surface
+        sourceComponent: DockSurface { material: bar.surface }
+    }
+    readonly property bool lightBar: !!surface && desktop.library.appearance === "light"
+    component Glyph: Image {
+        anchors.centerIn: parent
+        layer.enabled: bar.lightBar
+        layer.effect: MultiEffect { brightness: -1 }
+    }
 
     // Native Qt popups cancel the grab on the new button as they dismiss.
     // Remember the old anchor only through that press and the ensuing ungrab.
@@ -34,6 +51,7 @@ Rectangle {
         interFamily: bar.desktop.arloFamily
     }
     component BarButton: SpaceBarButton {
+        ink: bar.ink
         font: menuType.label
         height: bar.height
         dismissed: bar.dismissedAnchor
@@ -41,6 +59,26 @@ Rectangle {
     component BarMenu: Menu {
         required property SpaceBarButton ownerButton
         parent: ownerButton.popupAnchor
+        // A native popup must have a positive size before the first
+        // menu item has polished. Leave the normal host style untouched.
+        Component {
+            id: popupBacking
+            DockSurface {
+                implicitWidth: 200; implicitHeight: 36
+                material: bar.menuSurface
+                tint: "#fafafa"
+            }
+        }
+        Component.onCompleted: {
+            if (bar.desktop.kwin) {
+                background = popupBacking.createObject(contentItem.parent);
+                palette.text = Qt.binding(() => bar.menuSurface?.ink ?? "#171717");
+                palette.windowText = Qt.binding(() => bar.menuSurface?.ink ?? "#171717");
+                palette.buttonText = Qt.binding(() => bar.menuSurface?.ink ?? "#171717");
+                palette.light = Qt.binding(() => bar.desktop.library.appearance === "dark" ? "#452af4" : "#e3defe");
+                palette.midlight = Qt.binding(() => bar.desktop.library.appearance === "dark" ? "#3823c5" : "#d6d0f8");
+            }
+        }
         y: parent.height + 4
         popupType: Popup.Window
         font: menuType.label
@@ -55,15 +93,20 @@ Rectangle {
             width: 32
             Accessible.name: qsTr("Spaces system menu")
             contentItem: Item {
-                Image { anchors.centerIn: parent; width: 18; height: 18; source: "assets/menu-spaces.svg" }
+                Glyph { width: 18; height: 18; source: "assets/menu-spaces.svg" }
             }
             checked: systemMenu.opened || settingsMenu.opened || screenshots.opened
-            onActivated: systemMenu.present(mark)
+            property bool dismissing: false
+            onDownChanged: if (down) dismissing = bar.desktop.kwin && (systemMenu.visible || dismissed === mark)
+            onActivated: {
+                if (dismissing) systemMenu.close();
+                else systemMenu.present(mark);
+            }
 
             readonly property var workspaceActions: [
                 [qsTr("Show Overview"), "overview", bar.desktop.navigation.inside],
-                [qsTr("Open Notes"), "notes", bar.desktop.personal],
-                [qsTr("Open Icon Browser"), "icons", bar.desktop.personal]
+                [qsTr("Open Notes"), "notes", bar.desktop.personal || (bar.desktop.kwin && bar.desktop.navigation.inside)],
+                [bar.desktop.kwin ? qsTr("Colour study") : qsTr("Open Icon Browser"), "icons", bar.desktop.personal]
             ]
             Connections {
                 target: bar.desktop
@@ -76,8 +119,10 @@ Rectangle {
                 switch (action) {
                 case "about": Qt.callLater(() => about.popup(mark, 0, mark.height)); break;
                 case "settings": Qt.callLater(() => settingsMenu.present(mark)); break;
-                case "screenshots": Qt.callLater(() => screenshots.present(mark)); break;
+                case "screenshots": if (!bar.desktop.kwin) Qt.callLater(() => screenshots.present(mark)); break;
                 case "overview": bar.showOverview(); break;
+                case "dock": Qt.callLater(bar.focusDock); break;
+                case "materials": bar.desktop.library.showEditor(); break;
                 case "notes": bar.launchNotes(); break;
                 case "icons": bar.launchViewer(); break;
                 case "fullscreen": bar.toggleFullscreen(); break;
@@ -103,23 +148,25 @@ Rectangle {
                 onClosed: bar.rememberDismissal(mark)
             }
             SpacesMenu {
+                material: bar.menuSurface
                 id: systemMenu
                 onClosed: bar.rememberDismissal(mark)
                 font: menuType.row
-                width: bar.desktop.loginSession ? 128 : 160
+                width: bar.desktop.kwin ? 222 : bar.desktop.loginSession ? 128 : 160
                 entries: bar.desktop.loginSession ? [
                     [qsTr("About Spaces"), "about"],
                     [qsTr("Settings"), "settings"], [qsTr("Sleep"), "suspend"],
                     [qsTr("Restart"), "reboot"], [qsTr("Sign out"), "exit"],
                     [qsTr("Shut down"), "poweroff"]
                 ] : bar.desktop.independent
-                    ? [[qsTr("About Spaces"), "about"]].concat(mark.workspaceActions, [[qsTr("Screenshot…"), "screenshots"], [bar.desktop.returnLabel, "exit"]])
+                    ? [[qsTr("About Spaces"), "about"]].concat(mark.workspaceActions, (bar.desktop.kwin ? [[qsTr("Focus Dock"), "dock", bar.desktop.personal], [Quickshell.env("SPACES_STUDIO") === "1" ? qsTr("Show editor") : qsTr("Open Materials Studio"), "materials", bar.desktop.personal && !!bar.desktop.library.draft]] : [[qsTr("Screenshot…"), "screenshots"]]).concat([[bar.desktop.returnLabel, "exit"]]))
                     : [mark.workspaceActions[0],
                         [bar.fullscreen ? qsTr("Leave Fullscreen") : qsTr("Enter Fullscreen"), "fullscreen"],
                         [qsTr("Quit Spaces"), "exit"]]
                 onChosen: action => mark.dispatch(action)
             }
             SpacesMenu {
+                material: bar.menuSurface
                 id: screenshots
                 onClosed: bar.rememberDismissal(mark)
                 font: menuType.row
@@ -131,17 +178,19 @@ Rectangle {
                     [qsTr("Window or area     ·     Alt + Print"), "window"]
                 ]
                 onChosen: action => {
+                    if (bar.desktop.kwin) return;
                     const args = ["spaces-screenshot", action];
                     if (action === "pointer") args.push("--delay");
                     Quickshell.execDetached(args);
                 }
             }
             SpacesMenu {
+                material: bar.menuSurface
                 id: settingsMenu
                 onClosed: bar.rememberDismissal(mark)
                 font: menuType.row
                 width: 188
-                entries: !bar.desktop.loginSession
+                entries: bar.desktop.kwin ? mark.workspaceActions : !bar.desktop.loginSession
                     ? mark.workspaceActions.concat([[qsTr("Screenshot…"), "screenshots"]])
                     : mark.workspaceActions.concat([
                     [qsTr("Screenshot…"), "screenshots"],
@@ -192,8 +241,9 @@ Rectangle {
                 Label {
                     font: menuType.label
                     padding: 12
-                    text: bar.desktop.independent && !bar.desktop.loginSession
+                    text: bar.desktop.independent && !bar.desktop.loginSession && !bar.desktop.kwin
                         ? qsTr("Spaces menu → %1 closes this test desktop.\nDrag a dock divider to resize.").arg(bar.desktop.returnLabel)
+                        : bar.desktop.kwin ? qsTr("Use Focus Dock in the Spaces menu, then the arrow keys.\nEscape dismisses the current view.\nReturn to Spaces exits the candidate.")
                         : bar.desktop.independent ? qsTr("Drag a title bar or hold Super and drag anywhere in a window.\nDrag a window corner to resize.\nSuper + Shift + Esc ends the session.")
                         : qsTr("F11 toggles fullscreen.\nCtrl + Q quits Spaces.\nDrag a dock divider to resize.")
                 }
@@ -207,35 +257,49 @@ Rectangle {
             width: Math.min(170, implicitWidth)
             font: menuType.heading
             contentItem: Text {
-                text: appButton.text; color: "white"; font: appButton.font
+                text: appButton.text; color: bar.ink; font: appButton.font
                 verticalAlignment: Text.AlignVCenter; textFormat: Text.PlainText; elide: Text.ElideRight
             }
             checked: appActions.opened
             onActivated: {
-                ownerWindow = bar.applicationMenu.focused;
+                ownerWindow = bar.desktop.kwin ? bar.desktop.compositor.snapshot.focused : bar.applicationMenu.focused;
                 if (!ownerWindow) return;
-                bar.applicationMenu.menuOwner = ownerWindow;
+                if (!bar.desktop.kwin) bar.applicationMenu.menuOwner = ownerWindow;
                 appActions.present(appButton);
             }
             Connections {
                 target: bar.applicationMenu
                 function onFocusedChanged(): void {
-                    if (appButton.ownerWindow !== bar.applicationMenu.focused) appActions.close();
+                    if (!bar.desktop.kwin && appButton.ownerWindow !== bar.applicationMenu.focused) appActions.close();
                 }
             }
             SpacesMenu {
                 id: appActions
+                material: bar.menuSurface
+                Connections {
+                    target: bar.desktop.kwin ? bar.desktop.compositor : null
+                    function onSnapshotChanged(): void {
+                        if (appButton.ownerWindow !== bar.desktop.compositor.snapshot.focused) appActions.close();
+                    }
+                }
                 width: 190; font: menuType.label
-                entries: [[qsTr("Quit %1").arg(appButton.text), "quit", bar.desktop.personal]]
+                entries: bar.desktop.kwin ? [[qsTr("Close window"), "close"]] : [[qsTr("Quit %1").arg(appButton.text), "quit", bar.desktop.personal]]
                 onClosed: {
                     bar.rememberDismissal(appButton);
                     bar.applicationMenu.menuOwner = null;
                 }
-                onChosen: if (appButton.ownerWindow && appButton.ownerWindow === bar.applicationMenu?.focused)
-                    bar.desktop.quitRequested(appButton.ownerWindow.appId)
+                onChosen: {
+                    if (!appButton.ownerWindow) return;
+                    if (bar.desktop.kwin) {
+                        if (appButton.ownerWindow === bar.desktop.compositor.snapshot.focused)
+                            bar.desktop.compositor.dispatch({op:"closeFocused", id:appButton.ownerWindow});
+                    } else if (appButton.ownerWindow === bar.applicationMenu?.focused)
+                        bar.desktop.quitRequested(appButton.ownerWindow.appId);
+                }
             }
         }
         Repeater {
+            id: exports
             model: bar.applicationMenu ? bar.applicationMenu.menus : []
             BarButton {
                 id: menuButton
@@ -248,7 +312,7 @@ Rectangle {
                     Instantiator {
                         model: menuButton.modelData.items
                         MenuItem {
-                        font: menuType.label
+                            font: menuType.label
                             required property var modelData
                             text: modelData.label
                             enabled: modelData.enabled
@@ -272,16 +336,38 @@ Rectangle {
         anchors.centerIn: parent; width: 17; height: 17
         source: "file://" + Quickshell.env("SPACES_CURSOR_PATH") + "/Adwaita/symbolic/status/" + symbol + "-symbolic.svg"
         layer.enabled: true
-        layer.effect: MultiEffect { brightness: 1 }
+        layer.effect: MultiEffect { brightness: bar.lightBar ? -1 : 1 }
+    }
+    Rectangle {
+        readonly property string issue: bar.desktop.compositor.launchError ||
+            (!bar.desktop.library.draft && bar.desktop.presented ? qsTr("Materials unavailable. Using solid surfaces.") : "")
+        visible: bar.desktop.kwin && !!issue
+        anchors.centerIn: parent
+        width: Math.min(bar.width - 32, errorText.implicitWidth + 32)
+        height: 36; radius: 10; color: "#382326"
+        Text {
+            id: errorText
+            anchors.centerIn: parent
+            width: parent.width - 24; elide: Text.ElideRight
+            font.pixelSize: 14; color: "white"
+            text: parent.issue
+            font.family: bar.desktop.fontFamily
+        }
     }
     SystemClock { id: clock; precision: SystemClock.Minutes }
     Row {
         anchors.right: parent.right; anchors.rightMargin: 7
         anchors.verticalCenter: parent.verticalCenter
         spacing: 8
+        Text {
+            visible: Quickshell.env("SPACES_STUDIO") === "1" && bar.width >= 940
+            anchors.verticalCenter: parent.verticalCenter
+            text: qsTr("Hide Studio  ·  Super+Shift+R")
+            font: menuType.label; color: bar.surface?.ink ?? "white"
+        }
         BarButton {
             visible: bar.desktop.candidate
-            text: qsTr("Candidate · Return to Spaces")
+            text: Quickshell.env("SPACES_STUDIO") === "1" ? qsTr("Return to Spaces") : qsTr("Candidate · Return to Spaces")
             onClicked: bar.exitSession()
         }
         StatusIcon {
@@ -308,6 +394,7 @@ Rectangle {
                     level: battery.level
                     full: bar.desktop.fullyCharged
                     charging: bar.desktop.charging
+                    darkInk: bar.lightBar
                 }
                 SymbolicStatus { visible: battery.level < 0; symbol: "battery-missing" }
             }
@@ -322,8 +409,7 @@ Rectangle {
             Accessible.name: qsTr("Quick Settings")
             onActivated: bar.desktop.toggleControls()
             contentItem: Item {
-                Image {
-                    anchors.centerIn: parent
+                Glyph {
                     width: 24; height: 24; source: "assets/quick-settings.svg"
                 }
             }
@@ -333,7 +419,7 @@ Rectangle {
             visible: bar.width >= (bar.desktop.candidate ? 840 : 540)
             width: 64; horizontalAlignment: Text.AlignHCenter
             text: Qt.formatTime(clock.date, bar.desktop.arlo.clockFormat === 24 ? "HH:mm" : "h:mm ap")
-            font: menuType.label; color: "white"
+            font: menuType.label; color: bar.ink
         }
         Item {
             width: 80; height: 32
@@ -347,7 +433,7 @@ Rectangle {
             Text {
                 x: 24; anchors.verticalCenter: parent.verticalCenter
                 text: bar.desktop.independent && !bar.desktop.workspaceConfirmed ? "…" : bar.desktop.personal ? qsTr("Private") : qsTr("Shared")
-                font: menuType.privacy; color: "white"
+                font: menuType.privacy; color: bar.ink
             }
         }
         BarButton {
@@ -357,7 +443,7 @@ Rectangle {
             checked: bar.desktop.sidebarOpen
             enabled: bar.desktop.navigation.inside
             contentItem: Item {
-                Image { anchors.centerIn: parent; width: 16; height: 16; mirror: true; source: "assets/menu-sidebar.svg" }
+                Glyph { width: 16; height: 16; mirror: true; source: "assets/menu-sidebar.svg" }
             }
             onActivated: bar.desktop.sidebarOpen = !bar.desktop.sidebarOpen
         }

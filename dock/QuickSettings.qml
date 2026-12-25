@@ -15,7 +15,7 @@ Rectangle {
     readonly property bool available: wifi ? service.wifiAvailable : audio || service.bluetoothAvailable
     property var joining: null
     readonly property var prompt: joining || service.prompt
-    width: 232; height: 264; radius: 8; color: "#faffffff"; clip: true
+    width: 232; height: 264; radius: 8; color: desktop.materials?.live ? "#d9ffffff" : "#faffffff"; clip: true
     readonly property SystemControls service: desktop.controls
     readonly property string listing: service.state(page)
     readonly property bool cached: listing === "refresh"

@@ -9,8 +9,10 @@ PanelWindow {
     required property string family
     required property var modelData
     screen: modelData
-    readonly property var target: ToplevelManager.activeToplevel
-    readonly property bool eligible: !!target?.activated && target.fullscreen && !target.minimized
+    property var bridge: null
+    readonly property var target: bridge ? bridge.snapshot.focused : ToplevelManager.activeToplevel
+    readonly property bool eligible: bridge ? !!target && bridge.snapshot.windows.some(w =>
+        w.id === target && w.space === bridge.snapshot.space && w.fullscreen && !w.minimized) : !!target?.activated && target.fullscreen && !target.minimized
         && !target.appId.startsWith("org.spacesos.StudioPeer.")
         && target.screens.includes(modelData)
     property bool revealed: false
@@ -47,7 +49,11 @@ PanelWindow {
         family: panel.family
         property var pressedWindow: null
         onPressed: pressedWindow = panel.target
-        onClicked: if (panel.eligible && pressedWindow === panel.target) pressedWindow.fullscreen = false
+        onClicked: {
+            if (!panel.eligible || pressedWindow !== panel.target) return;
+            if (panel.bridge) panel.bridge.dispatch({op:"restoreFullscreen", id:pressedWindow});
+            else pressedWindow.fullscreen = false;
+        }
         Accessible.name: qsTr("Leave fullscreen")
         background: Rectangle {
             radius: 10; color: restore.down ? "#dcdedc" : restore.hovered ? "#ebebeb" : "#fafafa"

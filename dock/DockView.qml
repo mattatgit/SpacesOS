@@ -44,6 +44,12 @@ Item {
         if (dockState.arlo) dockState.arlo.opened = false;
         view.forceActiveFocus(Qt.OtherFocusReason);
     }
+    function focusMain(): void {
+        if (tools.editing || !dockState.personalTools || dockState.managerMode || dockState.quickOpen) return;
+        finishStep();
+        stepIndex = main.items.findIndex(item => item.id === "tools");
+        Qt.callLater(() => { if (stepping) main.focusPrimary(stepIndex); });
+    }
     function step(direction: int): void {
         if (tools.editing || !dockState.personalTools || dockState.managerMode || dockState.quickOpen) return;
         const count = main.items.length;
@@ -100,7 +106,8 @@ Item {
         anchors.fill: view.currentDock
         backdrop: view.backdrop
         bottomOffset: view.edgeInset
-        tint: view.profile.tint
+        material: view.dockState.materials?.paint(view.dockState.arloOpen ? "arlo" : "dock") ?? null
+        tint: view.dockState.materials ? "#323232" : view.profile.tint
         outline: view.profile.outline
         shadowColor: view.profile.shadow
     }

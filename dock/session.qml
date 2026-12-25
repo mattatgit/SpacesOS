@@ -21,7 +21,31 @@ ShellRoot {
         }
     }
     WorkspaceBridge { desktop: desktop }
-    ApplicationMenu { id: appMenu; applications: desktop.catalogue.installed }
+    Loader {
+        id: checks
+        active: desktop.kwin && !!Quickshell.env("SPACES_CHECK")
+        sourceComponent: CandidateChecks { stateRef: desktop; menu: appMenu; barRef: bar; viewRef: dock }
+    }
+    Loader {
+        active: desktop.kwin && desktop.personal && desktop.library.editorOpen && !!desktop.library.draft
+        sourceComponent: Materials { studio: desktop.library }
+    }
+    Loader {
+        active: desktop.kwin && Quickshell.env("SPACES_STUDIO") === "1"
+        sourceComponent: IpcHandler {
+            target: "studio"
+            function open(): string {
+                if (!desktop.workspaceConfirmed || !desktop.library.draft) return "waiting";
+                if (!desktop.personal) {
+                    desktop.navigation.select("home");
+                    return "waiting";
+                }
+                desktop.library.showEditor();
+                return desktop.compositor.snapshot.windows.some(w => w.app === "Materials" && w.space === "home") ? "ready" : "waiting";
+            }
+        }
+    }
+    ApplicationMenu { id: appMenu; applications: desktop.catalogue.installed; compositor: desktop.kwin ? desktop.compositor : null }
 
     PanelWindow {
         id: wallpaper
@@ -30,33 +54,50 @@ ShellRoot {
         WlrLayershell.namespace: "spaces-wallpaper"
         WlrLayershell.layer: WlrLayer.Background
         // Pass only the bare wallpaper through to labwc's Desktop context.
-        mask: Region {}
+        mask: Region { width: desktop.kwin ? wallpaper.width : 0; height: wallpaper.height }
         color: "#242725"
         SpaceScene {
             anchors.fill: parent; navigation: desktop.navigation
+            sampleStrip: !desktop.kwin
             visible: navigation.inside; reducedMotion: desktop.reducedMotion
+        }
+        Rectangle {
+            anchors.fill: parent
+            visible: !!checks.item && checks.item.backdrop !== ""
+            color: checks.item?.backdrop || "transparent"
+        }
+        MouseArea {
+            anchors.fill: parent
+            enabled: desktop.kwin
+            onClicked: desktop.compositor.dispatch({op:"background"})
         }
     }
     PanelWindow {
         screen: wallpaper.screen
         anchors { left: true; right: true; top: true }
+        visible: !desktop.kwin || desktop.presented
         implicitHeight: 48
         exclusiveZone: 48
+        property Region barGlass: Region { item: bar; radius: bar.surface?.radius ?? 0 }
+        BackgroundEffect.blurRegion: desktop.materials?.live ? barGlass : null
         WlrLayershell.namespace: "spaces-bar"
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
         color: "transparent"
         SpaceBar {
+            id: bar
             anchors.fill: parent
             desktop: desktop; applicationMenu: appMenu
+            onFocusDock: dock.focusMain()
             onShowOverview: desktop.showOverview()
             onExitSession: desktop.loginSession ? Quickshell.execDetached(["spaces-control", "logout"]) : Qt.quit()
-            onLaunchNotes: Quickshell.execDetached(["gjs", Quickshell.shellPath("../session/notes.js")])
-            onLaunchViewer: Quickshell.execDetached(["gtk3-icon-browser"])
+            onLaunchNotes: desktop.kwin ? desktop.compositor.launch("org.spacesos.Notes") : Quickshell.execDetached(["gjs", Quickshell.shellPath("../session/notes.js")])
+            onLaunchViewer: desktop.kwin ? desktop.compositor.launch("colour") : Quickshell.execDetached(["gtk3-icon-browser"])
         }
     }
     PanelWindow {
         screen: wallpaper.screen
         anchors { bottom: true; left: true; right: true }
+        visible: !desktop.kwin || desktop.presented
         // Allow the grabbed shortcut to follow the pointer outside the strip.
         // The mask and reserved work area remain dock-sized throughout the drag.
         implicitHeight: desktop.toolsOpen || desktop.arloOpen || dock.stepping ? wallpaper.height : dock.implicitHeight
@@ -65,15 +106,32 @@ ShellRoot {
         // The composer owns a temporary keyboard seat, including during
         // asynchronous replies. Release it on close and let labwc choose the
         // current topmost client. No stored window or global Escape binding.
-        WlrLayershell.keyboardFocus: desktop.arloOpen || dock.stepping ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
+        WlrLayershell.keyboardFocus: desktop.arloOpen || dock.stepping || (desktop.kwin && desktop.subDockOpen)
+            ? WlrKeyboardFocus.Exclusive : desktop.kwin ? WlrKeyboardFocus.None : WlrKeyboardFocus.OnDemand
         color: "transparent"
         MouseArea {
             id: dismissArlo
             anchors.fill: parent
-            visible: desktop.arloOpen || dock.stepping
+            visible: (!desktop.kwin && desktop.arloOpen) || dock.stepping
             acceptedButtons: Qt.AllButtons
             onClicked: { if (dock.stepping) dock.finishStep(); else desktop.arlo.opened = false; }
         }
+        // Moving rows are children of the composer. Track both translations
+        // explicitly when the panel also changes size during a stream.
+        component Glass: Region {
+            required property Item target
+            radius: desktop.materials?.paint(desktop.arloOpen ? "arlo" : "dock")?.radius ?? 16
+            x: target ? Math.round(target.x + (target.parent === dock ? 0 : dock.currentDock.x)) : 0
+            y: target ? Math.round(target.y + (target.parent === dock ? 0 : dock.currentDock.y)) : 0
+            width: target && target.visible && target.opacity > 0 ? Math.round(target.width) : 0
+            height: width ? Math.round(target.height) : 0
+        }
+        property Region glass: Region {
+            Glass { target: dock.currentDock }
+            Glass { target: dock.requestTarget?.materialOpacity > 0 ? dock.requestTarget : null }
+            Glass { target: dock.replyTarget?.materialOpacity > 0 ? dock.replyTarget : null }
+        }
+        BackgroundEffect.blurRegion: desktop.materials?.live ? glass : null
         mask: Region {
             item: dock.currentDock
             Region { item: dismissArlo.visible ? dismissArlo : null }
@@ -88,31 +146,69 @@ ShellRoot {
         }
         DockView {
             id: dock
+            onSteppingChanged: if (desktop.kwin) desktop.compositor.traversing = stepping
             anchors.fill: parent
             availableHeight: wallpaper.height - 48
             dockState: desktop
             tooltipFont: desktop.fontFamily
-            unobstructed: ToplevelManager.toplevels.values.length === 0
+            unobstructed: !desktop.kwin && ToplevelManager.toplevels.values.length === 0
         }
     }
     PanelWindow {
         screen: wallpaper.screen
         anchors { top: true; right: true }
         margins { top: 64; right: 16 }
-        implicitWidth: desktop.arloOpen
+        id: shelf
+        readonly property bool sample: desktop.kwin && desktop.personal && desktop.library.editorOpen && desktop.library.role.startsWith("panel.")
+        implicitWidth: sample ? Math.min(408,wallpaper.width - 32) : desktop.arloOpen
             ? Math.min(408, Math.max(300, (wallpaper.width - dock.currentDock.width) / 2 - 32))
             : Math.min(408, wallpaper.width - 32)
         implicitHeight: Math.min(1128, Math.max(1, wallpaper.height - 80 - desktop.profile))
+        property Region panelGlass: Region {
+            Region { item: shelf.sample ? samples.chat : sidebar.chatTarget; radius: shelf.sample ? samples.chat.paint?.radius ?? 16 : 16 }
+            Region { item: shelf.sample ? samples.files : sidebar.filesTarget; radius: shelf.sample ? samples.files.paint?.radius ?? 16 : 16 }
+        }
+        BackgroundEffect.blurRegion: desktop.materials?.live ? panelGlass : null
         mask: Region {
-            item: sidebar.chatTarget
-            Region { item: sidebar.filesTarget }
+            Region { item: shelf.sample ? samples.chat : sidebar.chatTarget }
+            Region { item: shelf.sample ? samples.files : sidebar.filesTarget }
         }
         exclusionMode: ExclusionMode.Ignore
-        visible: desktop.sidebarOpen || sidebar.showing
+        visible: desktop.sidebarOpen || (!sample && sidebar.showing)
         WlrLayershell.namespace: "spaces-sidebar"
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
         color: "transparent"
-        SpaceSidebar { id: sidebar; anchors.fill: parent; desktop: desktop }
+        SpaceSidebar { id: sidebar; visible: !shelf.sample; anchors.fill: parent; desktop: desktop }
+        MaterialPanels { id: samples; visible: shelf.sample; anchors.fill: parent; studio: desktop.library }
+    }
+    PanelWindow {
+        visible: desktop.kwin && desktop.personal && desktop.library.widget
+        screen: wallpaper.screen
+        anchors { top: true; right: true }
+        margins { top: 68; right: 20 }
+        exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.namespace: "spaces-widget-study"
+        implicitWidth: 160; implicitHeight: 160; color: "transparent"
+        property Region widgetGlass: Region { item: tile; radius: tile.material?.radius ?? 16 }
+        BackgroundEffect.blurRegion: desktop.materials?.live ? widgetGlass : null
+        mask: Region {}
+        DockSurface {
+            id: tile
+            anchors.fill: parent
+            material: desktop.materials?.paint("widget") ?? null
+            Text {
+                x: 16; y: 16; text: qsTr("Colour study")
+                font.family: desktop.fontFamily; font.weight: Font.DemiBold; font.pixelSize: 15; color: "#171717"
+            }
+            Row {
+                x: 16; y: 58; spacing: -12
+                Repeater {
+                    model: ["#6041db", "#ed9366", "#739e92"]
+                    Rectangle { required property string modelData; width: 50; height: 50; radius: 25; color: modelData }
+                }
+            }
+            Text { x: 16; y: 126; text: qsTr("Light sample"); font.family: desktop.fontFamily; font.pixelSize: 13; color: "#171717" }
+        }
     }
     PanelWindow {
         id: quick
@@ -123,6 +219,8 @@ ShellRoot {
         WlrLayershell.namespace: "spaces-quick-settings"
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+        property Region quickGlass: Region { item: quickCard; radius: 8 }
+        BackgroundEffect.blurRegion: desktop.materials?.live ? quickGlass : null
         visible: desktop.quickOpen && desktop.controlsAvailable && desktop.controls.presentable
         color: "transparent"
         MouseArea {
@@ -131,6 +229,7 @@ ShellRoot {
             onClicked: desktop.quickOpen = false
         }
         Loader {
+            id: quickCard
             active: quick.visible
             anchors.top: parent.top; anchors.topMargin: 64
             anchors.right: parent.right; anchors.rightMargin: 16
@@ -138,9 +237,10 @@ ShellRoot {
         }
     }
     Variants {
-        model: desktop.candidate ? [] : Quickshell.screens
+        model: desktop.candidate && !desktop.kwin ? [] : Quickshell.screens
         delegate: FullscreenRestore {
             family: desktop.fontFamily
+            bridge: desktop.kwin ? desktop.compositor : null
         }
     }
     ManagerWindow { screen: wallpaper.screen; desktop: desktop }
