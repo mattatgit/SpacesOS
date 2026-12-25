@@ -185,6 +185,33 @@ class ManagerTests(unittest.TestCase):
             note.symlink_to(docs / "Original.txt")
             self.assertIn("error", ask("preview", ref=local))
 
+    def test_image_headers(self):
+        sample = BASE.parent / "dock/assets/bot.png"
+        from shutil import copyfile
+
+        copyfile(sample, self.home / "Image.png")
+        (self.home / "Broken.png").write_bytes(b"broken")
+        self.env["XDG_DATA_DIRS"] = os.environ.get(
+            "XDG_DATA_DIRS", "/run/current-system/sw/share:/usr/share"
+        )
+        self.env["XDG_STATE_HOME"] = str(self.home / ".state")
+        rows = json.loads(self.invoke("folder.js").stdout)["entries"]
+
+        def preview(row):
+            message = json.dumps(dict(op="preview", ref=row, context="home", serial=1))
+            return json.loads(
+                self.invoke("folder.js", "--serve", message=message + "\n").stdout
+            )
+
+        broken = preview(next(row for row in rows if row["name"] == "Broken.png"))
+        self.assertIn("problem", broken["preview"])
+        self.assertFalse(broken["recent"])
+        image = preview(next(row for row in rows if row["name"] == "Image.png"))[
+            "preview"
+        ]
+        self.assertGreater(image["width"], 0)
+        self.assertGreater(image["height"], 0)
+
     def test_local_navigation(self):
         docs = self.home / "Documents"
         docs.mkdir()

@@ -166,6 +166,13 @@ function use(data,row) {
 }
 
 function action(q, data) {
+    if (q.op === 'external') {
+        if (q.context !== 'home' || q.location !== 'home' || !inHome()) throw Error('Not Home');
+        const path = resolve(q.relative, q.location);
+        Gio.Subprocess.new(['nautilus', '--new-window', path.get_uri()],
+            Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE);
+        return {opened:true};
+    }
     if (!q.ref) return {};
     const row = checked(q.ref);
     const file = resolve(row.id, row.space, true);
@@ -200,6 +207,15 @@ function action(q, data) {
             const stream = file.read(null);
             try { text = new TextDecoder().decode(stream.read_bytes(16384, null).get_data()); }
             finally { stream.close(null); }
+        }
+        if (row.mime.startsWith('image/')) {
+            if (!row.image) return {preview:{...row, problem:'Unsupported image format or file over 64 MB.'}};
+            // Read only the header here. Qt decodes asynchronously at a bounded size.
+            let width, height;
+            try { [,width,height] = imports.gi.GdkPixbuf.Pixbuf.get_file_info(file.get_path()); } catch (_) {}
+            if (!(width > 0 && height > 0) || width * height > 100000000)
+                return {preview:{...row, image:'', problem:'Damaged image or dimensions too large.'}};
+            Object.assign(row, {width,height});
         }
         if (text || row.image) use(data,row);
         return {preview: {...row, text}};

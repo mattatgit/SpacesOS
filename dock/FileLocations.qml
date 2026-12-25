@@ -40,7 +40,7 @@ Flickable {
             Entry {
                 required property var modelData
                 text: modelData.name
-                onClicked: nav.files.choose(modelData)
+                onClicked: nav.files.choose(modelData, "Favourites")
             }
         }
     }

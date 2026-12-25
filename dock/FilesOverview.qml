@@ -8,6 +8,8 @@ Flickable {
     readonly property int columns: Math.max(1, Math.floor(width/182))
     clip: true; boundsBehavior: Flickable.StopAtBounds
     contentHeight: sections.implicitHeight
+    onMovementEnded: files.positions.overview = contentY
+    Component.onCompleted: Qt.callLater(() => contentY = Math.min(files.positions.overview ?? 0, Math.max(0,contentHeight-height)))
     ScrollBar.vertical: ScrollBar {}
     Column {
         id: sections
@@ -37,6 +39,7 @@ Flickable {
                         model: group.rows.slice(0,overview.columns)
                         FileTile {
                             required property var modelData
+                            collection: group.modelData
                             row: modelData; files: overview.files; compact: false; list: overview.files.list
                             width: (group.width + 18)/overview.columns - 18
                             height: list ? 60 : width + 50

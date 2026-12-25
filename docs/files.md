@@ -31,3 +31,13 @@ For an interactive fixture, set `SPACES_FILES_FIXTURE=1` only for a disposable s
 ```
 
 Preview and star the image in Shared. Check its independent presence in Recent and Favourites. Switch to Ithos, reopen the sidebar and try an empty scoped search. Dragging out should report the Home restriction. Remove the fixture grant while previewing to check that the preview and results disappear. Discard the test profile afterwards. Do not enable this fixture in a normal login.
+
+## Image quick view and navigation
+
+Click an image from Overview, any collection, search or a folder. Left and Right follow the originating image order captured before Recent changes. Escape closes quick view. From an expanded sidebar detail, Escape again returns to the sidebar. Use the slider, Ctrl++ and Ctrl+- to zoom. Drag to pan. Click the percentage for actual pixels (Ctrl+1) or Fit (Ctrl+0). Information (Ctrl+I) includes a native Show in folder action. Alt+Left, Alt+Right and Alt+Up navigate the browser. Hover or focus a tile to show its star.
+
+The worker checks image headers at preview time. Images over 100 megapixels or 64 MB fall back to details. The asynchronous decode is bounded to 4096 pixels per side, so large images can be soft at actual size. Unsupported formats show details. There is no implicit sharing or editable file operation.
+
+**External launch audit.** Native navigation, reveal and preview do not invoke a desktop launcher. Open ↗ explicitly asks the validated local default handler to open a Home file. GNOME Files ↗ opens the current Home folder and Bin ↗ opens the system wastebasket. Apps and any saved Nautilus pin remain deliberate application launches. No file association changes.
+
+**Design follow-up.** Define contextual actions and range selection, rename and new folder, copy, move and duplicate with conflict resolution, extended properties, Open With, trash and restore, and PDF, media and richer text previews. Review actual-size controls, sidebar detail, keyboard focus and the unavailable state. Keep sharing disabled until a permission-aware destination exists.

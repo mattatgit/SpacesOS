@@ -9,14 +9,12 @@ Rectangle {
     readonly property string family: files.desktop.fontFamily
     readonly property bool favourite: files.starred(row)
     signal expand()
-    property real zoom: 1
     MouseArea {
         anchors.fill: parent
         onWheel: wheel => wheel.accepted = true
     }
     color: compact ? "#fafafa" : "white"
     radius: 12
-    onRowChanged: zoom = 1
     component ControlButton: ManagerButton {
         family: view.family; centred: true; fill: "white"; height: 32
     }
@@ -27,25 +25,10 @@ Rectangle {
             id: back
             x: 7; y: 7; width: 34; text: "×"; pixels: 20
             Accessible.name: qsTr("Close preview")
-            onClicked: view.files.preview = null
-        }
-        Row {
-            id: scaleButtons
-            visible: !view.compact && !!view.row?.image
-            x: 48; y: 7; spacing: 4
-            Repeater {
-                model: ["minus","plus"]
-                ControlButton {
-                    required property string modelData
-                    width: 34
-                    Accessible.name: modelData === "plus" ? qsTr("Zoom in") : qsTr("Zoom out")
-                    Image { anchors.centerIn: parent; source: "assets/manager/" + parent.modelData + ".svg" }
-                    onClicked: view.zoom = Math.min(5, Math.max(0.5, view.zoom * (modelData === "plus" ? 1.25 : 0.8)))
-                }
-            }
+            onClicked: view.files.closePreview()
         }
         Text {
-            x: scaleButtons.visible ? 132 : 48
+            x: 48
             width: buttons.x - x - 6; height: parent.height
             verticalAlignment: Text.AlignVCenter; horizontalAlignment: Text.AlignHCenter
             text: view.row?.name ?? ""; textFormat: Text.PlainText; elide: Text.ElideMiddle
@@ -60,7 +43,7 @@ Rectangle {
                 Image { anchors.centerIn: parent; source: view.favourite ? "assets/manager/starred.svg" : "assets/manager/star.svg" }
                 onClicked: view.files.request("star",view.row)
             }
-            ControlButton { text: qsTr("Open"); onClicked: view.files.open(view.row) }
+            ControlButton { text: qsTr("Open ↗"); visible: view.files.desktop.personal && view.row?.space === "home"; onClicked: view.files.open(view.row) }
             ControlButton {
                 visible: view.compact; width: 32; fill: "#171717"
                 Accessible.name: qsTr("Expand into Files")
@@ -73,8 +56,8 @@ Rectangle {
         id: scroller
         anchors { top: bar.bottom; bottom: details.top; left: parent.left; right: parent.right; margins: 8 }
         clip: true; boundsBehavior: Flickable.StopAtBounds
-        contentWidth: width * view.zoom
-        contentHeight: view.row?.text ? Math.max(height, body.implicitHeight) : height * view.zoom
+        contentWidth: width
+        contentHeight: view.row?.text ? Math.max(height, body.implicitHeight) : height
         ScrollBar.vertical: ScrollBar {}
         ScrollBar.horizontal: ScrollBar {}
         Image {
@@ -84,8 +67,13 @@ Rectangle {
             source: view.row?.image || view.row?.icon || ""
             sourceSize: Qt.size(2400,2400)
             asynchronous: true; cache: false; autoTransform: true
-            visible: !view.row?.text
+            visible: !view.row?.text && !view.row?.problem
             fillMode: Image.PreserveAspectFit
+        }
+        Text {
+            anchors.centerIn: parent; visible: !!view.row?.problem
+            text: view.row?.problem ?? ""; font.family: view.family; color: "#626662"
+            width: scroller.width - 16; wrapMode: Text.Wrap; horizontalAlignment: Text.AlignHCenter
         }
         Text {
             id: body

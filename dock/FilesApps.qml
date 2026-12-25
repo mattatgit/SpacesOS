@@ -9,6 +9,7 @@ Rectangle {
     readonly property string family: desktop.fontFamily
     readonly property bool apps: desktop.managerMode === "apps"
     readonly property var active: apps ? installed : files
+    readonly property bool viewing: !apps && !!folder.preview?.image
     readonly property real scaleFactor: Math.max(0.78, Math.min(1, width / 1920, height / 1280))
     readonly property real inset: Math.round(16 * scaleFactor)
     readonly property int contentLeft: Math.max(nav.x + nav.width + 24, Math.round(width * 416 / 1920))
@@ -52,8 +53,10 @@ Rectangle {
     }
     Shortcut { sequence: "Ctrl+F"; enabled: manager.visible; onActivated: manager.active.focusSearch() }
     Shortcut { sequence: "Ctrl+Tab"; enabled: manager.visible; onActivated: manager.choose(manager.apps ? "files" : "apps") }
-    Shortcut { sequence: "Ctrl+1"; enabled: manager.visible; onActivated: manager.apps ? installed.list = false : manager.folder.list = false }
+    Shortcut { sequence: "Ctrl+1"; enabled: manager.visible && !manager.viewing; onActivated: manager.apps ? installed.list = false : manager.folder.list = false }
     Shortcut { sequence: "Ctrl+2"; enabled: manager.visible; onActivated: manager.apps ? installed.list = true : manager.folder.list = true }
+    Shortcut { sequence: "Alt+Left"; enabled: manager.visible && !manager.apps; onActivated: manager.folder.travel(false) }
+    Shortcut { sequence: "Alt+Right"; enabled: manager.visible && !manager.apps; onActivated: manager.folder.travel(true) }
     Shortcut { sequence: "Alt+Up"; enabled: manager.visible && !manager.apps && !!folder.path; onActivated: manager.folder.visit(manager.folder.parentPath) }
     Shortcut { sequence: "F5"; enabled: manager.visible && !manager.apps; onActivated: manager.folder.request("refresh") }
 
@@ -93,7 +96,7 @@ Rectangle {
         }
         FileLocations {
             x: primary.x; y: primary.y; width: primary.width
-            height: bin.y - y - 8
+            height: external.y - y - 8
             visible: !manager.apps
             files: manager.folder
         }
@@ -123,10 +126,17 @@ Rectangle {
             }
         }
         ManagerButton {
+            id: external
+            x: primary.x; y: bin.y - height - 4; width: primary.width; family: manager.family
+            visible: !manager.apps && manager.desktop.personal && manager.folder.location === "home"
+            text: qsTr("GNOME Files ↗")
+            onClicked: manager.folder.request("external")
+        }
+        ManagerButton {
             id: bin
             visible: manager.desktop.personal
             x: primary.x; y: parent.height - height - nav.padding
-            width: primary.width; text: qsTr("Bin"); family: manager.family; glyph: "bin"
+            width: primary.width; text: qsTr("Bin ↗"); family: manager.family; glyph: "bin"
             onClicked: manager.openTrash()
         }
     }
@@ -147,10 +157,13 @@ Rectangle {
     FileBrowser {
         id: files
         files: manager.folder
-        x: installed.x; y: installed.y; width: installed.width; height: installed.height
+        x: manager.viewing ? nav.x + nav.width + manager.inset : installed.x
+        y: installed.y; width: manager.viewing ? manager.width - x - manager.inset : installed.width
+        height: installed.height
         visible: !manager.apps
     }
     ManagerButton {
+        visible: !manager.viewing
         objectName: "dismiss-manager"
         x: parent.width - width - manager.inset; y: manager.inset + 6
         width: 36; height: 36; pixels: 23; centred: true

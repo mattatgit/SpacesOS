@@ -25,6 +25,42 @@ Process {
     property var preview: null
     property string selected: ""
     property var positions: ({})
+    property var backward: []
+    property var forward: []
+    property var sequence: []
+    readonly property int imageIndex: preview ? sequence.findIndex(r => r.key === preview.key) : -1
+    function step(delta) {
+        if (imageIndex < 0 || !sequence[imageIndex + delta]) return;
+        request("preview", sequence[imageIndex + delta]);
+    }
+    function checkpoint() {
+        return {section, path, location, selected, query, here, list, lastTab};
+    }
+    function remember() {
+        backward = backward.concat([checkpoint()]).slice(-50);
+        forward = [];
+    }
+    function travel(next) {
+        const stack = next ? forward : backward;
+        if (!stack.length) return;
+        const point = stack[stack.length-1];
+        if (next) { backward = backward.concat([checkpoint()]); forward = stack.slice(0,-1); }
+        else { forward = forward.concat([checkpoint()]); backward = stack.slice(0,-1); }
+        for (const key in point) files[key] = point[key];
+        invalidate();
+        request("view");
+    }
+    function reveal(row) {
+        visit(row.id.split("/").slice(0,-1).join("/"), row.space);
+        selected = row.key;
+    }
+    function closePreview() {
+        preview = null;
+        sequence = [];
+        ++serial;
+        awaiting = busy = false;
+        request(searching ? "validate" : "refresh");
+    }
     property string message: ""
     property bool limited: false
     property int serial: 0
@@ -71,7 +107,7 @@ Process {
         pointer = null;
         if (offerToken) { offerToken = ""; transfer.cancel(); }
         busy = awaiting = false;
-        preview = null;
+        preview = null; sequence = [];
         debounce.stop();
     }
     function searchChanged() {
@@ -83,7 +119,8 @@ Process {
     }
     onQueryChanged: searchChanged()
     onHereChanged: searchChanged()
-    function select(name) {
+    function select(name, save = true) {
+        if (save) remember();
         query = ""; here = false;
         invalidate();
         section = name;
@@ -92,14 +129,18 @@ Process {
         request("view");
     }
     function visit(relative, storage = location) {
+        remember();
         path = relative;
         location = storage;
-        select("All files");
+        select("All files", false);
     }
-    function choose(row) {
+    function choose(row, collection = section) {
+        if (!row) return;
         selected = row.key;
-        if (row.directory) visit(row.id, row.space);
-        else request("preview", row);
+        if (row.directory) { visit(row.id, row.space); return; }
+        // Snapshot the source ordering before viewing an image bumps Recent.
+        sequence = rows(collection).filter(r => r.image).map(r => ({id:r.id,key:r.key,space:r.space}));
+        request("preview", row);
     }
     function open(row) {
         if (context !== "home" || row.space !== "home") notice(qsTr("Open local files in Home. Shared transfers are unavailable."));
@@ -135,8 +176,8 @@ Process {
             limited = data.limited; busy = false; return;
         }
         if (data.validated && JSON.stringify(results) !== JSON.stringify(data.validated)) results = data.validated;
-        if (data.error) { pointer = null; preview = null; notice(data.error); }
-        if (data.clearPreview) preview = null;
+        if (data.error) { pointer = null; preview = null; sequence = []; notice(data.error); }
+        if (data.clearPreview) { preview = null; sequence = []; }
         if (data.preview) preview = data.preview;
         if (data.offer) { busy = false; drag(data.offer); return; }
         if (data.opened) { desktop.managerMode = ""; desktop.sidebarOpen = false; return; }
@@ -147,6 +188,7 @@ Process {
     onContextChanged: {
         invalidate();
         snapshot = {}; results = []; message = ""; selected = "";
+        backward = []; forward = []; positions = {};
         if (showing) request("view");
     }
     onShowingChanged: {
