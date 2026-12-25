@@ -52,23 +52,24 @@ ShellRoot {
         anchors { bottom: true; left: true; right: true }
         // Allow the grabbed shortcut to follow the pointer outside the strip.
         // The mask and reserved work area remain dock-sized throughout the drag.
-        implicitHeight: desktop.toolsOpen ? wallpaper.height : dock.implicitHeight
+        implicitHeight: desktop.toolsOpen || desktop.arloOpen ? wallpaper.height : dock.implicitHeight
         exclusiveZone: dock.currentDock.height + dock.edgeInset
         WlrLayershell.namespace: "spaces-dock"
-        // Release the layer seat on dismissal. Never activate a cached window
-        // across a workspace or a newer application selection.
-        WlrLayershell.keyboardFocus: releaseSeat.running ? WlrKeyboardFocus.None : WlrKeyboardFocus.OnDemand
-        Timer { id: releaseSeat; interval: 80 }
-        Connections {
-            target: desktop
-            function onArloOpenChanged(): void {
-                if (desktop.arloOpen) releaseSeat.stop();
-                else if (!desktop.toolsOpen) releaseSeat.restart();
-            }
-        }
+        // The composer owns a temporary keyboard seat, including during
+        // asynchronous replies. Release it on close and let labwc choose the
+        // current topmost client. No stored window or global Escape binding.
+        WlrLayershell.keyboardFocus: desktop.arloOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand
         color: "transparent"
+        MouseArea {
+            id: dismissArlo
+            anchors.fill: parent
+            visible: desktop.arloOpen
+            acceptedButtons: Qt.AllButtons
+            onClicked: desktop.arlo.opened = false
+        }
         mask: Region {
             item: dock.currentDock
+            Region { item: dismissArlo.visible ? dismissArlo : null }
             Region { item: dock.activityTarget }
             Region { item: dock.requestTarget }
             Region { item: dock.replyTarget }

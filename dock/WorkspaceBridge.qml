@@ -30,7 +30,9 @@ Process {
     stdout: SplitParser {
         onRead: line => {
             if (line.startsWith("windows ")) {
-                bridge.desktop.homeWindowIds = JSON.parse(line.substring(8));
+                const ids = JSON.parse(line.substring(8)).sort();
+                if (JSON.stringify(ids) !== JSON.stringify(bridge.desktop.homeWindowIds))
+                    bridge.desktop.homeWindowIds = ids;
                 return;
             }
             if (line === "ready") {
@@ -56,6 +58,13 @@ Process {
         desktop.homeWindowIds = [];
         desktop.workspaceConfirmed = false;
         if (desktop.initialized && ++retries <= 2) retry.restart();
+    }
+    readonly property Connections activations: Connections {
+        target: bridge.desktop
+        function onRunningRequested(id: string): void {
+            if (bridge.running && bridge.desktop.personal && bridge.desktop.homeWindowIds.includes(id))
+                bridge.write("activate " + JSON.stringify(id) + "\n");
+        }
     }
     readonly property Connections selection: Connections {
         target: bridge.desktop.navigation

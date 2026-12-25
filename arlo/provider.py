@@ -27,14 +27,15 @@ EXAMPLES = [
 # output, history or cloud response can ever request a lock or confirm one.
 def local_operation(request):
     text = " ".join(request.lower().replace("’", "'").split()).rstrip("?.!")
-    text = text.removeprefix("please ").removesuffix(" please")
+    text = text.removeprefix("please ").removesuffix(" please").strip(" ,.!?")
+    text = re.sub(r"^what(?:'s|s)\s+", "what is ", text)
     if text in ("reduce motion", "turn on reduce motion", "enable reduce motion"):
         return ("motion", True)
     if text in ("turn off reduce motion", "disable reduce motion", "restore motion"):
         return ("motion", False)
     if text in ("what can i change", "help", "show settings"):
         return ("help",)
-    if text in ("what's in tools", "what is in tools", "list tools", "show tools"):
+    if text in ("what is in tools", "list tools", "show tools"):
         return ("list",)
     for pattern, action in [
         (r"(?:add|pin) (.+) to (?:my |home )?tools", "add"),

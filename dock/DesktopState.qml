@@ -21,7 +21,7 @@ DockState {
     chatRunning: chatClient.available
     readonly property AppCatalogue catalogue: AppCatalogue { desktop: desktop }
     pinEditor: independent ? catalogue : null
-    applications: catalogue.pins.map(toolIcon)
+    applications: catalogue.items.map(entry => Object.assign(toolIcon(entry), {temporary: !!entry.temporary}))
     readonly property bool filesAvailable: independent && workspaceConfirmed && navigation.inside
     readonly property LocalFolder files: LocalFolder { desktop: desktop }
     function expandFiles(section: string): void {

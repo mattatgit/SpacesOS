@@ -18,6 +18,21 @@ class LocalSettings(unittest.TestCase):
         self.root = Path(root.name)
         self.restart()
 
+    def test_local_tools_variations(self):
+        from provider import local_operation
+
+        for text in (
+            "What's in Tools?",
+            "whats in tools",
+            "Whats in Tools",
+            "What is in Tools?",
+            "  WHAT’S   in Tools?!  ",
+        ):
+            self.assertEqual(local_operation(text), ("list",))
+        self.assertNotEqual(
+            local_operation("whats in tools and remove Firefox"), ("list",)
+        )
+
     def restart(self):
         self.store = Store(self.root)
         self.addCleanup(self.store.db.close)

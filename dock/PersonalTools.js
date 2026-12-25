@@ -46,3 +46,16 @@ function filter(rows, query, category) {
     return rows.filter(row => (!category || row.categories.includes(category))
         && row.name.toLocaleLowerCase().includes(key));
 }
+
+// Running entries are a projection. Only a deliberate placement edits pins.
+function withRunning(pinned, installed, running) {
+    const seen = new Set(pinned.map(a => a.id));
+    const result = pinned.slice();
+    for (const app of installed) {
+        if (!seen.has(app.id) && running(app.id)) {
+            seen.add(app.id);
+            result.push(Object.assign({}, app, {temporary: true}));
+        }
+    }
+    return result;
+}
