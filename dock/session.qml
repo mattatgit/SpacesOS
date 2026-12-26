@@ -122,7 +122,10 @@ ShellRoot {
         visible: layers.online && (!desktop.kwin || desktop.presented)
         // Allow the grabbed shortcut to follow the pointer outside the strip.
         // The mask and reserved work area remain dock-sized throughout the drag.
-        implicitHeight: desktop.toolsOpen || desktop.arloOpen || dock.stepping ? wallpaper.height : dock.implicitHeight
+        // Resizing the Wayland surface on entry leaves two empty frames in
+        // KWin. Keep the strip mapped at one size until a drag really starts.
+        implicitHeight: (desktop.kwin ? dock.editingTools : desktop.toolsOpen)
+            || desktop.arloOpen || dock.stepping ? wallpaper.height : dock.implicitHeight
         exclusiveZone: dock.currentDock.height + dock.edgeInset
         WlrLayershell.namespace: "spaces-dock"
         // The composer owns a temporary keyboard seat, including during
