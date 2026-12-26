@@ -151,6 +151,8 @@ Process {
         if (!row) return;
         selected = row.key;
         if (row.directory) { visit(row.id, row.space); return; }
+        if (desktop.kwinLogin && context === "home" && row.space === "home"
+                && row.mime === "text/html") { open(row); return; }
         openingRect = row.image ? rect : null;
         // Snapshot the source ordering before viewing an image bumps Recent.
         sequence = rows(collection).filter(r => r.image).map(r => ({id:r.id,key:r.key,space:r.space}));
@@ -178,7 +180,30 @@ Process {
         if (success && offerToken === token) request("used",row);
         offerToken = "";
     }
+    // Keep the same private process subscribed while both views are closed.
+    // Completion signals carry no file data across Space boundaries.
+    property int saveToken: 0
+    signal destinationReady(int token, string url)
+    function attachmentDestination(name: string): int {
+        if (!desktop.kwinLogin || context !== "home" || !connected) return 0;
+        write(JSON.stringify({op:"destination", context, token:++saveToken, name}) + "\n");
+        return saveToken;
+    }
+    function attachmentSaved(url: string): void {
+        if (connected && desktop.kwinLogin && context === "home")
+            write(JSON.stringify({op:"saved", context, url}) + "\n");
+    }
+    Component.onCompleted: if (desktop.kwinLogin) running = true
     function receive(data) {
+        if (data.downloadsChanged) {
+            if (showing && context === "home" && !busy && !awaiting && !pointer && !offerToken)
+                request(searching ? "validate" : "refresh");
+            return;
+        }
+        if (data.destination) {
+            if (context === "home") destinationReady(data.destination, data.url);
+            return;
+        }
         if (data.serial !== serial || !showing) return;
         awaiting = false;
         if (data.failed) {
@@ -197,7 +222,11 @@ Process {
         if (data.opened) { desktop.managerMode = ""; desktop.sidebarOpen = false; return; }
         const next = {entries:data.entries, places:data.places, favourites:data.favourites,
             recent:data.recent, shared:data.shared, fixture:data.fixture, unavailable:data.unavailable};
-        if (JSON.stringify(next) !== JSON.stringify(snapshot)) snapshot = next;
+        // Preserve each unaffected model reference, including the grid being
+        // scrolled when only Recents changed.
+        for (const key of Object.keys(next))
+            if (JSON.stringify(next[key]) === JSON.stringify(snapshot[key])) next[key] = snapshot[key];
+        if (Object.keys(next).some(key => next[key] !== snapshot[key])) snapshot = next;
     }
     onContextChanged: {
         invalidate();

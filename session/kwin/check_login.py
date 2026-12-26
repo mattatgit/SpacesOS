@@ -168,6 +168,10 @@ def guest(action):
         Path.home() / "no-bus"
     )
     assert "arlo/service.py" in (login.SHELL.parent / "ArloController.qml").read_text()
+    if action == "downloads":
+        from check_downloads import instrument
+
+        instrument()
     errors = []
     with ExitStack() as stack:
         s = Displays(stack) if action == "outputs" else Virtual(stack)
@@ -189,7 +193,12 @@ def guest(action):
                         "SPACES_STUDIO",
                     )
                 )
-                if action == "outputs":
+                if action == "downloads":
+                    from check_downloads import exercise
+
+                    exercise(s, wait)
+                    (s.root / "sign-out").touch()
+                elif action == "outputs":
                     s.exercise()
                     s.exit_locked()
                 elif action == "logout":
@@ -303,16 +312,20 @@ def guest(action):
     print("PASS virtual login", action, "→ simulated greeter", flush=True)
 
 
-def check():
+def check(downloads=False):
     for action in (
-        "outputs",
-        "logout",
-        "lock",
-        "stall",
-        "crash",
-        "compositor",
-        "startup",
-        "topology",
+        ("downloads",)
+        if downloads
+        else (
+            "outputs",
+            "logout",
+            "lock",
+            "stall",
+            "crash",
+            "compositor",
+            "startup",
+            "topology",
+        )
     ):
         with tempfile.TemporaryDirectory(prefix="spaces-login-check-") as tmp:
             env = {
@@ -352,6 +365,10 @@ def check():
                 directory.mkdir(mode=0o700)
                 env["XDG_" + key] = str(directory)
             env["XDG_DATA_DIRS"] = env["XDG_DATA_HOME"]
+            if downloads:
+                from check_downloads import prepare
+
+                prepare(env)
             sp.run(
                 [
                     "dbus-run-session",
@@ -371,5 +388,7 @@ def check():
 if __name__ == "__main__":
     if len(sys.argv) == 1:
         check()
+    elif sys.argv[1:] == ["--downloads"]:
+        check(downloads=True)
     else:
         guest(sys.argv[1])

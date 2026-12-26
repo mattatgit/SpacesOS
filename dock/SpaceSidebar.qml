@@ -36,6 +36,7 @@ Item {
         personal: sidebar.desktop.personal
         reducedMotion: sidebar.desktop.reducedMotion
         personalContent: ChatSidebar {
+            files: sidebar.desktop.kwinLogin ? sidebar.desktop.files : null
             fontFamily: sidebar.desktop.fontFamily
             interactive: sidebar.hasChat && !sidebar.chatCollapsed
             onClosed: sidebar.chatCollapsed = !sidebar.chatCollapsed

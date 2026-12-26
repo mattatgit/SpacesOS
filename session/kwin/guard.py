@@ -1,6 +1,7 @@
 """The opt-in login has one real desktop and no application action broker."""
 
 import os
+import sys
 from gi.repository import Gio, GLib
 
 KWIN = "org.kde.KWin"
@@ -77,6 +78,10 @@ def home_available():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--home-check"]:
+        raise SystemExit(0 if home_available() else 1)
+    if len(sys.argv) != 1:
+        raise SystemExit(2)
     lock(
         Gio.bus_get_sync(Gio.BusType.SESSION, None), int(os.environ["SPACES_KWIN_PID"])
     )
