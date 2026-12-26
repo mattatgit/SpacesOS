@@ -6,6 +6,7 @@ from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
+import select
 import signal
 import subprocess as sp
 import sys
@@ -30,6 +31,25 @@ class Virtual(login.Session):
 
     def sleep_guard(self):
         return SimpleNamespace(error=False)
+
+    greeter_fd = None
+
+    def exit_locked(self):
+        pid = wait(lambda: greeter(self.kwin.pid), 5)
+        self.greeter_fd = os.pidfd_open(pid)
+        assert greeter(self.kwin.pid) == pid
+        assert rescue.request("--exit") == "exiting"
+
+    def await_greeter(self):
+        # The greeter may finish writing its shader cache after KWin exits.
+        # Wait only for that guest process before removing the temporary home.
+        if self.greeter_fd is not None:
+            try:
+                assert select.select([self.greeter_fd], [], [], 5)[0], (
+                    "Guest greeter did not exit"
+                )
+            finally:
+                os.close(self.greeter_fd)
 
 
 class Displays(Virtual):
@@ -151,6 +171,7 @@ def guest(action):
     errors = []
     with ExitStack() as stack:
         s = Displays(stack) if action == "outputs" else Virtual(stack)
+        stack.callback(s.await_greeter)  # runs after the compositor cleanup
 
         def drive():
             try:
@@ -170,7 +191,7 @@ def guest(action):
                 )
                 if action == "outputs":
                     s.exercise()
-                    assert rescue.request("--exit") == "exiting"
+                    s.exit_locked()
                 elif action == "logout":
                     launch(s)
                     clipboard = sp.Popen(
@@ -225,7 +246,7 @@ def guest(action):
                         "PASS native greeter recovered while compositor remained locked",
                         flush=True,
                     )
-                    assert rescue.request("--exit") == "exiting"
+                    s.exit_locked()
                 elif action == "topology":
                     guard.call(
                         s.bus,
@@ -240,7 +261,7 @@ def guest(action):
                     wait(lambda: guard.locked(s.bus), 4)
                     assert not guard.desktop(s.bus)
                     assert s.shell.poll() is None
-                    assert rescue.request("--exit") == "exiting"
+                    s.exit_locked()
                 elif action == "stall":
                     os.kill(s.shell.pid, signal.SIGSTOP)
                     assert (
