@@ -8,6 +8,7 @@ Item {
     required property var barRef
     required property var menu
     required property var viewRef
+    required property var prompt
     // Only instantiated on the isolated parent. No test IPC in the login.
     readonly property var icons: [viewRef.arloMotion, viewRef.toolsMotionIcon, viewRef.settingsMotion]
     property var frames: null
@@ -53,6 +54,7 @@ Item {
             case "name": m.preset = command.name; break;
             case "preset": m.request(command.action,command.name); break;
             case "status": break;
+            case "confirm": if (prompt.fixture) prompt.request(command.action); break;
             case "intent":
                 for (const icon of icons) icon.dwellMs = command.source ? icon.spec.intentMs : command.restore;
                 break;
@@ -78,6 +80,7 @@ Item {
                 icons:icons.map(i => i ? {ready:i.ready, frame:i.frame, moving:i.moving,
                     pending:i.pending, hovered:i.hovered, dwell:i.dwellMs, width:i.width} : {}),
                 settingsMenu:barRef.showingSettings,
+                prompt:prompt.opened, primary:prompt.confirming, simulated:prompt.simulated,
                 keyTarget:viewRef.Window.window?.activeFocusItem?.objectName ?? "", manager:stateRef.managerMode, preview:!!stateRef.files.preview, count:stateRef.files.snapshot.entries?.length ?? 0,
                 recent:stateRef.files.snapshot.recent?.length ?? 0,
                 shared:stateRef.files.snapshot.shared?.length ?? 0,

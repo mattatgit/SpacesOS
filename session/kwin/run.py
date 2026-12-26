@@ -182,7 +182,7 @@ def main(binary, check, mode):
         else:
             parent = Path(os.environ["XDG_RUNTIME_DIR"]) / os.environ["WAYLAND_DISPLAY"]
         (root / "config/kwinrc").write_text(
-            "[Plugins]\nblurEnabled=true\nscaleEnabled=false\nslideEnabled=false\n[Effect-blur]\nBlurStrength=6\nSaturation=114\n[Desktops]\nNumber=3\nName_1=Home\nName_2=Ithos Studio\nName_3=Overview\n"
+            "[Plugins]\nblurEnabled=true\nscaleEnabled=false\nslideEnabled=false\n[Effect-overview]\nBorderActivate=\n[Effect-blur]\nBlurStrength=6\nSaturation=114\n[Desktops]\nNumber=3\nName_1=Home\nName_2=Ithos Studio\nName_3=Overview\n"
         )
         if mode in ("--check-opaque", "--measure-opaque"):
             config = root / "config/kwinrc"
@@ -319,9 +319,12 @@ if __name__ == "__main__":
         not in (
             "--check",
             "--check-shell",
+            "--check-arlo-panel",
             "--check-dock",
+            "--check-corner",
             "--check-icons",
             "--check-motion",
+            "--check-confirmations",
             "--check-surfaces",
             "--check-display",
             "--check-materials",

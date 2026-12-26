@@ -185,6 +185,88 @@ class ManagerTests(unittest.TestCase):
             note.symlink_to(docs / "Original.txt")
             self.assertIn("error", ask("preview", ref=local))
 
+    def test_downloads_are_deliberate_and_private(self):
+        import select
+        from urllib.parse import unquote
+
+        self.env.update(
+            SPACES_KWIN="1",
+            XDG_CURRENT_DESKTOP="SpacesKWin",
+            XDG_STATE_HOME=str(self.home / ".state"),
+            XDG_DATA_DIRS="/run/current-system/sw/share",
+        )
+        incoming = self.home / "Downloads"
+        incoming.mkdir()
+        (incoming / "old.txt").write_text("before startup")
+        (self.home / "Desktop").mkdir()
+        with subprocess.Popen(
+            ["gjs", BASE / "folder.js", "--serve"],
+            env=self.env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+        ) as proc:
+
+            def send(op, context="home", **values):
+                proc.stdin.write(
+                    json.dumps(
+                        dict(
+                            op=op,
+                            context=context,
+                            location=context,
+                            serial=1,
+                            relative="",
+                            browse=True,
+                            **values,
+                        )
+                    )
+                    + "\n"
+                )
+                proc.stdin.flush()
+
+            def reply():
+                self.assertTrue(select.select([proc.stdout], [], [], 4)[0])
+                return json.loads(proc.stdout.readline())
+
+            send("view")
+            start = reply()
+            self.assertFalse(start["recent"])
+            self.assertNotIn("Desktop", [r["name"] for r in start["entries"]])
+            send("destination", name="../escape", token=1)
+            self.assertFalse(reply()["url"])
+            send("destination", name="old.txt", token=2)
+            self.assertEqual(
+                unquote(reply()["url"]), unquote((incoming / "old (1).txt").as_uri())
+            )
+            send("destination", context="ithos", name="old.txt", token=3)
+            self.assertFalse(reply()["url"])
+            partial = incoming / "browser.part"
+            partial.write_text("cancel")
+            partial.unlink()
+            (incoming / "thumbnail").write_text("ignore")
+            send("view")
+            self.assertFalse(reply()["recent"])
+            partial.write_text("finished")
+            send("view", context="ithos")
+            self.assertFalse(reply()["recent"])
+            partial.rename(incoming / "note.txt")
+            self.assertEqual(reply(), {"downloadsChanged": True})
+            send("view", context="ithos")
+            shared = reply()
+            self.assertFalse(shared["recent"] or shared["places"])
+            self.assertNotIn("note.txt", json.dumps(shared))
+            send("view")
+            self.assertEqual([r["name"] for r in reply()["recent"]], ["note.txt"])
+            saved = incoming / "old (1).txt"
+            saved.write_text("approved")
+            send("saved", url=saved.as_uri())
+            self.assertEqual(reply(), {"downloadsChanged": True})
+            send("saved", url=saved.as_uri())
+            send("view")
+            self.assertEqual(
+                [r["name"] for r in reply()["recent"]], ["old (1).txt", "note.txt"]
+            )
+
     def test_image_headers(self):
         sample = BASE.parent / "dock/assets/bot.png"
         from shutil import copyfile

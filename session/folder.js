@@ -6,11 +6,18 @@ const flags = Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS;
 const folder = Gio.FileType.DIRECTORY;
 const state = Gio.File.new_for_path(GLib.get_user_state_dir()).get_child('SpacesOS');
 const candidate = GLib.getenv('SPACES_KWIN') === '1';
+const login = candidate && GLib.getenv('SPACES_SESSION_MODE') === 'login' &&
+    GLib.getenv('XDG_CURRENT_DESKTOP') === 'SpacesKWin' && !GLib.getenv('SPACES_NESTED');
+const desktopPath = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DESKTOP);
+const desktopId = desktopPath && root.get_relative_path(Gio.File.new_for_path(desktopPath));
+function desktopDestination(id) {
+    return candidate && desktopId && (id === desktopId || id.startsWith(desktopId + '/'));
+}
 function sharedOnly(q) { return candidate && q.context !== 'home'; }
 const fixture = state.get_child('files-fixture');
 const attrs = 'standard::name,standard::display-name,standard::type,standard::is-hidden,' +
     'standard::fast-content-type,standard::size,access::can-read,unix::device,unix::inode,' +
-    'unix::uid,time::created,time::created-usec,time::modified,time::modified-usec';
+    'unix::uid,unix::mode,time::created,time::created-usec,time::modified,time::modified-usec';
 
 function readJson(file) {
     return JSON.parse(new TextDecoder().decode(file.load_contents(null)[1]));
@@ -31,6 +38,7 @@ function resolve(relative, space = 'home', leaf = false) {
     if (space !== 'home' && (space !== 'ithos' || !grant())) throw Error('No access');
     let file = space === 'home' ? root : fixture;
     if (!relative) return file;
+    if (space === 'home' && desktopDestination(relative)) throw Error('Unavailable');
     const parts = relative.split('/');
     for (const [i, part] of parts.entries()) {
         if (!part || part.startsWith('.') || part.includes('\0')) throw Error('Invalid folder');
@@ -58,6 +66,7 @@ function describe(file, info, space) {
         info.get_is_hidden() || info.get_name().startsWith('.') ||
         !info.get_attribute_boolean('access::can-read')) return null;
     const id = (space === 'home' ? root : fixture).get_relative_path(file);
+    if (space === 'home' && desktopDestination(id)) return null;
     const mime = info.get_attribute_string('standard::fast-content-type') || 'application/octet-stream';
     const identity = info.get_attribute_uint32('unix::device') + ':' + info.get_attribute_uint64('unix::inode');
     const key = [space, identity, info.get_attribute_uint64('time::created'),
@@ -94,13 +103,15 @@ function places() {
     const places = [{name: 'Home', id: ''}];
     for (const name of ['DOCUMENTS', 'DOWNLOAD', 'PICTURES', 'MUSIC', 'VIDEOS', 'DESKTOP']) {
         const path = GLib.get_user_special_dir(GLib.UserDirectory['DIRECTORY_' + name]);
-        if (!path) continue;
+        if (!path || (candidate && name === 'DESKTOP')) continue;
         const child = Gio.File.new_for_path(path);
         const id = root.get_relative_path(child);
         if (!id || places.some(p => p.id === id)) continue;
         try { resolve(id); } catch (_) { continue; }
-        places.push({name: child.get_basename(), id});
+        places.push({name: candidate && name === 'DOWNLOAD' ? 'Downloads' : child.get_basename(), id});
     }
+    if (login && downloads && !places.some(p => p.id === downloads.id))
+        places.push({name:'Downloads', id:downloads.id});
     return places;
 }
 
@@ -141,6 +152,16 @@ function shared(access) {
 
 let screen;
 function inHome() {
+    if (candidate) {
+        if (!login) return false;
+        // Same locked Home, desktop identity and compositor PID checks as
+        // the application launcher. Only the login supplies this shell path.
+        const shell = GLib.getenv('SPACES_SESSION_QML');
+        if (!shell) return false;
+        const check = GLib.build_filenamev([GLib.path_get_dirname(shell), '..', 'session', 'kwin', 'guard.py']);
+        return Gio.Subprocess.new(['python3', '-B', check, '--home-check'],
+            Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE).wait_check(null);
+    }
     if (!screen) {
         imports.gi.versions.Gtk = '3.0';
         const {Gtk, Libxfce4windowing: Xfw} = imports.gi;
@@ -151,7 +172,6 @@ function inHome() {
 }
 
 function launch(row) {
-    if (candidate) throw Error('External applications are unavailable in the candidate');
     if (!inHome()) throw Error('Inactive Home');
     if (row.directory || row.space !== 'home' ||
         /desktop|executable|shellscript|sharedlib/.test(row.mime)) throw Error('No handler');
@@ -159,15 +179,73 @@ function launch(row) {
     if (!app?.should_show() || !app.get_id()?.endsWith('.desktop') ||
         !app.get_id().match(/^[\w.\-]+$/) || app.get_id().startsWith('-')) throw Error('No handler');
     const file = resolve(row.id, row.space, true);
+    if (candidate && (file.query_info('unix::mode', flags, null).get_attribute_uint32('unix::mode') & 0o111))
+        throw Error('Executable');
     const process = Gio.Subprocess.new(['gtk-launch', app.get_id(), file.get_uri()],
         Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE);
     process.wait_check(null);
 }
 
 function use(data,row) {
-    if (row.directory) return;
+    if (row.directory || (downloads && row.space === 'home' && row.id.startsWith(downloads.id + '/')
+        && /\.(part|crdownload|tmp|download)$/i.test(row.id))) return;
     data.recent = [{...reference(row), used: Date.now()}, ...data.recent.filter(r => r.key !== row.key)].slice(0,100);
     save(data);
+}
+
+// Only direct, final output files in this user's XDG Downloads qualify.
+// Do not scan old downloads, watch the whole home or infer activity from mtime.
+let downloads = null;
+function watchDownloads() {
+    const path = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD)
+        || GLib.build_filenamev([root.get_path(), 'Downloads']);
+    const dir = Gio.File.new_for_path(path);
+    const id = root.get_relative_path(dir);
+    if (!id || desktopDestination(id) || id.split('/').some(part => part.startsWith('.'))) return;
+    if (!dir.query_exists(null)) {
+        resolve(id.split('/').slice(0, -1).join('/'));
+        if (dir.get_basename().startsWith('.')) return;
+        dir.make_directory(null);
+    }
+    resolve(id);
+    const monitor = dir.monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, null);
+    downloads = {dir, id, monitor};
+    monitor.connect('changed', (_, source, dest, event) => {
+        // Firefox and Chromium complete by renaming a partial. The empty
+        // placeholders and CHANGES_DONE_HINT events also occur on cancellation.
+        if (event !== Gio.FileMonitorEvent.RENAMED || !dest ||
+            !/\.(part|crdownload)$/i.test(source.get_basename())) return;
+        try { completed(dest); } catch (_) { /* vanished or no longer authorised */ }
+    });
+}
+
+function completed(file) {
+    if (!downloads || !file.get_parent()?.equal(downloads.dir) ||
+        /\.(part|crdownload|tmp|download)$/i.test(file.get_basename())) return;
+    const target = resolve(root.get_relative_path(file), 'home', true);
+    const info = target.query_info(attrs, flags, null);
+    const row = describe(target, info, 'home');
+    if (!row || row.directory || info.get_size() === 0) return;
+    const data = library({context:'home'});
+    if (data.recent.some(r => r.key === row.key)) return;
+    use(data, row);
+    print(JSON.stringify({downloadsChanged:true}));
+}
+
+function destination(name) {
+    if (!downloads || !name || /[\\/\x00-\x1f\x7f]/.test(name) || name.startsWith('.'))
+        throw Error('Invalid name');
+    const dir = resolve(downloads.id);
+    const dot = name.lastIndexOf('.');
+    const stem = dot > 0 ? name.slice(0, dot) : name;
+    const suffix = dot > 0 ? name.slice(dot) : '';
+    // The messaging service still publishes with persist_noclobber. A race
+    // after this suggestion fails safely and is reported inline.
+    for (let n = 0; n < 1000; n++) {
+        const file = dir.get_child(n ? stem + ' (' + n + ')' + suffix : name);
+        if (file.query_file_type(flags, null) === Gio.FileType.UNKNOWN) return file.get_uri();
+    }
+    throw Error('No free name');
 }
 
 function action(q, data) {
@@ -283,6 +361,9 @@ function search(q) {
 
 function serve() {
     const loop = new GLib.MainLoop(null, false);
+    if (login) {
+        try { watchDownloads(); } catch (_) { /* Other locations remain usable. */ }
+    }
     const input = new Gio.DataInputStream({base_stream:new GioUnix.InputStream({fd:0})});
     function read() {
         input.read_line_async(GLib.PRIORITY_DEFAULT, null, (_, result) => {
@@ -291,6 +372,16 @@ function serve() {
             let q;
             try {
                 q = JSON.parse(line);
+                if (q.op === 'destination') {
+                    let url = '';
+                    try { if (login && q.context === 'home') url = destination(q.name); } catch (_) {}
+                    print(JSON.stringify({destination:q.token, url}));
+                    read(); return;
+                }
+                if (q.op === 'saved') {
+                    try { if (login && q.context === 'home') completed(Gio.File.new_for_uri(q.url)); } catch (_) {}
+                    read(); return;
+                }
                 if (searchSource) { GLib.Source.remove(searchSource); searchSource = 0; }
                 if (q.op === 'pause') { read(); return; }
                 const data = snapshot(q);

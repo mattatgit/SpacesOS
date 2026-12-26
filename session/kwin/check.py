@@ -128,6 +128,47 @@ def exercise(out, env, outer, click, path):
     time.sleep(2)
     s = until(lambda s: s["personal"] and s["connected"])
     assert s["width"] == 1280
+    if env["SPACES_CHECK"] == "--check-confirmations":
+        from pointer import virtual_keyboard
+
+        key = virtual_keyboard(runtime.parent / "outer", outer["WAYLAND_DISPLAY"])
+        assert s["live"] and s["width"] == 1280
+        for color in ("#2e3338", "#fafafa"):
+            call("backdrop", color=color)
+            for action in ("logout", "reboot", "poweroff"):
+                call("confirm", action=action)
+                until(lambda s: s["prompt"] and s["keyTarget"] != "session-confirm")
+                time.sleep(0.4)
+                capture(action + "-" + color[1:])
+                call("confirm", action="reboot")
+                press(32, 24)
+                s = call()
+                assert s["prompt"] and not s["primary"] and not s["mark"] and not s["simulated"]
+                key("Return")
+                until(lambda s: not s["prompt"])
+        call("launch", app=NOTES)
+        note = active()
+        call("confirm", action="logout")
+        until(lambda s: s["prompt"])
+        time.sleep(0.35)
+        key("Escape")
+        until(lambda s: not s["prompt"])
+        assert active()["id"] == note["id"]
+        key("a")
+        wait(lambda: (runtime / ("characters-" + str(note["pid"]))).exists())
+        for count, action in enumerate(("logout", "reboot", "poweroff"), 1):
+            call("confirm", action=action)
+            until(lambda s: s["prompt"] and not s["primary"])
+            time.sleep(0.25)
+            if count == 2:
+                press(716, 520)
+            else:
+                key("Tab")
+                until(lambda s: s["primary"])
+                key("Return")
+            until(lambda s: not s["prompt"] and s["simulated"] == count)
+        print("PASS six live confirmation captures, modal shield, cancel, focus and three mock actions")
+        return
     if env["SPACES_CHECK"] == "--check-surfaces":
         from pointer import virtual_keyboard
 
@@ -313,6 +354,45 @@ def exercise(out, env, outer, click, path):
 
         exercise_icons(out, outer, click, call, until)
         return
+    if env["SPACES_CHECK"] == "--check-corner":
+        from pointer import virtual_keyboard
+
+        key = virtual_keyboard(runtime.parent / "outer", outer["WAYLAND_DISPLAY"])
+
+        def frame():
+            data = sp.check_output(["grim", "-t", "ppm", "-"], env=outer, timeout=5)
+            pixels = data.split(b"\n", 3)[-1]
+            assert len(pixels) == 1920 * 1200 * 3
+            # Include the entire corner but exclude the clock and the dock.
+            # grim omits the pointer. A glow or overview changes these pixels.
+            return b"".join(pixels[row * 5760 : row * 5760 + 840] for row in range(400))
+
+        time.sleep(0.6)
+        click.position(620, 480)
+        time.sleep(0.35)
+        baseline = frame()
+        for attempt in range(3):
+            click.position(160, 160)
+            time.sleep(0.15)
+            for pos in (48, 8, 1, 0, 0, 0):
+                click.position(pos, pos)
+                time.sleep(0.06)
+            for delay in (0.06, 0.55):
+                time.sleep(delay)
+                assert frame() == baseline, "Corner changed the wallpaper"
+            click.state(1)
+            time.sleep(0.04)
+            click.state(0)
+            time.sleep(0.4)
+            assert frame() == baseline and not call()["mark"]
+            press(32, 24)
+            until(lambda s: s["mark"])
+            key("Escape")
+            until(lambda s: not s["mark"])
+            time.sleep(0.35)
+        print("PASS three approaches, dwell, unchanged wallpaper and first-click Spaces menu")
+        return
+
     if env["SPACES_CHECK"] == "--check-dock":
         from pointer import virtual_keyboard
 
@@ -366,6 +446,41 @@ def exercise(out, env, outer, click, path):
         resting(False)
         print("PASS reduced motion and explicit Escape", flush=True)
         return
+    if env["SPACES_CHECK"] == "--check-arlo-panel":
+        from pointer import virtual_keyboard
+        from check_panel import record
+
+        key = virtual_keyboard(runtime.parent / "outer", outer["WAYLAND_DISPLAY"])
+        assert s["live"] and s["width"] == 1280
+        with record(out, outer):
+            for cycle in range(4):
+                press(466, 762)
+                until(lambda s: s["open"])
+                if cycle < 2:
+                    time.sleep(0.32)
+                if cycle % 2:
+                    key("Escape")
+                else:
+                    press(92, 610)
+                until(lambda s: not s["open"])
+                time.sleep(0.22)
+        call("launch", app=NOTES)
+        note = active()
+        counter = runtime / ("characters-" + str(note["pid"]))
+        for count in (1, 2):
+            press(466, 762)
+            until(lambda s: s["open"])
+            if count == 1:
+                press(92, 610)
+            else:
+                key("Escape")
+            until(lambda s: not s["open"])
+            assert active()["id"] == note["id"]
+            key("a")
+            wait(lambda: counter.exists() and counter.read_text() == str(count), 3)
+        print("PASS repeated Arlo dismissal and typing in the original editor")
+        return
+
     if env["SPACES_CHECK"] == "--check-shell":
         from pointer import virtual_keyboard
 

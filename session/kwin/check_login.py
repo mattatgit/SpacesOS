@@ -162,12 +162,65 @@ def greeter(pid):
     return None
 
 
+def check_logout(session):
+    # Real KWin and GTK in the disposable guest. There is no system bus.
+    assert session.env["DBUS_SYSTEM_BUS_ADDRESS"].endswith("/no-bus")
+    marker = session.root / "refused"
+    ready = session.root / "ready"
+    editor = sp.Popen(
+        [
+            "gjs",
+            "-c",
+            """
+        imports.gi.versions.Gtk = "3.0";
+        const {Gtk, GLib} = imports.gi;
+        Gtk.init(null);
+        const win = new Gtk.Window();
+        win.connect("delete-event", () => {
+            GLib.file_set_contents(ARGV[0], "keep");
+            return true;
+        });
+        win.connect("map-event", () => GLib.file_set_contents(ARGV[1], "ready"));
+        win.show_all();
+        Gtk.main();
+        """,
+            str(marker),
+            str(ready),
+        ],
+        env=session.env,
+    )
+    command = [
+        sys.executable,
+        "-B",
+        Path(__file__).with_name("session_action.py"),
+        "logout",
+    ]
+    try:
+        wait(ready.exists, 6)
+        assert sp.run(command, env=session.env, timeout=10).returncode == 3
+        assert (
+            marker.exists()
+            and editor.poll() is None
+            and not (session.root / "sign-out").exists()
+        )
+    finally:
+        login.stop(editor)
+    sp.run(command, env=session.env, timeout=10, check=True)
+    print(
+        "PASS refused editor close stops logout, clean supervisor sign-out", flush=True
+    )
+
+
 def guest(action):
     assert Path(os.environ["XDG_RUNTIME_DIR"]).parent == Path.home()
     assert os.environ["DBUS_SYSTEM_BUS_ADDRESS"] == "unix:path=" + str(
         Path.home() / "no-bus"
     )
     assert "arlo/service.py" in (login.SHELL.parent / "ArloController.qml").read_text()
+    if action == "downloads":
+        from check_downloads import instrument
+
+        instrument()
     errors = []
     with ExitStack() as stack:
         s = Displays(stack) if action == "outputs" else Virtual(stack)
@@ -189,7 +242,12 @@ def guest(action):
                         "SPACES_STUDIO",
                     )
                 )
-                if action == "outputs":
+                if action == "downloads":
+                    from check_downloads import exercise
+
+                    exercise(s, wait)
+                    (s.root / "sign-out").touch()
+                elif action == "outputs":
                     s.exercise()
                     s.exit_locked()
                 elif action == "logout":
@@ -224,7 +282,7 @@ def guest(action):
                         "PASS terminal and validated application catalogue dispatch",
                         flush=True,
                     )
-                    (s.root / "sign-out").touch()
+                    check_logout(s)
                 elif action == "lock":
                     guard.lock(s.bus, s.kwin.pid)
                     time.sleep(3)
@@ -303,16 +361,20 @@ def guest(action):
     print("PASS virtual login", action, "→ simulated greeter", flush=True)
 
 
-def check():
+def check(downloads=False):
     for action in (
-        "outputs",
-        "logout",
-        "lock",
-        "stall",
-        "crash",
-        "compositor",
-        "startup",
-        "topology",
+        ("downloads",)
+        if downloads
+        else (
+            "outputs",
+            "logout",
+            "lock",
+            "stall",
+            "crash",
+            "compositor",
+            "startup",
+            "topology",
+        )
     ):
         with tempfile.TemporaryDirectory(prefix="spaces-login-check-") as tmp:
             env = {
@@ -352,6 +414,10 @@ def check():
                 directory.mkdir(mode=0o700)
                 env["XDG_" + key] = str(directory)
             env["XDG_DATA_DIRS"] = env["XDG_DATA_HOME"]
+            if downloads:
+                from check_downloads import prepare
+
+                prepare(env)
             sp.run(
                 [
                     "dbus-run-session",
@@ -371,5 +437,7 @@ def check():
 if __name__ == "__main__":
     if len(sys.argv) == 1:
         check()
+    elif sys.argv[1:] == ["--downloads"]:
+        check(downloads=True)
     else:
         guest(sys.argv[1])

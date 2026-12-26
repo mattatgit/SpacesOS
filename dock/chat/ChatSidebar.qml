@@ -22,6 +22,23 @@ Rectangle {
     property string attachment: ""
     property string txn: ""
     property string selectedEvent: ""
+    property var files: null
+    property int preparing: 0
+    Connections {
+        target: panel.files
+        function onDestinationReady(token, url) {
+            if (token !== panel.preparing) return;
+            panel.preparing = 0;
+            if (!url) { chat.notice = qsTr("Downloads unavailable. Choose Save as…"); return; }
+            chat.act({op:"save",event:panel.selectedEvent,url},qsTr("Downloading…"));
+        }
+        function onConnectedChanged() {
+            if (!panel.files?.connected && panel.preparing) {
+                panel.preparing = 0;
+                chat.notice = qsTr("Downloads unavailable. Choose Save as…");
+            }
+        }
+    }
     property string openSaved: ""
 
     function send() {
@@ -46,7 +63,7 @@ Rectangle {
             panel.txn = ""
             Qt.callLater(() => history.positionViewAtEnd())
         }
-        onSaved: url => panel.openSaved = url
+        onSaved: url => { panel.openSaved = url; panel.files?.attachmentSaved(url); }
     }
 
     component LabelText: Text {
@@ -138,7 +155,16 @@ Rectangle {
                         text: qsTr("Preview"); onClicked: chat.act({op:"preview",event:row.modelData.id},qsTr("Loading image…"))
                     }
                     Action {
-                        text: qsTr("Save…"); enabled: chat.online && !chat.activity
+                        visible: !!panel.files
+                        text: qsTr("Save"); enabled: chat.online && !chat.activity && !panel.preparing
+                        onClicked: {
+                            panel.selectedEvent = row.modelData.id;
+                            panel.preparing = panel.files.attachmentDestination(row.modelData.body);
+                            if (!panel.preparing) chat.notice = qsTr("Downloads unavailable. Choose Save as…");
+                        }
+                    }
+                    Action {
+                        text: panel.files ? qsTr("Save as…") : qsTr("Save…"); enabled: chat.online && !chat.activity && !panel.preparing
                         onClicked: { panel.selectedEvent = row.modelData.id; saveDialog.open() }
                     }
                 }

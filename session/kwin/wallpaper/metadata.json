@@ -1,0 +1,5 @@
+{
+    "KPackageStructure": "Plasma/Wallpaper",
+    "KPlugin": {"Id": "org.spacesos.lock", "Name": "Spaces lock background", "Version": "1.0"},
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

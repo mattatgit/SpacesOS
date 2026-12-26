@@ -11,9 +11,8 @@ if [[ ${XDG_CURRENT_DESKTOP:-} == SpacesKWin && ${SPACES_KWIN:-} == 1 ]]; then
             }
             if [[ $1 == suspend ]]; then exec systemctl suspend; fi
             exit 0 ;;
-        logout)
-            zenity --question --title="Sign out" --text="Save your work before continuing." --ok-label="Sign out" || exit 0
-            exec touch "${SPACES_LOGIN_RUNTIME:?}/sign-out" ;;
+        logout|reboot|poweroff)
+            exec quickshell ipc -p "${SPACES_SESSION_QML:?}" call sessionMenu request "$1" ;;
         audio|battery|wifi|bluetooth|volume-up|volume-down|mute|brighter|dimmer) ;;
         *) exit 2 ;;
     esac

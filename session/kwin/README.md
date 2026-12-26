@@ -2,6 +2,8 @@
 
 For the separately packaged **Spaces · KWin** login, recovery and physical checks, see [KWin 2 review](LOGIN.md). The instructions below run a disposable desktop.
 
+For Downloads, the lock wallpaper, confirmations, Arlo and the top-left corner, see the [integrated KWin review](INTEGRATED.md).
+
 See the [integrated dock review](ICONS.md) for the rendered icons, hover timing, guest editor and private recordings.
 
 See the [Materials editor and tuning workflow](MATERIALS.md) for #28.

@@ -16,6 +16,11 @@ import rescue
 assert Path("/etc/spaces-lock-test").read_text().strip() == "disposable guest"
 assert os.getuid() != 0 and Path.home() == Path("/home/locktest")
 mode, editor_script = sys.argv[1:]
+if mode in ("primary-first", "primary-retry"):
+    settings = Path.home() / ".config/SpacesOS"
+    settings.mkdir(parents=True, exist_ok=True)
+    space = "ithos" if mode.endswith("retry") else "home"
+    (settings / "navigation.ini").write_text(f"[General]\nactiveSpace={space}\n")
 if mode == "primary-dock":
     # Give the guest's second default pin a real desktop entry. Only this
     # invocation sees it. Go through the production catalogue and gtk-launch.
