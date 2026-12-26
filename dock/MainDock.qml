@@ -96,13 +96,7 @@ Item {
                 else dock.dockState.activate(modelData.id);
             }
 
-            background: Rectangle {
-                x: button.box[0] - button.x + (button.box[2] - width) / 2
-                y: dock.height - 6
-                width: 14; height: 2; radius: 1
-                color: "#b3ffffff"
-                visible: button.visualFocus
-            }
+            background: Item { visible: false }
 
             contentItem: Item {
                 Image {

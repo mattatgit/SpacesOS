@@ -123,7 +123,7 @@ ShellRoot {
         WlrLayershell.namespace: "spaces-quick-settings"
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-        visible: desktop.quickOpen && desktop.controlsAvailable && desktop.controls.presentable
+        visible: desktop.quickOpen && desktop.controlsAvailable
         color: "transparent"
         MouseArea {
             anchors.fill: parent
