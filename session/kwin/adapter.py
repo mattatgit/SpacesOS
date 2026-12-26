@@ -113,7 +113,11 @@ class Adapter:
         self.serial = 0
 
     def ready(self, *args):
-        self.send("shell", pid=os.getppid())
+        self.send(
+            "shell",
+            pid=os.getppid(),
+            inspectLayers=os.getenv("SPACES_CHECK") == "--check-surfaces",
+        )
         args = ("org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting")
         if not call(*args, "isScriptLoaded", "(s)", "spaces")[0]:
             number = call(

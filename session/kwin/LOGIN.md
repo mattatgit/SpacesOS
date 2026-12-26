@@ -48,6 +48,8 @@ The check cannot verify real GDM, PAM acceptance or rejection, physical scanout,
 
 ## Install | one interaction at a time
 
+**#62 update.** The first sign-in and return on #61 passed. Before further trials use the [offline console card and recovery gate](RECOVERY.md). Verify console authentication and return to the original graphical session before proceeding to step 3.
+
 Wait for Architecture review and the operator's agreement. Use a separate flake input pinned to the reviewed commit, for example `spacesKwin.url = "github:mattatgit/SpacesOS/<reviewed-sha>";`. Import only `inputs.spacesKwin.nixosModules.kwin` alongside the existing session module. Leave the everyday input and profile pinned. Build without switching. Compare the generation, both existing desktop entries, default, recovery selection, dedicated PAM service and portal policy. Run the packaged check above. Do not use everyday finish, replace the display manager or restart a live desktop.
 
 1. Agree a recovery time and test access to a text console. Save work, disconnect external displays, and stage only the reviewed generation with approval. Coordinate a clean sign-out or boot. Prefer a clean boot for the first trial. A previous graphical session still listed as closing can block this guard even after sign-out. Check `loginctl list-sessions` and wait for it to clear, or coordinate a clean boot. Leave other logins alone. Choose **Spaces · KWin** once from the gear.

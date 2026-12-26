@@ -10,7 +10,8 @@ PanelWindow {
     WlrLayershell.namespace: "spaces-manager"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-    visible: desktop.filesAvailable && !!desktop.managerMode
+    property bool online: true
+    visible: online && desktop.filesAvailable && !!desktop.managerMode
     // All candidate layers share KWinBridge's checked focus return.
     Loader {
         anchors.fill: parent

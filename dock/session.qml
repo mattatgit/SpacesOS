@@ -20,10 +20,19 @@ ShellRoot {
                 dock.step(direction === "Right" ? 1 : -1);
         }
     }
+    LayerGuard { id: layers; desktop: desktop; wallpaper: wallpaper; bar: topBar; strip: strip }
     IpcHandler {
         target: "loginHealth"
+        function repair(): string { return layers.remap(); }
+        function surfaces(): string {
+            return JSON.stringify({generation: layers.generation, mapped: layers.mapped,
+                approved: !!layers.target, panels: [wallpaper,topBar,strip].map(p => [
+                    p.screen === layers.target, p.backingWindowVisible, p.width, p.height])});
+        }
         function status(): string {
-            if (!desktop.kwinLogin || !desktop.personal || !desktop.firstFrameReady
+            if (!desktop.kwinLogin || !layers.target) return "blocked";
+            if (!layers.mapped) return "unmapped";
+            if (!desktop.personal || !desktop.firstFrameReady
                 || !desktop.catalogue.ready || !desktop.arlo.online || !bar.visible || !dock.visible
                 || !wallpaper.width || !wallpaper.height) return "starting";
             return "ready";
@@ -58,6 +67,8 @@ ShellRoot {
 
     PanelWindow {
         id: wallpaper
+        visible: layers.online
+        Binding on screen { when: desktop.kwin; value: layers.target }
         anchors { left: true; right: true; top: true; bottom: true }
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.namespace: "spaces-wallpaper"
@@ -82,9 +93,10 @@ ShellRoot {
         }
     }
     PanelWindow {
+        id: topBar
         screen: wallpaper.screen
         anchors { left: true; right: true; top: true }
-        visible: !desktop.kwin || desktop.presented
+        visible: layers.online && (!desktop.kwin || desktop.presented)
         implicitHeight: 48
         exclusiveZone: 48
         property Region barGlass: Region { item: bar; radius: bar.surface?.radius ?? 0 }
@@ -104,9 +116,10 @@ ShellRoot {
         }
     }
     PanelWindow {
+        id: strip
         screen: wallpaper.screen
         anchors { bottom: true; left: true; right: true }
-        visible: !desktop.kwin || desktop.presented
+        visible: layers.online && (!desktop.kwin || desktop.presented)
         // Allow the grabbed shortcut to follow the pointer outside the strip.
         // The mask and reserved work area remain dock-sized throughout the drag.
         implicitHeight: desktop.toolsOpen || desktop.arloOpen || dock.stepping ? wallpaper.height : dock.implicitHeight
@@ -183,7 +196,7 @@ ShellRoot {
             Region { item: shelf.sample ? samples.files : sidebar.filesTarget }
         }
         exclusionMode: ExclusionMode.Ignore
-        visible: desktop.sidebarOpen || (!sample && sidebar.showing)
+        visible: layers.online && (desktop.sidebarOpen || (!sample && sidebar.showing))
         WlrLayershell.namespace: "spaces-sidebar"
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
         color: "transparent"
@@ -191,7 +204,7 @@ ShellRoot {
         MaterialPanels { id: samples; visible: shelf.sample; anchors.fill: parent; studio: desktop.library }
     }
     PanelWindow {
-        visible: desktop.kwin && desktop.personal && desktop.library.widget
+        visible: layers.online && desktop.kwin && desktop.personal && desktop.library.widget
         screen: wallpaper.screen
         anchors { top: true; right: true }
         margins { top: 68; right: 20 }
@@ -231,7 +244,7 @@ ShellRoot {
         readonly property bool sample: desktop.kwin && desktop.personal && desktop.library.editorOpen && desktop.library.role === "quick" && !desktop.quickOpen
         property Region quickGlass: Region { item: quickCard; radius: quickCard.item?.radius ?? 8 }
         BackgroundEffect.blurRegion: desktop.materials?.live ? quickGlass : null
-        visible: sample || (desktop.quickOpen && desktop.controlsAvailable)
+        visible: layers.online && (sample || (desktop.quickOpen && desktop.controlsAvailable))
         // A study must never intercept input destined for the editor.
         property Region previewMask: Region { width: 0; height: 0 }
         mask: sample ? previewMask : null
@@ -250,11 +263,11 @@ ShellRoot {
         }
     }
     Variants {
-        model: desktop.candidate && !desktop.kwin ? [] : Quickshell.screens
+        model: !layers.online || (desktop.candidate && !desktop.kwin) ? [] : Quickshell.screens
         delegate: FullscreenRestore {
             family: desktop.fontFamily
             bridge: desktop.kwin ? desktop.compositor : null
         }
     }
-    ManagerWindow { screen: wallpaper.screen; desktop: desktop }
+    ManagerWindow { screen: wallpaper.screen; desktop: desktop; online: layers.online }
 }
