@@ -107,6 +107,11 @@ def main(binary, check, mode):
             NO_AT_BRIDGE="1",
         )
         assets = BASE.parents[1] / "dock/assets"
+        fonts = root / "data/fonts"
+        fonts.mkdir()
+        shutil.copyfile(
+            assets / "fonts/InterTight-Variable.ttf", fonts / "InterTight.ttf"
+        )
         shared = root / "state/SpacesOS/files-fixture"
         shared.mkdir(parents=True)
         (shared / ".access.json").write_text(
@@ -177,7 +182,7 @@ def main(binary, check, mode):
         else:
             parent = Path(os.environ["XDG_RUNTIME_DIR"]) / os.environ["WAYLAND_DISPLAY"]
         (root / "config/kwinrc").write_text(
-            "[Plugins]\nblurEnabled=true\nslideEnabled=false\n[Effect-blur]\nBlurStrength=6\nSaturation=114\n[Desktops]\nNumber=3\nName_1=Home\nName_2=Ithos Studio\nName_3=Overview\n"
+            "[Plugins]\nblurEnabled=true\nscaleEnabled=false\nslideEnabled=false\n[Effect-blur]\nBlurStrength=6\nSaturation=114\n[Desktops]\nNumber=3\nName_1=Home\nName_2=Ithos Studio\nName_3=Overview\n"
         )
         if mode in ("--check-opaque", "--measure-opaque"):
             config = root / "config/kwinrc"
@@ -314,6 +319,7 @@ if __name__ == "__main__":
         not in (
             "--check",
             "--check-shell",
+            "--check-motion",
             "--check-display",
             "--check-materials",
             "--check-opaque",

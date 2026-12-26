@@ -21,6 +21,7 @@ Item {
             case "choose": m.choose(command.role); break;
             case "edit": m.edit(command.field,command.value); break;
             case "preview": m.preview = command.mode; break;
+            case "lighter": m.lighter(); break;
             case "compare": m.compare = !m.compare; break;
             case "appearance": m.appearance = command.value; break;
             case "revert": m.revert(); break;
@@ -45,7 +46,7 @@ Item {
                 shared:stateRef.files.snapshot.shared?.length ?? 0,
                 places:stateRef.files.places.length,
                 tools:stateRef.toolsOpen, pins:stateRef.applications.map(x => x.id), step:viewRef.stepId,
-                sidebar:stateRef.sidebarOpen, controls:stateRef.quickOpen && stateRef.controls.presentable,
+                sidebar:stateRef.sidebarOpen, controls:stateRef.quickOpen,
                 reading:stateRef.controls.volume, marks:stateRef.homeWindowIds, editor:m.editorOpen, ready:!!m.draft, key:m.key,
                 edited:m.dirty, opacity:m.selected?.opacity, live:m.live, radius:m.selected?.radius,
                 waiting:m.pending, preset:m.preset, replacement:m.replacement?.name ?? "", saved:m.saved?.roles[m.key]?.opacity, notice:m.notice, names:m.names, compare:m.compare, mark:barRef.showingMenu, edit:barRef.editCentre, connected:a.connected,menus:menu.menus, personal:stateRef.personal, open:stateRef.arloOpen,

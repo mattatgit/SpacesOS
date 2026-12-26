@@ -9,6 +9,7 @@ Item {
     readonly property bool hasChat: !desktop.kwin && desktop.personal && desktop.sidebarOpen
     property bool chatCollapsed: false
     readonly property Item chatTarget: hasChat ? chat : null
+    readonly property var surface: desktop.materials?.paint("panel.files") ?? null
     readonly property Item filesTarget: hasFiles ? panel : null
     readonly property real usable: height - (hasChat && hasFiles ? 8 : 0)
     implicitWidth: 408; implicitHeight: 1128
@@ -55,11 +56,13 @@ Item {
         width: sidebar.width
         height: browser.collapsed ? 56 : Math.min(508,sidebar.height-y)
         visible: sidebar.hasFiles
-        radius: 16; color: sidebar.desktop.materials?.live ? "#c9fafafa" : "#e6fafafa"; clip: true
+        radius: sidebar.surface?.radius ?? 16; color: sidebar.surface ? "transparent" : "#e6fafafa"; clip: true
+        DockSurface { anchors.fill: parent; visible: !!sidebar.surface; material: sidebar.surface }
         FileBrowser {
             id: browser
             anchors.fill: parent; anchors.margins: 8
             files: sidebar.desktop.files
+            shelfInk: sidebar.surface?.ink ?? "#171717"
             compact: true
         }
     }

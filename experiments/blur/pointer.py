@@ -138,5 +138,10 @@ def virtual_pointer(folder, display):
                     )
                     time.sleep(0.025)
 
+    def state(down):
+        packet(6, 2, pack(now(), 272, down))
+        packet(6, 4)
+
+    click.state = state
     click.position = position
     return click

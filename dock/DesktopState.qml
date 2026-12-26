@@ -114,7 +114,7 @@ DockState {
     readonly property bool charging: simulatedControls || !!indicators.item?.charging
     readonly property bool controlsAvailable: personal && independent && (loginSession || simulatedControls)
     readonly property SystemControls controls: SystemControls {
-        active: desktop.quickOpen && desktop.controlsAvailable
+        active: desktop.controlsAvailable && (desktop.quickOpen || (desktop.kwin && desktop.library.editorOpen && desktop.library.role === "quick"))
         home: desktop.controlsAvailable
         watchHeadphones: desktop.loginSession && !desktop.simulatedControls && desktop.controlsAvailable
         onVolumeChanged: if (desktop.simulatedControls && volume >= 0) desktop.sampleVolume = volume

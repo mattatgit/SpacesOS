@@ -180,9 +180,19 @@ FloatingWindow {
         RowLayout {
             Layout.fillWidth: true
             Caption {
+                visible: !lighter.visible
                 text: studio.optical[studio.roles.indexOf(studio.role)] + qsTr(" px reference")
                 color: editor.muted; Layout.fillWidth: true
             }
+            Chip {
+                id: lighter
+                text: qsTr("Lighter")
+                Accessible.name: qsTr("Try lighter dock and menu bar")
+                visible: studio.role === "dock" || studio.role === "bar"
+                enabled: editor.editable && studio.available
+                onClicked: studio.lighter()
+            }
+            Item { visible: lighter.visible; Layout.fillWidth: true }
             Chip {
                 text: qsTr("Scene…")
                 onClicked: scenes.open()

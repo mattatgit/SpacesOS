@@ -166,7 +166,7 @@ ShellRoot {
         implicitHeight: Math.min(1128, Math.max(1, wallpaper.height - 80 - desktop.profile))
         property Region panelGlass: Region {
             Region { item: shelf.sample ? samples.chat : sidebar.chatTarget; radius: shelf.sample ? samples.chat.paint?.radius ?? 16 : 16 }
-            Region { item: shelf.sample ? samples.files : sidebar.filesTarget; radius: shelf.sample ? samples.files.paint?.radius ?? 16 : 16 }
+            Region { item: shelf.sample ? samples.files : sidebar.filesTarget; radius: shelf.sample ? samples.files.paint?.radius ?? 16 : sidebar.surface?.radius ?? 16 }
         }
         BackgroundEffect.blurRegion: desktop.materials?.live ? panelGlass : null
         mask: Region {
@@ -218,10 +218,14 @@ ShellRoot {
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.namespace: "spaces-quick-settings"
         WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-        property Region quickGlass: Region { item: quickCard; radius: 8 }
+        WlrLayershell.keyboardFocus: sample ? WlrKeyboardFocus.None : WlrKeyboardFocus.Exclusive
+        readonly property bool sample: desktop.kwin && desktop.personal && desktop.library.editorOpen && desktop.library.role === "quick" && !desktop.quickOpen
+        property Region quickGlass: Region { item: quickCard; radius: quickCard.item?.radius ?? 8 }
         BackgroundEffect.blurRegion: desktop.materials?.live ? quickGlass : null
-        visible: desktop.quickOpen && desktop.controlsAvailable
+        visible: sample || (desktop.quickOpen && desktop.controlsAvailable)
+        // A study must never intercept input destined for the editor.
+        property Region previewMask: Region { width: 0; height: 0 }
+        mask: sample ? previewMask : null
         color: "transparent"
         MouseArea {
             anchors.fill: parent

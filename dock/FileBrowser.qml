@@ -8,6 +8,7 @@ Item {
     property real previewLeft: 0
     property real previewRight: 0
     property bool compact: false
+    property color shelfInk: "#171717"
     property bool collapsed: false
     property bool searchOpen: false
     readonly property string family: files.desktop.fontFamily
@@ -155,7 +156,7 @@ Item {
             width: parent.width - x - 84; height: 32
             text: browser.files.title; textFormat: Text.PlainText; elide: Text.ElideLeft
             font.family: browser.family; font.pixelSize: browser.compact ? 14 : 18
-            font.weight: Font.DemiBold; verticalAlignment: Text.AlignVCenter; color: "#171717"
+            font.weight: Font.DemiBold; verticalAlignment: Text.AlignVCenter; color: browser.shelfInk
         }
         Action {
             anchors.right: parent.right; width: 78; pixels: 13; text: qsTr("Refresh")
@@ -206,6 +207,7 @@ Item {
                 width: browser.list ? parent.width - 8 : parent.width - 24
                 height: browser.list ? 62 : width + 46
                 keyboard: grid.activeFocus && grid.currentIndex === parent.index
+                shelfInk: browser.shelfInk
                 collection: browser.section
                 row: parent.modelData; files: browser.files; compact: browser.compact; list: browser.list
             }
@@ -223,7 +225,7 @@ Item {
                     : browser.section === "Favourites" ? qsTr("Star a file to keep it here.")
                     : browser.section === "Shared" ? qsTr("No shared contributions")
                     : qsTr("Files you preview or open will appear here.")
-                color: "#626662"; font.family: browser.family; font.pixelSize: 14; wrapMode: Text.Wrap
+                color: browser.compact ? browser.shelfInk : "#626662"; font.family: browser.family; font.pixelSize: 14; wrapMode: Text.Wrap
             }
         }
     }

@@ -35,6 +35,8 @@ DEFAULTS = dict(
         "arlo.live": role("#000000", 56, 16, 25, 15, 0.5, True),
         "bar.dark": role("#16161A", 64, 0, 0, 0),
         "bar.light": role("#FAFAFA", 72, 0, 0, 0),
+        "quick.dark": role("#323232", 80, 8),
+        "quick.light": role("#FFFFFF", 85, 8),
         "menu.dark": role("#3D3D3D", 81, 8, 20),
         "menu.light": role("#FAFAFA", 81, 8, 20),
         **{
@@ -112,7 +114,17 @@ def request(root, msg):
         if op == "load":
             if path.is_symlink() or not path.is_file() or path.stat().st_size > 32768:
                 raise ValueError("file")
-            result["data"] = validate(json.loads(path.read_text()))
+            data = json.loads(path.read_text())
+            # Older collections predate Quick Settings. Only accept that
+            # exact shape. Never write a migration over the original.
+            roles = data.get("roles") if isinstance(data, dict) else None
+            added = {"quick.dark", "quick.light"}
+            if (
+                isinstance(roles, dict)
+                and set(roles) == DEFAULTS["roles"].keys() - added
+            ):
+                roles.update({key: DEFAULTS["roles"][key].copy() for key in added})
+            result["data"] = validate(data)
         elif op in ("save", "export"):
             data = validate(msg["data"])
             directory.mkdir(parents=True, exist_ok=True, mode=0o700)

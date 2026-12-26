@@ -199,6 +199,36 @@
       "shadowBlur": 0,
       "dx": 0,
       "dy": 0
+    },
+    "quick.dark": {
+      "tint": "#323232",
+      "opacity": 80,
+      "radius": 8,
+      "edge": 0,
+      "first": "#939393",
+      "last": "#D1D1D1",
+      "gradient": false,
+      "edgeOpacity": 50,
+      "shadow": "#000000",
+      "shadowOpacity": 8,
+      "shadowBlur": 20,
+      "dx": 0,
+      "dy": 0
+    },
+    "quick.light": {
+      "tint": "#FFFFFF",
+      "opacity": 85,
+      "radius": 8,
+      "edge": 0,
+      "first": "#939393",
+      "last": "#D1D1D1",
+      "gradient": false,
+      "edgeOpacity": 50,
+      "shadow": "#000000",
+      "shadowOpacity": 8,
+      "shadowBlur": 20,
+      "dx": 0,
+      "dy": 0
     }
   }
 }

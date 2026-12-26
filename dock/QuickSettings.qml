@@ -15,7 +15,10 @@ Rectangle {
     readonly property bool available: wifi ? service.wifiAvailable : audio || service.bluetoothAvailable
     property var joining: null
     readonly property var prompt: joining || service.prompt
-    width: 232; height: 264; radius: 8; color: desktop.materials?.live ? "#d9ffffff" : "#faffffff"; clip: true
+    readonly property var surface: desktop.materials?.paint("quick") ?? null
+    width: 232; height: 264; radius: surface?.radius ?? 8
+    color: surface ? "transparent" : "#faffffff"; clip: true
+    DockSurface { anchors.fill: parent; visible: !!panel.surface; material: panel.surface }
     readonly property SystemControls service: desktop.controls
     readonly property string listing: service.state(page)
     readonly property bool cached: listing === "refresh"
@@ -26,10 +29,10 @@ Rectangle {
         function onBluetoothChanged(): void { panel.refreshRadio() }
         function onWifiChanged(): void { panel.refreshRadio() }
     }
-    Shortcut { sequence: "Escape"; onActivated: panel.desktop.quickOpen = false }
+    Shortcut { enabled: panel.desktop.quickOpen; sequence: "Escape"; onActivated: panel.desktop.quickOpen = false }
     Shortcut { sequence: "Alt+Left"; enabled: !!panel.page && !panel.prompt; onActivated: panel.navigate("") }
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons }
-    NumberAnimation on opacity { from: 0; to: 1; duration: panel.motion ? 50 : 0 }
+    NumberAnimation on opacity { from: 0; to: 1; duration: panel.motion && !panel.desktop.kwin ? 50 : 0 }
     property bool requested: false
     function refreshRadio(): void {
         if (requested || !fresh || !powered || audio || !page) return;

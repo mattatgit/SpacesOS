@@ -128,6 +128,40 @@ def exercise(out, env, outer, click, path):
     time.sleep(2)
     s = until(lambda s: s["personal"] and s["connected"])
     assert s["width"] == 1280
+    if env["SPACES_CHECK"] == "--check-motion":
+        from pointer import virtual_keyboard
+
+        key = virtual_keyboard(runtime.parent / "outer", outer["WAYLAND_DISPLAY"])
+        for name, x in (("controls", 1057), ("sidebar", 1256)):
+            click.position(round(x * 1.5) + 6, 36)
+            time.sleep(0.18)
+            click.position(round(x * 1.5), 36)
+            time.sleep(0.4)
+
+            def frame(i):
+                return sp.Popen(
+                    ["grim", "-s", "0.5", "-t", "ppm", out / f"{name}-{i}.ppm"],
+                    env=outer,
+                )
+
+            assert frame(0).wait(5) == 0
+            click.state(1)
+            time.sleep(0.12)
+            click.state(0)
+            jobs = []
+            for i in range(1, 17):
+                jobs.append(frame(i))
+                time.sleep(0.035)
+            assert all(job.wait(6) == 0 for job in jobs)
+            until(lambda s: s[name])
+            assert frame(17).wait(6) == 0
+            if name == "controls":
+                key("Escape")
+            else:
+                press(x, 24)
+            until(lambda s: not s[name])
+        print("PASS mapped-frame sequences, settings and shelf at 150%")
+        return
     if env["SPACES_CHECK"] == "--check-display":
         from pointer import virtual_keyboard
 
@@ -198,6 +232,8 @@ def exercise(out, env, outer, click, path):
         key("Return")
         home = active()
         assert NOTES in call()["marks"]
+        wait(lambda: (runtime / f"font-{home['pid']}").exists(), 3)
+        assert (runtime / f"font-{home['pid']}").read_text() == "Inter Tight"
         if call()["tools"]:
             key("Escape")
         counter = runtime / ("characters-" + str(home["pid"]))
@@ -283,6 +319,29 @@ def exercise(out, env, outer, click, path):
         key("Escape")
         until(lambda s: not s["open"] and s["state"]["focused"] == home["id"])
         type_one(6)
+        seen = {home["id"]}
+        for _ in range(3):
+            press(644, 762)
+            until(lambda s: s["tools"] and s["keyTarget"] == "apps-grid")
+            key("Right")
+            until(lambda s: s["keyTarget"] == "launch-" + NOTES)
+            key("Return")
+            until(
+                lambda s: (
+                    not s["tools"]
+                    and s["state"]["focused"] not in seen
+                    and s["state"]["app"] == NOTES
+                )
+            )
+            new = active()
+            assert new["id"] not in seen
+            seen.add(new["id"])
+            counter = runtime / f"characters-{new['pid']}"
+            type_one(1)
+        print(
+            "PASS repeated Tools entry, Apps focus, Right, dispatch, new editor and typing",
+            flush=True,
+        )
         print(
             "PASS private activity cleared, isolated shared Files, original focus",
             flush=True,
