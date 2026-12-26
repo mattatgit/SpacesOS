@@ -10,6 +10,16 @@ Each launch creates a temporary home, XDG directories, D-Bus session without ser
 
 Use `scripts/spaces-kwin --check-dock PRIVATE_DIRECTORY` to check the keyboard and pointer launch paths, a running document, focus, return and reduced motion. [Surface recovery](RECOVERY.md) is reviewed separately. The shared glass, mask and blur follow the same width between Main, Tools and Spaces. The row hit areas remain fixed. Labwc keeps its existing navigation.
 
+## Optional Settings motion
+
+The nested candidate enables the study. Run `SPACES_SETTINGS_MOTION=0 scripts/spaces-kwin` for the previous hover. The separate KWin login opts in only if the user has a `SpacesOS/settings-motion` file in the XDG configuration directory at sign-in. Remove that flag for the next sign-in to opt out. No preference is written by the animation. Labwc does not load it.
+
+The original flattened artwork remains the resting image and fallback. Four small Qt Quick layers reuse the actual knobs and the unobstructed parts of the tracks. The hidden channel, contact shadows and neutral inset are reconstructed. Outer clay stays fixed. A 60 ms intent delay avoids incidental sweeps. Travel takes 170 ms and return takes 130 ms, shortened on reversal. Both switches move together. Reduced motion keeps the original still. Click and tooltip delivery are independent of the timing.
+
+For a private comparison run `scripts/spaces-kwin --check-demo "$(mktemp -d)"`. The launcher prints the destination. The test records only the synthetic parent’s dock region, using 150% scale. It produces a clip of Main, Tools and Spaces, paired original and study clips at 56, 64 and 80 px and a first-hover still. Keep these local. The command never captures the surrounding desktop. The original comparison uses reduced motion so the art stays at rest.
+
+The sample measures KWin and shell process trees before recording. One isolated run with live blur yielded 19 updates on the first round trip, median 16 ms and 95th percentile 17 ms between changes during repeated travel. Across seven round trips CPU averaged 5.3% of one core, with about 37 ms of reported graphics engine time per second for those clients. In the following two-second sample the animation made no updates, CPU was 0.5% and graphics time was zero. The figures are short local samples. They do not measure scanout, end-to-end latency, physical power or idle battery life. The Qt tests also cover a brief sweep, a reversal, a held pose, a click while moving and reduced motion.
+
 ## Walkthrough
 
 1. From Home open Tools. Move right from Apps to Notes and press Return. Type a few characters. Tools stays visible but yields the keyboard. Launch another app directly, or use the bottom return band to go back to Main. While navigating, Escape also returns. The running mark is driven by a registered window. For keyboard entry from the bar use **Spaces → Focus Dock**, then arrows, Return and Escape.

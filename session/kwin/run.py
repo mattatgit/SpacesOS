@@ -99,6 +99,9 @@ def main(binary, check, mode):
             XCURSOR_THEME="Adwaita",
             XCURSOR_SIZE="24",
             SPACES_KWIN="1",
+            SPACES_SETTINGS_MOTION="0"
+            if mode != "--check-demo" and os.getenv("SPACES_SETTINGS_MOTION") == "0"
+            else "1",
             SPACES_CANDIDATE="1"
             if check or studio or os.environ.get("XDG_CURRENT_DESKTOP") == "Spaces"
             else "0",
@@ -279,7 +282,7 @@ def main(binary, check, mode):
 
                 sample(started, path, env, kwin.pid, shell.pid, daemon.pid)
             else:
-                exercise(Path(check), env, outer, click, path)
+                exercise(Path(check), env, outer, click, path, (kwin.pid, shell.pid))
         elif studio:
             print("ready", flush=True)
             while kwin.poll() is None and shell.poll() is None:
@@ -320,6 +323,7 @@ if __name__ == "__main__":
             "--check",
             "--check-shell",
             "--check-dock",
+            "--check-demo",
             "--check-motion",
             "--check-surfaces",
             "--check-display",

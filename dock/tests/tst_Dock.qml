@@ -35,6 +35,39 @@ Item {
         function cleanup() {
             state.reducedMotion = false;
             state.continuousDock = false;
+            state.settingsStudy = false;
+        }
+
+        function test_settingsIntentAndReversal() {
+            state.settingsStudy = true;
+            settings.clear();
+            const button = findChild(view.currentDock, "settings");
+            const study = findChild(button, "settings-motion");
+            verify(!!study);
+            tryCompare(study, "ready", true);
+            mouseMove(button, 5, 5);
+            wait(22);
+            mouseMove(view, 5, 5);
+            wait(75);
+            compare(study.travel, 0);
+            mouseMove(button, 6, 6);
+            tryVerify(() => study.travel > 0.05 && study.moving);
+            mouseClick(button, 6, 6);
+            compare(settings.count, 1);
+            const progress = study.travel;
+            mouseMove(view, 6, 6);
+            compare(study.travel, progress);
+            tryCompare(study, "travel", 0);
+            mouseMove(button, 6, 6);
+            tryCompare(study, "travel", 1);
+            wait(150);
+            verify(!study.moving);
+            compare(study.travel, 1);
+            state.reducedMotion = true;
+            compare(study.travel, 0);
+            compare(findChild(button, "settings-artwork").scale, 1);
+            mouseClick(button, 6, 6);
+            compare(settings.count, 2);
         }
 
         function test_reverseWithoutDispatch() {
