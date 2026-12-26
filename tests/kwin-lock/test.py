@@ -93,6 +93,14 @@ def watch_return() -> None:
             assert not contains_ink(frame.tobytes()), (
                 f"Editor exposed in locked sample {count}"
             )
+            if mode.startswith("primary-"):
+                # Away from the prompt, only the dimmed artwork or a dark
+                # compositor handover should be visible. A bright stock
+                # wallpaper must not appear even briefly in these samples.
+                for x in (0.1, 0.9):
+                    pixel = frame.getpixel((int(frame.width * x), int(frame.height * 0.6)))
+                    assert isinstance(pixel, tuple)
+                    assert max(pixel) < 140, "Unexpected light lock background"
             started.set()
             if not visible.is_set():
                 # Black is safe during handover but does not prove readiness.
@@ -175,6 +183,16 @@ for mode in (
                 assert visible.wait(12), "No rendered lock screen"
                 time.sleep(1)
                 if mode.startswith("primary-"):
+                    with TemporaryDirectory() as temp:
+                        lock_frame = capture(Path(temp) / "lock.ppm")
+                        rgb = lock_frame.getpixel(
+                            (lock_frame.width // 10, lock_frame.height * 3 // 5)
+                        )
+                        assert isinstance(rgb, tuple)
+                        red, green, blue = rgb
+                        # The arch is neutral, the coast has a warm cliff.
+                        assert (red - blue > 12) == mode.endswith("retry")
+                    machine.screenshot(mode)
                     machine.fail(
                         f"grep -aE 'Failed to load lockscreen|Error loading the wallpaper|not installed|No valid package|[Pp]amTimeout' {guest_log}"
                     )

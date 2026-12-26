@@ -33,6 +33,30 @@ class Policy(unittest.TestCase):
         self.assertEqual(env["SPACES_SESSION_MODE"], "login")
         self.assertFalse(set(list(source)[4:]).intersection(env))
 
+    def test_private_lock_background(self):
+        with (
+            tempfile.TemporaryDirectory() as temp,
+            patch.dict(
+                "os.environ",
+                SPACES_LOCK_WALLPAPERS=temp,
+                SPACES_REDUCED_TRANSPARENCY="0",
+            ),
+        ):
+            root = Path(temp)
+            for selection in ("home", "ithos", "other", "../home"):
+                (root / "navigation.ini").write_text(
+                    f"[General]\nactiveSpace={selection}\n"
+                )
+                if selection in ("home", "ithos"):
+                    self.assertEqual(login.lock_background(root), "plain")
+                    (root / f"{selection}.png").touch()
+                    self.assertEqual(login.lock_background(root), selection)
+                else:
+                    self.assertEqual(login.lock_background(root), "plain")
+            (root / "navigation.ini").unlink()
+            (root / "reduce-transparency").touch()
+            self.assertEqual(login.lock_background(root), "plain")
+
     def test_clickfinger_and_tapping_preference(self):
         for enabled in (False, True):
             with tempfile.TemporaryDirectory() as root:

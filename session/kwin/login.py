@@ -1,6 +1,7 @@
 """Single-Home GDM session. No nested launcher, demo data or host profile mutation."""
 
 from contextlib import ExitStack
+import configparser
 import fcntl
 import json
 import os
@@ -42,6 +43,10 @@ Lock=true
 LockGrace=0
 LockOnResume=true
 RequirePassword=true
+[Greeter]
+WallpaperPlugin=org.spacesos.lock
+[Greeter][Wallpaper][org.spacesos.lock][General]
+Space={space}
 """
 
 
@@ -86,12 +91,33 @@ def environment(source, runtime):
     return env
 
 
-def config(runtime, tapping):
+def lock_background(settings):
+    # Only a name crosses into the greeter. Never pass a user-supplied URL.
+    parser = configparser.ConfigParser(interpolation=None)
+    try:
+        if (
+            os.getenv("SPACES_REDUCED_TRANSPARENCY") == "1"
+            or (settings / "reduce-transparency").exists()
+        ):
+            return "plain"
+        parser.read(settings / "navigation.ini", encoding="utf-8")
+        space = parser.get("General", "activeSpace", fallback="home")
+        if (
+            space in ("home", "ithos")
+            and (Path(os.environ["SPACES_LOCK_WALLPAPERS"]) / f"{space}.png").is_file()
+        ):
+            return space
+    except (configparser.Error, UnicodeError, KeyError, OSError):
+        pass
+    return "plain"
+
+
+def config(runtime, tapping, space="plain"):
     # Only KWin receives this config. All application profiles stay in place.
     root = runtime / "compositor"
     root.mkdir(mode=0o700)
     (root / "kwinrc").write_text(CONFIG)
-    (root / "kscreenlockerrc").write_text(LOCK)
+    (root / "kscreenlockerrc").write_text(LOCK.format(space=space))
     enabled = "true" if tapping else "false"
     (root / "kcminputrc").write_text(
         "[Mouse]\ncursorTheme=Adwaita\ncursorSize=24\n"
@@ -381,7 +407,11 @@ class Session:
 
     def run(self):
         cfg = Path(self.env.get("XDG_CONFIG_HOME") or Path.home() / ".config")
-        path = config(self.root, (cfg / "SpacesOS/trackpad-tapping").is_file())
+        path = config(
+            self.root,
+            (cfg / "SpacesOS/trackpad-tapping").is_file(),
+            lock_background(cfg / "SpacesOS"),
+        )
         self.kwin = self.start(
             [os.environ["SPACES_KWIN_BINARY"], *self.backend, "--socket", self.display],
             self.env
@@ -391,7 +421,8 @@ class Session:
                 # KPackages. Keep these paths out of Quickshell and applications.
                 "QT_PLUGIN_PATH": os.environ["SPACES_LOCK_PLUGINS"],
                 "XDG_DATA_DIRS": os.environ["SPACES_LOCK_DATA"]
-                + ":" + self.env.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share"),
+                + ":"
+                + self.env.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share"),
                 "QML_IMPORT_PATH": os.environ["SPACES_LOCK_QML"],
                 "QML2_IMPORT_PATH": os.environ["SPACES_LOCK_QML"],
             },
