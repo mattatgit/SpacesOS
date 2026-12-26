@@ -1,16 +1,21 @@
-{ pkgs, src, simulated ? false }:
+{ pkgs, src, simulated ? false, loginKwin ? null }:
 let
   # A local host flake can supply a path input without Git metadata. Its
   # bundled recovery copy still needs an identity. Finish requires an exact SHA.
   revision = src.rev or ("source-" + builtins.substring 0 32 (builtins.baseNameOf (toString src)));
   lock = import ./lock { inherit pkgs; };
+  python = pkgs.python3.withPackages (p: [ p.pyjwt p.cryptography p.pygobject3 ]);
+  realKwin = loginKwin != null;
+  entry = if realKwin then "spaces-kwin-login" else "spaces-session";
   paths = with pkgs; [ bash coreutils dbus gjs glib gtk3 gtk3.dev
     (import ./compositor.nix { inherit pkgs; }) nautilus quickshell nix util-linux
-    (python3.withPackages (p: [ p.pyjwt p.cryptography p.pygobject3 ])) (import ../arlo/model.nix { inherit pkgs; })
+    python (import ../arlo/model.nix { inherit pkgs; })
     brightnessctl gnome-console kanshi libsecret mako networkmanager pipewire pavucontrol swayidle wlopm
-    systemd upower wdisplays wireplumber grim slurp wlr-randr xdg-user-dirs libnotify wl-clipboard xdg-utils zenity gawk ];
+    systemd upower wdisplays wireplumber grim slurp wlr-randr xdg-user-dirs libnotify wl-clipboard xdg-utils zenity gawk ] ++ pkgs.lib.optional realKwin pkgs.wayland-utils;
 in
-pkgs.runCommand "spaces-wayland-session" {
+assert !(realKwin && simulated);
+pkgs.runCommand (if realKwin then "spaces-kwin-login" else "spaces-wayland-session") {
+  passthru.providedSessions = pkgs.lib.optional realKwin "spaces-kwin";
   nativeBuildInputs = [ pkgs.makeWrapper ];
 } ''
   mkdir -p $out/lib/spaces $out/bin
@@ -26,7 +31,28 @@ pkgs.runCommand "spaces-wayland-session" {
     substituteInPlace $out/lib/spaces/dock/ArloInput.qml --replace-fail 'qsTr("ChatGPT")' 'qsTr("Simulation")'
   ''}
   patchShebangs $out/lib/spaces/scripts
-  makeWrapper $out/lib/spaces/scripts/spaces-session $out/bin/spaces-session \
+  ${pkgs.lib.optionalString realKwin ''
+    mkdir -p $out/share/wayland-sessions
+    cat > $out/share/wayland-sessions/spaces-kwin.desktop <<ENTRY
+[Desktop Entry]
+Name=Spaces · KWin
+Comment=Opt-in Spaces Home session
+Type=Application
+DesktopNames=SpacesKWin;
+Exec=$out/bin/spaces-kwin-login
+ENTRY
+    makeWrapper ${pkgs.python3}/bin/python3 $out/bin/spaces-kwin-recover \
+      --add-flags "-B $out/lib/spaces/session/kwin/rescue.py"
+  ''}
+  wrapSpacesSession() {
+    makeWrapper "$@" \
+    ${pkgs.lib.optionalString realKwin ''
+      --set SPACES_KWIN_BINARY "${loginKwin.kwin}/bin/kwin_wayland" \
+      --set SPACES_KWIN_OUTPUTS "${loginKwin.libkscreen}/bin/kscreen-doctor" \
+      --set SPACES_KWIN_CURSORS "${import ./kwin/cursors.nix { inherit pkgs; }}" \
+      --set SPACES_LOCK_QML "${pkgs.lib.makeSearchPath "lib/qt-6/qml" (with loginKwin; [ plasma-workspace libplasma kdeclarative kirigami ksvg kscreenlocker ])}" \
+      --set SPACES_KWIN_GREETER "${loginKwin.kscreenlocker}/libexec/kscreenlocker_greet" \
+    ''}\
     --prefix QML_IMPORT_PATH : "${import ./file-transfer.nix { inherit pkgs; }}" \
     --set SPACES_DOCK_DEVSHELL 1 \
     --set SPACES_TAPPING_CONFIG "${import ./tapping.nix { inherit pkgs; }}" \
@@ -39,6 +65,14 @@ pkgs.runCommand "spaces-wayland-session" {
     --set SPACES_POLKIT_AGENT "${pkgs.polkit_gnome}/libexec/polkit-gnome-authentication-agent-1" \
     --prefix PATH : "${pkgs.lib.makeBinPath paths}" \
     --prefix GI_TYPELIB_PATH : "${import ./typelib-path.nix pkgs}"
+  }
+  wrapSpacesSession $out/lib/spaces/scripts/${entry} $out/bin/${entry}
+  ${pkgs.lib.optionalString realKwin ''
+    mkdir -p $out/libexec
+    wrapSpacesSession ${python}/bin/python3 $out/libexec/check-kwin-login \
+      --add-flags "-B $out/lib/spaces/session/kwin/check_login.py" \
+      --prefix PATH : "$out/lib/spaces/scripts"
+  ''}
   makeWrapper $out/lib/spaces/scripts/chat $out/bin/spaces-chat \
     --prefix PATH : "${pkgs.lib.makeBinPath paths}"
 ''

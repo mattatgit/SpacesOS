@@ -9,6 +9,34 @@
     packages.x86_64-linux.session = import ./session/package.nix {
       pkgs = nixpkgs.legacyPackages.x86_64-linux; src = self;
     };
+    # Use exactly the compositor revision tested by the nested candidate.
+    packages.x86_64-linux.kwin-login =
+      let
+        lock = builtins.fromJSON (builtins.readFile ./experiments/blur/flake.lock);
+        kde = (import (builtins.fetchTree lock.nodes.nixpkgs.locked) {
+          system = "x86_64-linux";
+        }).kdePackages;
+      in import ./session/package.nix {
+        pkgs = nixpkgs.legacyPackages.x86_64-linux;
+        src = self;
+        loginKwin = kde;
+      };
+    # An explicit import by Install adds one chooser entry. No desktop,
+    # display-manager, autologin, user profile or default-session changes.
+    nixosModules.kwin = { lib, pkgs, ... }: {
+      services.displayManager.sessionPackages = lib.mkOrder 1600 [ self.packages.x86_64-linux.kwin-login ];
+      environment.systemPackages = [ (pkgs.writeShellScriptBin "spaces-kwin-recover" ''
+        exec ${self.packages.x86_64-linux.kwin-login}/bin/spaces-kwin-recover "$@"
+      '') ];
+      security.pam.services.kde = { fprintAuth = false; p11Auth = false; };
+      xdg.portal.config.spaceskwin = {
+        default = [ "gtk" ];
+        "org.freedesktop.impl.portal.ScreenCast" = [ "none" ];
+        "org.freedesktop.impl.portal.Screenshot" = [ "none" ];
+        "org.freedesktop.impl.portal.RemoteDesktop" = [ "none" ];
+        "org.freedesktop.impl.portal.InputCapture" = [ "none" ];
+      };
+    };
     packages.x86_64-linux.materials-studio =
       let
         pkgs = nixpkgs.legacyPackages.x86_64-linux;

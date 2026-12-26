@@ -58,9 +58,9 @@ QtObject {
     readonly property var selected: displayed?.roles[key] ?? null
     readonly property int strength: displayed?.effect.strength ?? 6
     readonly property int saturation: displayed?.effect.saturation ?? 114
-    readonly property var roles: ["dock", "arlo", "bar", "menu", "panel.chat", "panel.files", "panel.header", "widget"]
-    readonly property var labels: ["Dock", "Arlo", "Menu bar", "Menus", "Chat panel", "Files panel", "Inset headers", "Widget"]
-    readonly property var optical: [50, 50, 68, appearance === "dark" ? 20 : 30, 30, 25, 30, 25]
+    readonly property var roles: ["dock", "arlo", "bar", "menu", "panel.chat", "panel.files", "panel.header", "widget", "quick"]
+    readonly property var labels: ["Dock", "Arlo", "Menu bar", "Menus", "Chat panel", "Files panel", "Inset headers", "Widget", "Quick Settings"]
+    readonly property var optical: [50, 50, 68, appearance === "dark" ? 20 : 30, 30, 25, 30, 25, 25]
     function resolve(name: string): string {
         if (name === "dock" || name === "arlo") return name + ".live";
         if (name === "widget") return "widget.small";
@@ -94,7 +94,7 @@ QtObject {
         }
     }
     function sample(): void {
-        if (!desktop.personal || !desktop.arlo.connected) return;
+        if (desktop.kwinLogin || !desktop.personal || !desktop.arlo.connected) return;
         role = "arlo";
         widget = desktop.sidebarOpen = false;
         desktop.spacesOpen = desktop.toolsOpen = false;
@@ -123,6 +123,18 @@ QtObject {
         group[field] = value;
         draft = copy;
         notice = "";
+    }
+    function lighter(): void {
+        if (!draft || pending) return;
+        const copy = JSON.parse(JSON.stringify(draft));
+        // Only change the three fills. Keep custom edges, shadow and radii.
+        Object.assign(copy.roles["dock.live"], {tint:"#000000", opacity:14});
+        Object.assign(copy.roles["bar.dark"], {tint:"#08080C", opacity:59});
+        Object.assign(copy.roles["bar.light"], {tint:"#FAFAFA", opacity:60});
+        preview = "Live";
+        compare = false;
+        draft = copy;
+        notice = qsTr("Lighter dock and bar. Compare or revert before saving.");
     }
     function resetRole(): void {
         compare = false;

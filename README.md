@@ -15,6 +15,8 @@ Home’s right-hand Sidebar connects to an encrypted Matrix conversation shared 
 
 [Build handoffs, everyday updates and rollback](docs/build.md)
 
+[Spaces · KWin review and recovery](session/kwin/LOGIN.md) covers the separate, opt-in login package. The existing Spaces OS login stays in place.
+
 ## How we'll work
 
 - Treat the **Spaces OS** board in *Spaces OS 2026* as the main design reference.

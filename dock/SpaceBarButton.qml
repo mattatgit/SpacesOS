@@ -43,7 +43,7 @@ Button {
     }
     background: Rectangle {
         radius: 4
-        color: button.hovered || button.down || button.checked ? Qt.alpha(button.ink, 0.2) : "transparent"
+        color: Qt.alpha(button.ink, button.down ? 0.33 : button.checked ? 0.22 : button.hovered ? 0.125 : 0)
         border.width: button.visualFocus ? 1 : 0; border.color: button.ink
     }
 }

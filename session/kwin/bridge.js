@@ -13,11 +13,26 @@ const launches = {};
 let shellPid = -1;
 const owned = {};
 const lastFocused = {};
+// Never derive a fresh target from whatever happens to be active at timeout.
+let scheduled = null;
+function deferRestore() {
+    const space = here();
+    const target = windows().find(w => id(w) === lastFocused[space]);
+    scheduled = null;
+    if (!space || !target || background || workspace.activeWindow || target.minimized) return;
+    scheduled = {space, desktop:workspace.currentDesktop, target};
+    restore.start();
+}
 function restoreFocus() {
-    const key = here();
-    if (!key || background || active()) return;
-    const win = windows().find(w => id(w) === lastFocused[key] && !w.minimized && describe(w).space === key);
-    if (win) workspace.activeWindow = win;
+    const job = scheduled;
+    scheduled = null;
+    if (!job || background || workspace.activeWindow || here() !== job.space
+        || workspace.currentDesktop !== job.desktop || !windows().includes(job.target)) return;
+    const win = job.target;
+    const info = describe(win);
+    if (info.space === job.space && !info.ambiguous && !win.minimized
+        && !win.dialog && !win.popupWindow && lastFocused[job.space] === id(win))
+        workspace.activeWindow = win;
 }
 const restore = new QTimer();
 restore.singleShot = true;
@@ -53,7 +68,7 @@ function correct(w, entry) {
             w.skipSwitcher = w.skipPager = w.skipTaskbar = true;
             if (!w.minimized) w.minimized = true;
             if (workspace.activeWindow === w) workspace.activeWindow = null;
-            restore.start();
+            deferRestore();
             return;
         }
         if (w.desktops.length !== 1 || w.desktops[0] !== target) w.desktops = [target];
@@ -97,6 +112,7 @@ function report(ack, registered) {
     callDBus(bus, "/Candidate", bus, "Report", JSON.stringify(data));
 }
 function watch(w) {
+    if (w.dialog || w.popupWindow || w.normalWindow) scheduled = null;
     if (!w.normalWindow) return;
     // Only the editor is a normal, desktop-bound shell toplevel. Layer
     // surfaces have no desktop membership. Never identify it by its text.
@@ -144,6 +160,7 @@ workspace.windowRemoved.connect(w => {
     report();
 });
 workspace.windowActivated.connect(w => {
+    scheduled = null;
     if (w && owned[id(w)]) correct(w, owned[id(w)]);
     if (w && workspace.activeWindow === w) background = false;
     if (active()) lastFocused[here()] = active();
@@ -151,14 +168,16 @@ workspace.windowActivated.connect(w => {
 });
 workspace.currentDesktopChanged.connect(() => {
     background = false;
-    if (!active()) restore.start();
+    deferRestore();
     report();
 });
-workspace.desktopsChanged.connect(() => { reconcile(); report(); });
-workspace.screensChanged.connect(() => report());
+workspace.desktopsChanged.connect(() => { scheduled = null; reconcile(); report(); });
+workspace.screensChanged.connect(() => { scheduled = null; report(); });
 windows().forEach(watch);
 
 function execute(cmd) {
+    if (["background","switch","activate","close","minimize","closeFocused","register"].includes(cmd.op))
+        scheduled = null;
     const w = windows().find(w => id(w) === cmd.id);
     if (cmd.op === "shell") shellPid = cmd.pid;
     if (cmd.op === "switch" && desktop(cmd.space)) workspace.currentDesktop = desktop(cmd.space);
@@ -191,7 +210,7 @@ function execute(cmd) {
             w.minimized = false;
             lastFocused[entry.space] = cmd.id;
             if (here() === entry.space) workspace.activeWindow = w;
-            else restore.start();
+            else deferRestore();
         }
     }
     if (cmd.op === "background") { background = true; workspace.activeWindow = null; }

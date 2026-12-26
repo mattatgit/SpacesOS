@@ -187,6 +187,27 @@ Item {
             verify(!state.toolsOpen);
         }
 
+        function test_pointerToolsKeyboardRefresh() {
+            const sample = {id: "sample", name: "Sample", icon: Qt.resolvedUrl("../assets/tools.png")};
+            state.applications = [sample];
+            launches.clear();
+            for (let i = 0; i < 5; ++i) {
+                mouseClick(findChild(view.currentDock, "tools"));
+                const apps = findChild(view.currentDock, "apps-grid");
+                tryVerify(() => apps.activeFocus);
+                keyClick(Qt.Key_Right);
+                state.applications = [Object.assign({}, sample)];
+                wait(1);
+                const app = findChild(view.currentDock, "launch-sample");
+                verify(app.activeFocus && app.tooltipVisible);
+                verify(!apps.tooltipVisible);
+                keyClick(Qt.Key_Return);
+                compare(launches.count, i + 1);
+                compare(launches.signalArguments[i][0], "sample");
+                keyClick(Qt.Key_Escape);
+            }
+        }
+
         function test_toolsKeyboardAndReturn() {
             state.applications = [{id: "sample", name: "Sample", icon: Qt.resolvedUrl("../assets/tools.png")}];
             const tools = findChild(view.currentDock, "tools");
@@ -284,7 +305,8 @@ Item {
             findChild(main, "bot").forceActiveFocus(Qt.TabFocusReason);
             keyClick(Qt.Key_Right);
             verify(spaces.activeFocus);
-            verify(spaces.background.visible);
+            verify(!spaces.background.visible);
+            tryVerify(() => findChild(main, "tooltip-spaces") !== null);
             keyClick(Qt.Key_Return);
             verify(state.spacesOpen);
             const subdock = findChild(view, "spacesDock");

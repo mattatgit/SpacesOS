@@ -1,0 +1,286 @@
+"""Disposable virtual output for the login supervisor, with a simulated greeter.
+Only the test harness supplies a private bus, home and output. No host/session controls.
+"""
+
+from contextlib import ExitStack
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess as sp
+import sys
+import tempfile
+import time
+import threading
+from types import SimpleNamespace
+
+import login
+import guard
+import rescue
+
+
+class Virtual(login.Session):
+    backend = ("--virtual", "--width", "1920", "--height", "1200")
+
+    def integrate(self):
+        # No systemd user manager, logind, real keyring or policy agent.
+        assert self.env["DBUS_SYSTEM_BUS_ADDRESS"].endswith("/no-bus")
+
+    def sleep_guard(self):
+        return SimpleNamespace(error=False)
+
+
+def wait(predicate, timeout=35):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return
+        time.sleep(0.1)
+    raise AssertionError("Timed out waiting for isolated session")
+
+
+def launch(session):
+    marker = session.root / "launched"
+    apps = Path(session.env["XDG_DATA_HOME"]) / "applications"
+    apps.mkdir(exist_ok=True)
+    (apps / "proof.desktop").write_text(
+        "[Desktop Entry]\nName=Proof\nType=Application\nExec=touch "
+        + str(marker)
+        + "\n"
+    )
+    with sp.Popen(
+        ["gjs", login.BASE / "session/catalogue.js"],
+        env=session.env,
+        stdin=sp.PIPE,
+        stdout=sp.PIPE,
+        text=True,
+    ) as proc:
+        data = json.loads(proc.stdout.readline())
+        assert any(x["id"] == "proof" for x in data["entries"])
+        proc.stdin.write(
+            json.dumps({"id": "proof", "revision": data["revision"]}) + "\n"
+        )
+        proc.stdin.flush()
+        try:
+            wait(marker.exists, 4)
+        finally:
+            proc.stdin.close()
+            proc.wait(3)
+
+
+def greeter(pid):
+    # A locked compositor alone does not imply a usable authentication UI.
+    # Inspect only a direct child of this private virtual compositor.
+    children = Path(f"/proc/{pid}/task/{pid}/children").read_text()
+    for child in children.split():
+        try:
+            # The production greeter disables ptrace. Its direct-child comm
+            # remains visible without changing any security or debug setting.
+            if Path(f"/proc/{child}/comm").read_text().strip() == ".kscreenlocker_":
+                return int(child)
+        except FileNotFoundError:
+            continue
+    return None
+
+
+def guest(action):
+    assert Path(os.environ["XDG_RUNTIME_DIR"]).parent == Path.home()
+    assert os.environ["DBUS_SYSTEM_BUS_ADDRESS"] == "unix:path=" + str(
+        Path.home() / "no-bus"
+    )
+    assert "arlo/service.py" in (login.SHELL.parent / "ArloController.qml").read_text()
+    errors = []
+    with ExitStack() as stack:
+        s = Virtual(stack)
+
+        def drive():
+            try:
+                wait(lambda: s.ready)
+                assert rescue.request("--status") == "ready"
+                assert login.outputs(s.env)[0]["scale"] == 1.5
+                assert s.health() == s.env["SPACES_KWIN_HOME"]
+                assert not any(
+                    k in s.env
+                    for k in (
+                        "SPACES_NESTED",
+                        "SPACES_CHECK",
+                        "SPACES_FILES_FIXTURE",
+                        "SPACES_CONTROLS_FIXTURE",
+                        "SPACES_STUDIO",
+                    )
+                )
+                if action == "logout":
+                    launch(s)
+                    clipboard = sp.Popen(
+                        ["wl-copy", "--foreground", "isolation"], env=s.env
+                    )
+                    try:
+                        wait(
+                            lambda: (
+                                sp.run(
+                                    ["wl-paste", "-n"],
+                                    env=s.env,
+                                    timeout=2,
+                                    capture_output=True,
+                                ).stdout
+                                == b"isolation"
+                            ),
+                            3,
+                        )
+                    finally:
+                        login.stop(clipboard)
+                    print("PASS isolated clipboard round trip", flush=True)
+                    # A real terminal in the private guest, no user's command history.
+                    proof = s.root / "terminal"
+                    term = sp.Popen(["kgx", "--", "touch", str(proof)], env=s.env)
+                    try:
+                        wait(proof.exists, 10)
+                    finally:
+                        login.stop(term)
+                    print(
+                        "PASS terminal and validated application catalogue dispatch",
+                        flush=True,
+                    )
+                    (s.root / "sign-out").touch()
+                elif action == "lock":
+                    guard.lock(s.bus, s.kwin.pid)
+                    time.sleep(3)
+                    assert guard.locked(s.bus)
+                    first = greeter(s.kwin.pid)
+                    assert first, "Authentication surface exited"
+                    fd = os.pidfd_open(first)
+                    try:
+                        assert greeter(s.kwin.pid) == first
+                        signal.pidfd_send_signal(fd, signal.SIGKILL)
+                    finally:
+                        os.close(fd)
+                    for _ in range(35):
+                        assert guard.locked(s.bus)
+                        time.sleep(0.1)
+                    assert greeter(s.kwin.pid) not in (None, first)
+                    print(
+                        "PASS native greeter recovered while compositor remained locked",
+                        flush=True,
+                    )
+                    assert rescue.request("--exit") == "exiting"
+                elif action == "topology":
+                    guard.call(
+                        s.bus,
+                        guard.KWIN,
+                        "/VirtualDesktopManager",
+                        guard.KWIN + ".VirtualDesktopManager",
+                        "createDesktop",
+                        "(us)",
+                        1,
+                        "Home",
+                    )
+                    wait(lambda: guard.locked(s.bus), 4)
+                    assert not guard.desktop(s.bus)
+                    assert s.shell.poll() is None
+                    assert rescue.request("--exit") == "exiting"
+                elif action == "stall":
+                    os.kill(s.shell.pid, signal.SIGSTOP)
+                    os.kill(s.kwin.pid, signal.SIGSTOP)
+                    assert rescue.request("--exit") == "exiting"
+                elif action == "crash":
+                    s.shell.kill()
+                elif action == "compositor":
+                    s.kwin.kill()
+            except BaseException as exc:
+                errors.append(exc)
+                (s.root / "sign-out").touch()
+
+        worker = threading.Thread(target=drive, daemon=True)
+        if action == "startup":
+            login.SHELL = s.root / "missing.qml"
+        else:
+            worker.start()
+        try:
+            result = s.run()
+            assert result == 0 and action not in ("crash", "compositor", "startup")
+        except RuntimeError as exc:
+            if (
+                action not in ("crash", "compositor", "startup")
+                or (s.ready == (action == "startup"))
+                or "required service" not in str(exc)
+            ):
+                raise
+        if action != "startup":
+            worker.join(6)
+        assert not worker.is_alive()
+        if errors:
+            raise errors[0]
+    assert all(p.poll() is not None for p in s.clients)
+    assert not s.root.exists() and not Path(rescue.address()).exists()
+    print("PASS virtual login", action, "→ simulated greeter", flush=True)
+
+
+def check():
+    for action in (
+        "logout",
+        "lock",
+        "stall",
+        "crash",
+        "compositor",
+        "startup",
+        "topology",
+    ):
+        with tempfile.TemporaryDirectory(prefix="spaces-login-check-") as tmp:
+            env = {
+                k: v
+                for k, v in os.environ.items()
+                if k.startswith("SPACES_")
+                or k
+                in (
+                    "USER",
+                    "LOGNAME",
+                    "PATH",
+                    "LANG",
+                    "LOCALE_ARCHIVE",
+                    "GI_TYPELIB_PATH",
+                    "QML_IMPORT_PATH",
+                    "XKB_CONFIG_ROOT",
+                )
+            }
+            env.update(
+                HOME=tmp,
+                DBUS_SYSTEM_BUS_ADDRESS="unix:path=" + tmp + "/no-bus",
+                GTK_A11Y="none",
+                NO_AT_BRIDGE="1",
+                SPACES_CHECK="must-be-cleared",
+                SPACES_FILES_FIXTURE="1",
+                SPACES_CONTROLS_FIXTURE="1",
+                SPACES_STUDIO="1",
+            )
+            for key in (
+                "RUNTIME_DIR",
+                "STATE_HOME",
+                "CONFIG_HOME",
+                "DATA_HOME",
+                "CACHE_HOME",
+            ):
+                directory = Path(tmp) / key
+                directory.mkdir(mode=0o700)
+                env["XDG_" + key] = str(directory)
+            env["XDG_DATA_DIRS"] = env["XDG_DATA_HOME"]
+            sp.run(
+                [
+                    "dbus-run-session",
+                    "--config-file=" + str(Path(__file__).with_name("bus.conf")),
+                    "--",
+                    sys.executable,
+                    "-B",
+                    __file__,
+                    action,
+                ],
+                check=True,
+                env=env,
+                timeout=55,
+            )
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 1:
+        check()
+    else:
+        guest(sys.argv[1])

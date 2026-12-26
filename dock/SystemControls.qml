@@ -16,7 +16,10 @@ Process {
         running: service.watchHeadphones
         stdinEnabled: true
         stdout: SplitParser {
-            onRead: line => service.routeFailed = service.home && line === "failed"
+            onRead: line => {
+                service.routeFailed = service.home && line === "failed";
+                if (service.active && line === "unavailable") service.status = qsTr("Output no longer available");
+            }
         }
     }
     function retryAudio(): void {
@@ -32,7 +35,6 @@ Process {
         readings = {}; current = {}; routeFailed = false;
         wifiSummary = bluetoothSummary = "";
     }
-    readonly property bool presentable: ["wifi","bluetooth","audio","display"].every(k => !!readings[k+"State"]) || delayed
     property bool stopping: false
     property int serial: 0
     property int lastDisplay: 0
@@ -72,8 +74,10 @@ Process {
     function setBrightness(value: int): void { send("brightness", Math.max(1, value)); }
     function mute(): void { send("mute"); }
     function output(id: string): void {
-        if (headphones.running) headphones.write("manual\n");
-        send("output", id);
+        if (!active || stopping || !running || state("audio") !== "ready" || !outputs.some(s => s.id === id)) return;
+        status = "";
+        if (headphones.running) headphones.write(JSON.stringify({output:id}) + "\n");
+        else send("output", id);
     }
     function wifiPower(value: bool): void { send("wifi", value); }
     function scan(): void { send("scan"); }

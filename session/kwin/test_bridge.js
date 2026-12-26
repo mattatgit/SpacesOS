@@ -14,9 +14,10 @@ const workspace = {
     currentDesktopChanged:signal(), desktopsChanged:signal(), screensChanged:signal(),
     windowList:() => clients, raiseWindow() {}
 };
+const timers = [];
 const env = vm.createContext({
     workspace,
-    QTimer:class { constructor() { this.timeout = signal(); } start() {} },
+    QTimer:class { constructor() { this.timeout = signal(); timers.push(this); } start() { this.armed = true; } },
     callDBus(bus,path,iface,op,json) { if (op === "Report") state = JSON.parse(json); }
 });
 vm.runInContext(require("fs").readFileSync(__dirname+"/bridge.js","utf8"), env);
@@ -79,6 +80,47 @@ assert(workspace.activeWindow.dialog);
 workspace.activeWindow = {pid:100, normalWindow:true};
 command("returnFocus", {id:"first"});
 assert.equal(workspace.activeWindow, first);
+const timer = timers.find(t => t.interval === 35);
+function pendingRestore() {
+    workspace.activeWindow = first;
+    workspace.windowActivated.emit(first);
+    workspace.activeWindow = null;
+    workspace.currentDesktopChanged.emit();
+    assert(timer.armed && timer.singleShot);
+    timer.armed = false;
+}
+for (const visitor of [{dialog:true},{popupWindow:true},{normalWindow:true}]) {
+    pendingRestore();
+    workspace.activeWindow = visitor;
+    timer.timeout.emit();
+    assert.equal(workspace.activeWindow, visitor);
+    pendingRestore();
+    workspace.windowActivated.emit(visitor);
+    workspace.windowActivated.emit(null);
+    timer.timeout.emit();
+    assert.equal(workspace.activeWindow, null);
+}
+pendingRestore();
+workspace.windowAdded.emit({popupWindow:true});
+timer.timeout.emit();
+assert.equal(workspace.activeWindow,null);
+pendingRestore();
+command("background");
+timer.timeout.emit();
+assert.equal(workspace.activeWindow,null);
+pendingRestore();
+workspace.currentDesktop = shared;
+timer.timeout.emit();
+assert.equal(workspace.activeWindow,null);
+workspace.currentDesktop = home;
+pendingRestore();
+first.minimized = true;
+timer.timeout.emit();
+assert.equal(workspace.activeWindow,null);
+first.minimized = false;
+pendingRestore();
+timer.timeout.emit();
+assert.equal(workspace.activeWindow,first);
 const second = add("second");
 assert.equal(state.focused,"second");
 assert(state.windows.every(w => w.ambiguous && w.space==="home"));

@@ -20,10 +20,19 @@ ShellRoot {
                 dock.step(direction === "Right" ? 1 : -1);
         }
     }
+    IpcHandler {
+        target: "loginHealth"
+        function status(): string {
+            if (!desktop.kwinLogin || !desktop.personal || !desktop.firstFrameReady
+                || !desktop.catalogue.ready || !desktop.arlo.online || !bar.visible || !dock.visible
+                || !wallpaper.width || !wallpaper.height) return "starting";
+            return "ready";
+        }
+    }
     WorkspaceBridge { desktop: desktop }
     Loader {
         id: checks
-        active: desktop.kwin && !!Quickshell.env("SPACES_CHECK")
+        active: desktop.kwin && !desktop.kwinLogin && !!Quickshell.env("SPACES_CHECK")
         sourceComponent: CandidateChecks { stateRef: desktop; menu: appMenu; barRef: bar; viewRef: dock }
     }
     Loader {
@@ -31,7 +40,7 @@ ShellRoot {
         sourceComponent: Materials { studio: desktop.library }
     }
     Loader {
-        active: desktop.kwin && Quickshell.env("SPACES_STUDIO") === "1"
+        active: desktop.kwin && !desktop.kwinLogin && Quickshell.env("SPACES_STUDIO") === "1"
         sourceComponent: IpcHandler {
             target: "studio"
             function open(): string {
@@ -159,14 +168,14 @@ ShellRoot {
         anchors { top: true; right: true }
         margins { top: 64; right: 16 }
         id: shelf
-        readonly property bool sample: desktop.kwin && desktop.personal && desktop.library.editorOpen && desktop.library.role.startsWith("panel.")
+        readonly property bool sample: desktop.kwin && !desktop.kwinLogin && desktop.personal && desktop.library.editorOpen && desktop.library.role.startsWith("panel.")
         implicitWidth: sample ? Math.min(408,wallpaper.width - 32) : desktop.arloOpen
             ? Math.min(408, Math.max(300, (wallpaper.width - dock.currentDock.width) / 2 - 32))
             : Math.min(408, wallpaper.width - 32)
         implicitHeight: Math.min(1128, Math.max(1, wallpaper.height - 80 - desktop.profile))
         property Region panelGlass: Region {
             Region { item: shelf.sample ? samples.chat : sidebar.chatTarget; radius: shelf.sample ? samples.chat.paint?.radius ?? 16 : 16 }
-            Region { item: shelf.sample ? samples.files : sidebar.filesTarget; radius: shelf.sample ? samples.files.paint?.radius ?? 16 : 16 }
+            Region { item: shelf.sample ? samples.files : sidebar.filesTarget; radius: shelf.sample ? samples.files.paint?.radius ?? 16 : sidebar.surface?.radius ?? 16 }
         }
         BackgroundEffect.blurRegion: desktop.materials?.live ? panelGlass : null
         mask: Region {
@@ -218,10 +227,14 @@ ShellRoot {
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.namespace: "spaces-quick-settings"
         WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-        property Region quickGlass: Region { item: quickCard; radius: 8 }
+        WlrLayershell.keyboardFocus: sample ? WlrKeyboardFocus.None : WlrKeyboardFocus.Exclusive
+        readonly property bool sample: desktop.kwin && desktop.personal && desktop.library.editorOpen && desktop.library.role === "quick" && !desktop.quickOpen
+        property Region quickGlass: Region { item: quickCard; radius: quickCard.item?.radius ?? 8 }
         BackgroundEffect.blurRegion: desktop.materials?.live ? quickGlass : null
-        visible: desktop.quickOpen && desktop.controlsAvailable && desktop.controls.presentable
+        visible: sample || (desktop.quickOpen && desktop.controlsAvailable)
+        // A study must never intercept input destined for the editor.
+        property Region previewMask: Region { width: 0; height: 0 }
+        mask: sample ? previewMask : null
         color: "transparent"
         MouseArea {
             anchors.fill: parent

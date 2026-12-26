@@ -9,6 +9,7 @@ Item {
     required property bool list
     property string collection: files.section
     property bool keyboard: false
+    property color shelfInk: "#171717"
     readonly property bool showStar: hover.hovered || keyboard || star.visualFocus || star.pressed
     HoverHandler { id: hover }
     readonly property bool favourite: files.starred(row)
@@ -69,14 +70,14 @@ Item {
         spacing: 3
         Text {
             width: parent.width
-            color: "#171717"; text: tile.row.name; textFormat: Text.PlainText
+            color: tile.list ? "#171717" : tile.shelfInk; text: tile.row.name; textFormat: Text.PlainText
             elide: Text.ElideMiddle; font.family: tile.family; font.pixelSize: tile.compact ? 12 : 14
             font.weight: tile.selected ? Font.DemiBold : Font.Medium
             horizontalAlignment: tile.list ? Text.AlignLeft : Text.AlignHCenter
         }
         Text {
             width: parent.width
-            color: "#727872"; text: tile.detail; textFormat: Text.PlainText
+            color: tile.compact && !tile.list ? Qt.alpha(tile.shelfInk,0.8) : "#727872"; text: tile.detail; textFormat: Text.PlainText
             elide: Text.ElideRight; font.family: tile.family; font.pixelSize: tile.compact ? 10 : 11
             horizontalAlignment: tile.list ? Text.AlignLeft : Text.AlignHCenter
         }

@@ -6,14 +6,15 @@ import "PersonalTools.js" as Tools
 Process {
     id: catalogue
     required property DesktopState desktop
+    readonly property bool studies: desktop.kwin && !desktop.kwinLogin
     // Launch keys for the private adapter, never desktop files on the host.
     readonly property var examples: [
         { id:"org.spacesos.Notes", name:"Notes", icon:"text-x-generic", categories:["TextEditor"] },
         { id:"terminal", name:"Terminal study", icon:"text-x-script", categories:["Utility"] },
         { id:"colour", name:"Colour study", icon:"image-x-generic", categories:["Graphics"] }
     ]
-    readonly property var defaults: desktop.kwin ? examples.map(e => e.id) : Tools.homeDefaults(installed, desktop.loginSession)
-    property var snapshot: desktop.kwin ? { entries: examples, revision: "studies-1" } : { entries: [], revision: "" }
+    readonly property var defaults: studies ? examples.map(e => e.id) : Tools.homeDefaults(installed, desktop.loginSession)
+    property var snapshot: studies ? { entries: examples, revision: "studies-1" } : { entries: [], revision: "" }
     readonly property var installed: desktop.personal
         ? Tools.installed(snapshot.entries, desktop.loginSession) : []
     // Home defaults are local to this user. An explicit empty order is valid.
@@ -35,9 +36,9 @@ Process {
     readonly property bool ready: !!snapshot.revision
     command: ["gjs", Quickshell.shellPath("../session/catalogue.js")]
     stdinEnabled: true
-    running: !desktop.kwin && desktop.personal && desktop.initialized
+    running: !studies && desktop.personal && desktop.initialized
     function retry(): void {
-        if (!desktop.kwin && desktop.personal && !running) running = Qt.binding(() => desktop.personal && desktop.initialized);
+        if (!studies && desktop.personal && !running) running = Qt.binding(() => desktop.personal && desktop.initialized);
     }
     function commit(token, id, remove, before) {
         if (!desktop.personal || !ready || !desktop.arlo.online || token !== editToken

@@ -103,7 +103,10 @@ Rectangle {
                 else systemMenu.present(mark);
             }
 
-            readonly property var workspaceActions: [
+            readonly property var workspaceActions: bar.desktop.kwinLogin ? [
+                [qsTr("Focus Dock"), "dock"], [qsTr("Trackpad…"), "trackpad"],
+                [qsTr("Sound"), "audio"], [qsTr("Battery"), "battery"]
+            ] : [
                 [qsTr("Show Overview"), "overview", bar.desktop.navigation.inside],
                 [qsTr("Open Notes"), "notes", bar.desktop.personal || (bar.desktop.kwin && bar.desktop.navigation.inside)],
                 [bar.desktop.kwin ? qsTr("Colour study") : qsTr("Open Icon Browser"), "icons", bar.desktop.personal]
@@ -153,7 +156,11 @@ Rectangle {
                 onClosed: bar.rememberDismissal(mark)
                 font: menuType.row
                 width: bar.desktop.kwin ? 222 : bar.desktop.loginSession ? 128 : 160
-                entries: bar.desktop.loginSession ? [
+                entries: bar.desktop.kwinLogin ? [
+                    [qsTr("About Spaces"), "about"], [qsTr("Settings"), "settings"],
+                    [qsTr("Lock Screen"), "lock"], [qsTr("Sleep"), "suspend"],
+                    [qsTr("Sign out"), "exit"]
+                ] : bar.desktop.loginSession ? [
                     [qsTr("About Spaces"), "about"],
                     [qsTr("Settings"), "settings"], [qsTr("Sleep"), "suspend"],
                     [qsTr("Restart"), "reboot"], [qsTr("Sign out"), "exit"],
@@ -243,6 +250,7 @@ Rectangle {
                     padding: 12
                     text: bar.desktop.independent && !bar.desktop.loginSession && !bar.desktop.kwin
                         ? qsTr("Spaces menu → %1 closes this test desktop.\nDrag a dock divider to resize.").arg(bar.desktop.returnLabel)
+                        : bar.desktop.kwinLogin ? qsTr("Home only. Use Settings → Focus Dock for keyboard navigation.\nUse Sign out to return to the login screen.")
                         : bar.desktop.kwin ? qsTr("Use Focus Dock in the Spaces menu, then the arrow keys.\nEscape dismisses the current view.\nReturn to Spaces exits the candidate.")
                         : bar.desktop.independent ? qsTr("Drag a title bar or hold Super and drag anywhere in a window.\nDrag a window corner to resize.\nSuper + Shift + Esc ends the session.")
                         : qsTr("F11 toggles fullscreen.\nCtrl + Q quits Spaces.\nDrag a dock divider to resize.")

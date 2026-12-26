@@ -147,6 +147,12 @@ def tune(env, call, until, active, place, press, capture, move):
     call("preview", mode="Opaque")
     capture("opaque")
     call("preview", mode="Live")
+    call("choose", role="quick")
+    assert call()["key"].startswith("quick.")
+    call("edit", field="opacity", value=72)
+    capture("quick-role")
+    call("choose", role="dock")
+    assert call("lighter")["opacity"] == 14
     for app in ("colour", "org.spacesos.Notes", "terminal"):
         if app != "colour":
             call("launch", app=app)
@@ -173,6 +179,7 @@ def tune(env, call, until, active, place, press, capture, move):
             capture(f"{app}-rows-{size}")
         call("close", id=client["id"])
         until(lambda s: all(w["id"] != client["id"] for w in s["state"]["windows"]))
+    call("revert")
     call("backdrop", color="")
     print("PASS colour, Notes and scrolling VTE behind each live size", flush=True)
     call("choose", role="dock")

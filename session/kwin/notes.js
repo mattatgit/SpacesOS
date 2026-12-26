@@ -40,12 +40,15 @@ Gio.bus_own_name_on_connection(bus, "org.spacesos.Notes.p"+pid, Gio.BusNameOwner
 const header = new Gtk.HeaderBar({title:"Notes", show_close_button:false, height_request:40});
 window.set_titlebar(header);
 const css = new Gtk.CssProvider();
-css.load_from_data("headerbar { min-height: 40px; padding: 0 8px; background: #fafafa; color:#171717; } headerbar button { border: none; padding:0; margin:0; min-width:20px; min-height:24px; background:none; box-shadow:none; } headerbar button:hover { background:#d5d5d5; }");
+css.load_from_data(`* { font-family: "Inter Tight"; font-size:14px; }
+headerbar .title { font-weight:600; }
+headerbar.folded { border-bottom-width:0; box-shadow:none; border-radius:10px; }
+headerbar { min-height: 40px; padding: 0 8px; background: #fafafa; color:#171717; } headerbar button { border: none; padding:0; margin:0; min-width:20px; min-height:24px; background:none; box-shadow:none; } headerbar button:hover { background:#d5d5d5; }`);
 Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
 const controls = new Gtk.Box({spacing:0});
 header.pack_start(controls);
 function button(icon, name, fn) {
-    const b = new Gtk.Button({tooltip_text:name, valign:Gtk.Align.CENTER});
+    const b = new Gtk.Button({tooltip_text:name, focus_on_click:false, valign:Gtk.Align.CENTER});
     b.add(Gtk.Image.new_from_pixbuf(imports.gi.Rsvg.Handle.new_from_file(GLib.path_get_dirname(System.programPath)+"/../window-controls/light-"+icon+".svg").get_pixbuf()));
     b.connect("clicked",fn);
     controls.pack_start(b,false,false,0);
@@ -63,6 +66,8 @@ const fold = button("fold","Fold", () => {
         editor.hide();
         window.resize(previous[0],1);
     }
+    if (previous) header.get_style_context().add_class("folded");
+    else header.get_style_context().remove_class("folded");
     expand.sensitive=!previous;
     fold.tooltip_text=previous ? "Unfold" : "Fold";
 });
@@ -94,6 +99,12 @@ button("close","Close", () => window.close());
 window.connect("destroy", () => Gtk.main_quit());
 GLib.timeout_add(GLib.PRIORITY_DEFAULT, Number(GLib.getenv("SPACES_NOTE_DELAY")||1), () => {
     window.show_all();
+    if (GLib.getenv("SPACES_CHECK")) {
+        const layout = editor.create_pango_layout("Notes");
+        const run = layout.get_iter().get_run_readonly();
+        const family = run.item.analysis.font.describe().get_family();
+        GLib.file_set_contents(GLib.get_user_runtime_dir()+"/font-"+pid, family);
+    }
     return GLib.SOURCE_REMOVE;
 });
 Gtk.main();

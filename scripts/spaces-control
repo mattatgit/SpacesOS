@@ -1,7 +1,25 @@
 #!/usr/bin/env bash
 set -euo pipefail
 # Power and authentication actions belong exclusively to a real Spaces login.
-[[ ${SPACES_SESSION_MODE:-} == login && ${XDG_CURRENT_DESKTOP:-} == Spaces ]] || exit 1
+[[ ${SPACES_SESSION_MODE:-} == login && -z ${SPACES_NESTED:-} ]] || exit 1
+if [[ ${XDG_CURRENT_DESKTOP:-} == SpacesKWin && ${SPACES_KWIN:-} == 1 ]]; then
+    case "${1:-}" in
+        lock|suspend)
+            python3 -B "$(dirname -- "${BASH_SOURCE[0]}")/../session/kwin/guard.py" || {
+                notify-send --urgency=critical "Lock unavailable" "Stay with your computer and sign out."
+                exit 1
+            }
+            if [[ $1 == suspend ]]; then exec systemctl suspend; fi
+            exit 0 ;;
+        logout)
+            zenity --question --title="Sign out" --text="Save your work before continuing." --ok-label="Sign out" || exit 0
+            exec touch "${SPACES_LOGIN_RUNTIME:?}/sign-out" ;;
+        audio|battery|wifi|bluetooth|volume-up|volume-down|mute|brighter|dimmer) ;;
+        *) exit 2 ;;
+    esac
+else
+    [[ ${XDG_CURRENT_DESKTOP:-} == Spaces ]] || exit 1
+fi
 control=$(dirname -- "${BASH_SOURCE[0]}")/../session/lock/control.py
 # A held key must not accumulate blocked wpctl processes during recovery.
 audio_key() {

@@ -52,6 +52,23 @@ class TestPresets(unittest.TestCase):
             self.assertEqual(request(root, dict(op="load", name="A"))["data"], draft)
             self.assertEqual(broken.read_bytes(), b"{")
 
+    def test_legacy_collection_is_read_without_rewriting(self):
+        old = copy.deepcopy(DEFAULTS)
+        for key in ("quick.dark", "quick.light"):
+            del old["roles"][key]
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "presets/Original.json"
+            path.parent.mkdir()
+            path.write_text(json.dumps(old))
+            self.assertEqual(
+                request(Path(tmp), dict(op="load", name="Original"))["data"], DEFAULTS
+            )
+            self.assertEqual(json.loads(path.read_text()), old)
+            del old["roles"]["bar.dark"]
+            path.write_text(json.dumps(old))
+            with self.assertRaises(ValueError):
+                request(Path(tmp), dict(op="load", name="Original"))
+
     def test_explicit_round_trip(self):
         example = json.loads(Path(__file__).with_name("Graphite.json").read_text())
         with TemporaryDirectory() as tmp:

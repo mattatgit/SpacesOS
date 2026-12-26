@@ -11,6 +11,14 @@ DockState {
     }
     property bool independent: false
     readonly property bool kwin: independent && Quickshell.env("SPACES_KWIN") === "1"
+    readonly property bool kwinLogin: kwin && loginSession
+    readonly property bool oneOutput: !kwinLogin || Quickshell.screens.length === 1
+    onOneOutputChanged: if (kwinLogin && initialized) {
+        workspaceConfirmed = oneOutput && !!Quickshell.env("SPACES_KWIN_HOME");
+        arlo.opened = sidebarOpen = quickOpen = spacesOpen = toolsOpen = false;
+        managerMode = "";
+    }
+    navigation.homeOnly: kwinLogin
     readonly property KWinBridge compositor: KWinBridge { desktop: desktop }
     readonly property MaterialLibrary library: MaterialLibrary { desktop: desktop }
     materials: kwin ? library : null
@@ -77,7 +85,7 @@ DockState {
     onFilesRequested: openManager("files")
     function iconFor(entry) {
         if (entry.id === "org.spacesos.Materials") return Qt.resolvedUrl("assets/materials.svg");
-        if (kwin) return "file://" + Quickshell.env("SPACES_CURSOR_PATH") + "/Adwaita/scalable/mimetypes/" + entry.icon + ".svg";
+        if (kwin && !kwinLogin) return "file://" + Quickshell.env("SPACES_CURSOR_PATH") + "/Adwaita/scalable/mimetypes/" + entry.icon + ".svg";
         if (entry.inkpad) return Qt.resolvedUrl("assets/menu-spaces.svg");
         if (entry.icon.startsWith("/")) return "file://" + entry.icon.split("/").map(encodeURIComponent).join("/");
         if (Quickshell.hasThemeIcon(entry.icon)) return Quickshell.iconPath(entry.icon);
@@ -91,7 +99,12 @@ DockState {
         if (!catalogue.installed.some(app => app.id === desktopId)
                 && !(desktopId === "chatgpt" && loginSession)) return;
         managerMode = "";
-        if (kwin) { toolsOpen = false; compositor.launch(desktopId); }
+        if (kwinLogin) {
+            toolsOpen = false;
+            if (desktopId === "org.spacesos.Materials") library.showEditor();
+            else if (desktopId === "chatgpt") chatClient.present();
+            else catalogue.launch(desktopId);
+        } else if (kwin) { toolsOpen = false; compositor.launch(desktopId); }
         else if (desktopId === "org.spacesos.Materials") {
             toolsOpen = false;
             studio.present();
@@ -114,7 +127,7 @@ DockState {
     readonly property bool charging: simulatedControls || !!indicators.item?.charging
     readonly property bool controlsAvailable: personal && independent && (loginSession || simulatedControls)
     readonly property SystemControls controls: SystemControls {
-        active: desktop.quickOpen && desktop.controlsAvailable
+        active: desktop.controlsAvailable && (desktop.quickOpen || (desktop.kwin && desktop.library.editorOpen && desktop.library.role === "quick"))
         home: desktop.controlsAvailable
         watchHeadphones: desktop.loginSession && !desktop.simulatedControls && desktop.controlsAvailable
         onVolumeChanged: if (desktop.simulatedControls && volume >= 0) desktop.sampleVolume = volume
@@ -147,7 +160,7 @@ DockState {
     arloUnavailable: independent && !workspaceConfirmed && navigation.inside
         ? qsTr("Waiting for the desktop. Select Home to retry.") : qsTr("Switch to Home to use Arlo")
     arlo: ArloController {
-        loginSession: desktop.loginSession
+        loginSession: desktop.loginSession && !desktop.kwinLogin
         personal: desktop.personal
         onHeightConfirmed: height => desktop.profile = height
     }
@@ -169,6 +182,7 @@ DockState {
     readonly property Connections persistence: Connections {
         target: desktop.navigation
         function onEntered(spaceId: string): void {
+            if (desktop.kwinLogin) return;
             desktop.remember(spaceId);
             desktop.preferences.setValue("activeSpace", spaceId);
             desktop.preferences.sync();
@@ -180,12 +194,19 @@ DockState {
             const ids = JSON.parse(preferences.value("recents", "[]"));
             if (Array.isArray(ids)) recentIds = ids.filter(id => navigation.spaces.some(space => space.id === id));
         } catch (_) { recentIds = []; }
-        navigation.compositorManaged = independent;
+        navigation.compositorManaged = independent && !kwinLogin;
+        if (kwinLogin) {
+            // The supervisor confirmed one desktop by compositor UUID before mapping.
+            workspaceConfirmed = oneOutput && !!Quickshell.env("SPACES_KWIN_HOME");
+            navigation.restore("home");
+        }
         initialized = true;
-        remember(navigation.activeSpace.id);
+        if (!kwinLogin) remember(navigation.activeSpace.id);
+        else recentIds = ["home"];
         binFull = Quickshell.env("SPACES_DOCK_START_BIN") !== "empty";
     }
     function showOverview(): void {
+        if (kwinLogin) return;
         spacesOpen = false;
         toolsOpen = false;
         sidebarOpen = false;

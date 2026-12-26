@@ -1,12 +1,13 @@
 """Home-only BlueZ connection events. No discovery, stored identifiers or pairing."""
 
+import json
 import os
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 
-from system_controls import A2DP_SINK, DEVICE, Gio, GioUnix, GLib, outputs, run
+from system_controls import A2DP_SINK, DEVICE, Gio, GioUnix, GLib, adjust, outputs, run
 
 
 def eligible(props):
@@ -19,9 +20,14 @@ def eligible(props):
 
 def route(path, stopped, device, connect):
     """One bounded negotiation per connection. Ordinary links follow the default."""
+
+    def current():
+        # A synchronous BlueZ read can outlive a disconnect or a manual choice.
+        return not stopped.is_set() and eligible(device(path)) and not stopped.is_set()
+
     requested = False
     for delay in (1.4, 1.2, 3.0):
-        if stopped.wait(delay) or not eligible(device(path)):
+        if stopped.wait(delay) or not current():
             return False
         try:
             sinks = outputs()
@@ -32,7 +38,7 @@ def route(path, stopped, device, connect):
                 and path.endswith("/dev_" + s["device"])
                 and s.get("stereo", True)
             ]
-            if stopped.is_set() or not eligible(device(path)):
+            if not current():
                 return False
             if len(matches) == 1:
                 sink = matches[0]
@@ -40,7 +46,7 @@ def route(path, stopped, device, connect):
                     # Recheck the server cookie and node identity just before writing.
                     if not any(s["id"] == sink["id"] for s in outputs()):
                         continue
-                    if stopped.is_set() or not eligible(device(path)):
+                    if not current():
                         return False
                     run("wpctl", "set-default", sink["node"])
                 return True
@@ -144,6 +150,23 @@ class Monitor:
         self.path = self.pending = None
         print("clear", flush=True)
 
+    def manual(self, token):
+        # One queue for *all* default writes. Even a wpctl command already
+        # executing must complete before this newer choice takes effect.
+        self.cancel()
+        job = self.pool.submit(self.select, token)
+        job.add_done_callback(lambda done: GLib.idle_add(self.selected, done))
+        self.selection = job
+
+    @staticmethod
+    def select(token):
+        adjust("output", token, outputs())
+
+    def selected(self, job):
+        if job is self.selection and job.exception():
+            print("unavailable", flush=True)
+        return False
+
     def start(self, path):
         self.cancel()
         self.path = path
@@ -165,7 +188,7 @@ class Monitor:
 def main():
     if (
         os.getenv("SPACES_SESSION_MODE") != "login"
-        or os.getenv("XDG_CURRENT_DESKTOP") != "Spaces"
+        or os.getenv("XDG_CURRENT_DESKTOP") not in ("Spaces", "SpacesKWin")
         or os.getenv("SPACES_NESTED")
         or os.getenv("SPACES_CONTROLS_FIXTURE")
     ):
@@ -181,8 +204,13 @@ def main():
                 monitor.cancelled.set()
             loop.quit()
             return
-        if line == "manual":
-            monitor.cancel()
+        if line.startswith("{"):
+            try:
+                token = json.loads(line).get("output")
+                if isinstance(token, str) and token:
+                    monitor.manual(token)
+            except ValueError:
+                pass
         elif line == "retry" and monitor.path in monitor.connected:
             monitor.start(monitor.path)
         source.read_line_async(GLib.PRIORITY_DEFAULT, None, receive)
