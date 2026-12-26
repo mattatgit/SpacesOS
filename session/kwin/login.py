@@ -26,6 +26,8 @@ slideEnabled=false
 screencastEnabled=false
 screenshotEnabled=false
 eisEnabled=false
+[Effect-overview]
+BorderActivate=
 [Effect-blur]
 BlurStrength=6
 Saturation=114

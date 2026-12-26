@@ -313,6 +313,45 @@ def exercise(out, env, outer, click, path):
 
         exercise_icons(out, outer, click, call, until)
         return
+    if env["SPACES_CHECK"] == "--check-corner":
+        from pointer import virtual_keyboard
+
+        key = virtual_keyboard(runtime.parent / "outer", outer["WAYLAND_DISPLAY"])
+
+        def frame():
+            data = sp.check_output(["grim", "-t", "ppm", "-"], env=outer, timeout=5)
+            pixels = data.split(b"\n", 3)[-1]
+            assert len(pixels) == 1920 * 1200 * 3
+            # Include the entire corner but exclude the clock and the dock.
+            # grim omits the pointer. A glow or overview changes these pixels.
+            return b"".join(pixels[row * 5760 : row * 5760 + 840] for row in range(400))
+
+        time.sleep(0.6)
+        click.position(620, 480)
+        time.sleep(0.35)
+        baseline = frame()
+        for attempt in range(3):
+            click.position(160, 160)
+            time.sleep(0.15)
+            for pos in (48, 8, 1, 0, 0, 0):
+                click.position(pos, pos)
+                time.sleep(0.06)
+            for delay in (0.06, 0.55):
+                time.sleep(delay)
+                assert frame() == baseline, "Corner changed the wallpaper"
+            click.state(1)
+            time.sleep(0.04)
+            click.state(0)
+            time.sleep(0.4)
+            assert frame() == baseline and not call()["mark"]
+            press(32, 24)
+            until(lambda s: s["mark"])
+            key("Escape")
+            until(lambda s: not s["mark"])
+            time.sleep(0.35)
+        print("PASS three approaches, dwell, unchanged wallpaper and first-click Spaces menu")
+        return
+
     if env["SPACES_CHECK"] == "--check-dock":
         from pointer import virtual_keyboard
 
