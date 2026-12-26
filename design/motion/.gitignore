@@ -1,0 +1,14 @@
+# Source only. Review generated files privately before changing this policy.
+*.blend*
+*.png
+*.jpg
+*.mp4
+*.webm
+*.gif
+*.zip
+*.exr
+*.webp
+__pycache__/
+Hover.html
+frames/
+renders/

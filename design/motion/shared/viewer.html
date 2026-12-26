@@ -1,0 +1,42 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Arlo · Subtle smile</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#191b20;color:#f5f5f7;font:15px/1.5 system-ui,sans-serif}main{width:min(94%,860px);margin:auto;padding:5vh 0}header,footer,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid #35383e;padding:0 0 16px}h1{font-size:26px;font-weight:550;letter-spacing:-1px;margin:0}small,footer,span{color:#b8b9c1}small{font-size:13px}button{background:transparent;color:#b9bdc8;border:0;padding:8px 14px;font:inherit;border-radius:10px;cursor:pointer}button[aria-pressed=true]{background:#454852;color:white}button:focus-visible{outline:2px solid #ffb94e}button:hover{color:white}section{display:grid;place-items:center;min-height:min(56vh,490px);margin:12px 0;background:radial-gradient(ellipse at center,#31353f,#22252b);border-radius:22px}#target{width:min(85vw,50vh,460px);aspect-ratio:1;padding:0;display:grid;place-items:center;touch-action:none;cursor:default}img{width:100%;display:block;pointer-events:none;user-select:none}.line{margin-top:20px}nav{display:flex;gap:3px;padding:4px;background:#24272e;border-radius:14px;font-size:14px}footer{font-size:13px;margin:25px 0 0;border-top:1px solid #35383e;padding-top:18px}#play{color:#ffe4b9;background:#433325}p{margin:0}@media(max-width:560px){.line{align-items:start;flex-direction:column}button{padding:7px 11px}header small{display:none}}
+</style><main>
+<header><h1>Arlo <small> &nbsp; / &nbsp; Dock hover</small></h1><button id="play">Play once</button></header>
+<section><button id="target" aria-label="Hover, or hold Space or touch to animate Arlo"><img alt="Arlo with concentric orange and pink eye rings" id="hero" draggable="false"></button></section>
+<div class="line"><span>Eye light on hover</span><nav id="mode"><button aria-pressed="true">One cycle</button><button aria-pressed="false">While hovered</button></nav></div>
+<div class="line"><span>View at 150% scaling</span><nav id="size"><button aria-pressed="true">Detail</button><button aria-pressed="false">56 / 64 px dock</button><button aria-pressed="false">80 px dock</button></nav></div>
+<footer><p>Hover over Arlo, press and hold on touch, or hold Space.</p><p id="status" aria-live="polite">Loading</p></footer>
+</main><script>
+const frames=FRAMES.map(src=>{const a=new Image();a.src=src;return a}),$=id=>document.getElementById(id);
+const hero=$('hero'),target=$('target'),reduced=matchMedia('(prefers-reduced-motion: reduce)');
+let phase=0,held=false,repeat=false,last=0,raf=0,timer=0,auto=0,view=0,drawn=-1;
+function index(p){return Math.round(p<=29?p:p<=31?29:60-p)}
+function draw(){const n=index(phase);if(n!==drawn){hero.src=frames[n].src;drawn=n}}
+function tick(now){
+ const dt=Math.max(0,Math.min(55,now-last));last=now;
+ if(held){phase+=dt*.03;if(phase>=43)phase=repeat?17+(phase-43)%26:43}
+ else {phase=Math.max(0,phase-dt*.055)}
+ draw();raf=(held?(repeat||phase<43):phase>0)?requestAnimationFrame(tick):0
+}
+function set(v){
+ held=v;
+ if(reduced.matches){cancelAnimationFrame(raf);raf=0;phase=v?43:0;draw();return}
+ if(!v&&phase>29)phase=60-Math.max(31,phase);
+ if(!raf){last=performance.now();raf=requestAnimationFrame(tick)}
+}
+function enter(){clearTimeout(auto);clearTimeout(timer);timer=setTimeout(()=>set(true),phase?0:60)}
+function leave(){clearTimeout(timer);clearTimeout(auto);set(false)}
+function options(id,cb){const buttons=[...$(id).querySelectorAll('button')];buttons.forEach((b,i)=>b.onclick=()=>{buttons.forEach(x=>x.setAttribute('aria-pressed',String(x===b)));cb(i)})}
+options('size',i=>{view=i;resize()});
+function resize(){let w=view?[0,60,72][view]/devicePixelRatio+'px':'';target.style.width=w;target.style.minWidth=view?'48px':'';hero.style.width=w}
+window.onresize=resize;
+options('mode',i=>{repeat=!!i;if(held)set(true)});
+target.onpointerenter=e=>{if(e.pointerType!=='touch')enter()};target.onpointerleave=leave;
+target.onpointerdown=e=>{if(e.pointerType==='touch')enter()};target.onpointerup=e=>{if(e.pointerType==='touch')leave()};target.onpointercancel=leave;
+window.onkeydown=e=>{if(e.code==='Space'&&!e.repeat&&(!e.target.closest('button')||e.target===target)){e.preventDefault();enter()}};
+window.onkeyup=e=>{if(e.code==='Space')leave()};window.onblur=leave;
+$('play').onclick=()=>{clearTimeout(auto);clearTimeout(timer);phase=0;draw();set(true);auto=setTimeout(leave,repeat?1450:1950)};
+reduced.onchange=()=>set(held);draw();
+Promise.all(frames.map(f=>f.decode())).then(()=>{$('status').textContent=reduced.matches?'Reduced motion':'Ready'}).catch(()=>{$('status').textContent='Could not load a frame'});
+</script></html>
