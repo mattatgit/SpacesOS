@@ -194,6 +194,7 @@ FloatingWindow {
             }
             Item { visible: lighter.visible; Layout.fillWidth: true }
             Chip {
+                visible: !studio.desktop.kwinLogin
                 text: qsTr("Scene…")
                 onClicked: scenes.open()
                 Menu {
@@ -210,7 +211,7 @@ FloatingWindow {
                     MenuItem { text: qsTr("80 px dock"); onTriggered: studio.desktop.setProfile(80) }
                 }
             }
-            Chip { text: qsTr("Sample reply"); onClicked: studio.sample() }
+            Chip { visible: !studio.desktop.kwinLogin; text: qsTr("Sample reply"); onClicked: studio.sample() }
         }
         Rectangle { Layout.fillWidth: true; height: 1; color: "#dddde5" }
         Flickable {
@@ -225,13 +226,14 @@ FloatingWindow {
                 enabled: editor.editable
                 Hint {
                     text: !studio.available ? qsTr("Effects unavailable. Using opaque colours until the next launch.")
+                        : studio.desktop.kwinLogin ? qsTr("Global blur is fixed in this login. Surface edits are live.")
                         : studio.role === "menu" ? qsTr("Native popups use an opaque backing. Open the Spaces menu to compare.")
                         : studio.role === "widget" ? qsTr("Light sample only. The dark design is pending.")
                         : qsTr("KWin applies one blur and saturation to all live regions.")
                 }
                 Section { text: qsTr("Compositor  ·  global") }
-                Adjustment { label: qsTr("Blur step"); field: "strength"; global: true; enabled: studio.live }
-                Adjustment { label: qsTr("Saturation %"); field: "saturation"; global: true; enabled: studio.live }
+                Adjustment { label: qsTr("Blur step"); field: "strength"; global: true; enabled: studio.live && !studio.desktop.kwinLogin }
+                Adjustment { label: qsTr("Saturation %"); field: "saturation"; global: true; enabled: studio.live && !studio.desktop.kwinLogin }
                 Adjustment { label: qsTr("Luminosity"); field: "luminosity"; enabled: false }
                 Hint { text: qsTr("KWin has no scene luminosity control. Blur steps are not pixels.") }
                 Section { text: qsTr("Surface  ·  per region") }

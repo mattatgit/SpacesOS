@@ -94,7 +94,7 @@ QtObject {
         }
     }
     function sample(): void {
-        if (!desktop.personal || !desktop.arlo.connected) return;
+        if (desktop.kwinLogin || !desktop.personal || !desktop.arlo.connected) return;
         role = "arlo";
         widget = desktop.sidebarOpen = false;
         desktop.spacesOpen = desktop.toolsOpen = false;

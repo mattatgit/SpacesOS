@@ -188,7 +188,7 @@ class Monitor:
 def main():
     if (
         os.getenv("SPACES_SESSION_MODE") != "login"
-        or os.getenv("XDG_CURRENT_DESKTOP") != "Spaces"
+        or os.getenv("XDG_CURRENT_DESKTOP") not in ("Spaces", "SpacesKWin")
         or os.getenv("SPACES_NESTED")
         or os.getenv("SPACES_CONTROLS_FIXTURE")
     ):

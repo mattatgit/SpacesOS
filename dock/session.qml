@@ -20,10 +20,19 @@ ShellRoot {
                 dock.step(direction === "Right" ? 1 : -1);
         }
     }
+    IpcHandler {
+        target: "loginHealth"
+        function status(): string {
+            if (!desktop.kwinLogin || !desktop.personal || !desktop.firstFrameReady
+                || !desktop.catalogue.ready || !desktop.arlo.online || !bar.visible || !dock.visible
+                || !wallpaper.width || !wallpaper.height) return "starting";
+            return "ready";
+        }
+    }
     WorkspaceBridge { desktop: desktop }
     Loader {
         id: checks
-        active: desktop.kwin && !!Quickshell.env("SPACES_CHECK")
+        active: desktop.kwin && !desktop.kwinLogin && !!Quickshell.env("SPACES_CHECK")
         sourceComponent: CandidateChecks { stateRef: desktop; menu: appMenu; barRef: bar; viewRef: dock }
     }
     Loader {
@@ -31,7 +40,7 @@ ShellRoot {
         sourceComponent: Materials { studio: desktop.library }
     }
     Loader {
-        active: desktop.kwin && Quickshell.env("SPACES_STUDIO") === "1"
+        active: desktop.kwin && !desktop.kwinLogin && Quickshell.env("SPACES_STUDIO") === "1"
         sourceComponent: IpcHandler {
             target: "studio"
             function open(): string {
@@ -159,7 +168,7 @@ ShellRoot {
         anchors { top: true; right: true }
         margins { top: 64; right: 16 }
         id: shelf
-        readonly property bool sample: desktop.kwin && desktop.personal && desktop.library.editorOpen && desktop.library.role.startsWith("panel.")
+        readonly property bool sample: desktop.kwin && !desktop.kwinLogin && desktop.personal && desktop.library.editorOpen && desktop.library.role.startsWith("panel.")
         implicitWidth: sample ? Math.min(408,wallpaper.width - 32) : desktop.arloOpen
             ? Math.min(408, Math.max(300, (wallpaper.width - dock.currentDock.width) / 2 - 32))
             : Math.min(408, wallpaper.width - 32)

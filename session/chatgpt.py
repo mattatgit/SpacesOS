@@ -10,6 +10,11 @@ import subprocess
 def launch(system=Path("/run/current-system/sw")):
     if os.getenv("SPACES_SESSION_MODE") != "login" or os.getenv("SPACES_NESTED"):
         return 1
+    if os.getenv("SPACES_KWIN"):
+        from kwin.guard import home_available
+
+        if not home_available():
+            return 1
     entry = system / "share/applications/chatgpt.desktop"
     binary = system / "bin/chatgpt"
     try:

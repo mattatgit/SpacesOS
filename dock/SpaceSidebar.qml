@@ -6,7 +6,7 @@ Item {
     required property DesktopState desktop
     readonly property bool showing: chat.showing || desktop.sidebarOpen
     readonly property bool hasFiles: desktop.filesAvailable && desktop.sidebarOpen
-    readonly property bool hasChat: !desktop.kwin && desktop.personal && desktop.sidebarOpen
+    readonly property bool hasChat: (!desktop.kwin || desktop.kwinLogin) && desktop.personal && desktop.sidebarOpen
     property bool chatCollapsed: false
     readonly property Item chatTarget: hasChat ? chat : null
     readonly property var surface: desktop.materials?.paint("panel.files") ?? null

@@ -1,0 +1,59 @@
+# Spaces · KWin | review for #59
+
+**Decision requested** — review one additional login choice for a supervised hardware trial. The regular Spaces OS login, GNOME, the everyday profile and recovery generation, Development VM and [nested candidate](README.md) remain available. This branch never runs everyday finish. Default promotion needs a later decision.
+
+## Architecture and Design
+
+The shared corrections are in #60 on #57. KWin builds on #58 with those corrections merged. The KWin effects, materials, controlled Notes and login preparation are separate from the everyday review.
+
+- Pointer entry selects Apps. Arrow keys move the name cue, while stable slots and a retained identity survive catalogue refresh. The nested check verifies the focus target before and after Right, dispatch through Return, a distinct activated Notes window and actual typing on four launches.
+- The bridge's 35 ms job captures the original desktop and window objects. New focus, changed topology, wallpaper clicks and newer actions cancel it. The timer test fires the callback even after cancellation. An intervening dialog, popup, unrelated window or changed destination must win. Transient surfaces return keyboard input to the existing editor.
+- The scale effect also animated managed layer surfaces. With this effect on, the right edge of Quick Settings moved from 604 to 631 in the half-logical-width sample. The shelf moved from 622 to 631. With it off, the first visible and final bounds were identical at 150%. In logical units the controls began at (1032, 64) and measured 232 × 264. Files began at (856, 64) and measured 408 × 508. The second controls fade is off under KWin. Normal moves and edge resizes remain native. The change also removes the default app-opening zoom.
+- [Lighter](MATERIALS.md) sets dock opacity to 14% and dark/light bars to 59% and 60%. The thin edge is unchanged. Compare the text on the light and dark extremes and on a moving colour field. Quick Settings and Files use their own editable surfaces, rounded blur regions and solid fallback fills. The Arlo row gaps stay clear. Review contrast at physical brightness and check the light shelf at small sizes.
+- Pango resolved a Notes text run to Inter Tight. The private cursor theme substitutes the arrow only for grabbing. The folded header loses the extra bottom edge. Pointer clicks no longer focus the Fold button and Tab can still reach it.
+- Everyday checks covered a delayed control, Escape, grid gaps and outer margins, a file drag released outside its tile and whole-image fit with 24 px margins. Automatic routes recheck cancellation after reads. Manual writes share the single queue with the automatic route. #35 and #56 retain wider Files and design work.
+
+## Login boundary
+
+The opt-in module adds a separately named GDM entry, an emergency command, the password PAM service for KDE and a dedicated portal policy. KWin, KScreenLocker and its QML dependencies use the same locked KDE revision as the nested compositor. No Plasma desktop starts. Only the compositor receives the private KWin configuration. Real applications use their normal profiles. The shell uses the real catalogue, Files, Arlo service, hardware controls and user data. No demo adapter, fixture flags, fake replies, candidate IPC, disposable home cleanup or client-side lock are used by the installed login.
+
+- **Startup and exit.** Require a local active Wayland user login, no other graphical session for this user, and one enabled display. Check KWin and ScreenSaver bus ownership against the spawned process, the original desktop UUID, capture plugins, output scale and responsive shell. Readiness includes Home, catalogue, Arlo, bar, dock and material data. The supervisor watches the required processes and lock authority independently. A failure exits to the display manager. Emergency exit can lose unsaved work.
+- **Lock.** The candidate deliberately uses the native KScreenLocker password interface, distinct from the existing Spaces OS lock. Immediate authentication, no unlock grace, a five-minute idle timeout and lock on resume are configured. KWin handles logind lock requests. A separate sleep delay inhibitor requests and checks lock before releasing, checks again on resume and handles the lid signal. Sleep from the menu requires confirmed lock. The production password service disallows empty passwords. Keep authentication private. The hardware checks below are required.
+- **Apps.** Real Home is the only supported destination. The shell does not create a shared desktop or reuse the study broker. Before launch, recheck the current compositor PID, desktop count, desktop UUID and lock state. Revalidate the catalogue generation and desktop file. ChatGPT uses the installed command and original profile. A running single-instance app manages its own activation. Existing windows, helpers, dialogs and documents retain native ownership, headers and placement. The shell never adopts them for Quit or menu actions by name, title or app ID. There is no inferred per-document activation or running mark. Cross-Space real apps, generic Fold and global app menus remain unavailable. On topology change the guard requests a lock. Loss of the original destination blocks launches without moving or closing documents. Do not force a new Space to claim them.
+- **Services and privacy.** Use the authenticated user bus and existing keyring, update the activation environment for the new display, start the policy agent and notifications with this session. Keep the GTK file picker. Disable screen sharing, screenshot, input capture and remote desktop portals for SpacesKWin. Refuse a loaded screenshot, screencast or EIS plugin. The nested tests capture only their own synthetic parent. Clipboard contents can travel between Home applications. This is not application sandboxing. No physical external display, hotplug or transition-frame confidentiality guarantee has been established. Start on the internal panel with external displays disconnected. A display change requests lock and suppresses personal surfaces on multiple outputs.
+- **Input.** Request 150% and verify it before Home. Clickfinger uses a physical one-finger click anywhere and a physical two-finger secondary click. The existing Trackpad setting controls tapping at the next sign-in. KWin supplies the window behaviour. Test keyboard shortcuts, pointer return and physical device behaviour.
+
+## Reproduce in isolation
+
+Run from a clean checkout of the exact review commit with Nix flakes enabled. Keep images and logs local.
+
+```sh
+login=$(nix build --no-link --print-out-paths .#kwin-login)
+"$login/libexec/check-kwin-login"
+nix eval --impure --json --expr 'import ./session/kwin/module-check.nix { spaces = builtins.getFlake ("path:" + toString ./.); }'
+node session/kwin/test_bridge.js
+evidence=$(mktemp -d)
+scripts/spaces-kwin --check-motion "$evidence/motion"
+scripts/spaces-kwin --check-shell "$evidence/shell"
+scripts/spaces-kwin --check-display "$evidence/display"
+scripts/spaces-kwin --check "$evidence/windows"
+scripts/spaces-kwin --check-materials "$evidence/materials"
+scripts/spaces-kwin --check-opaque "$evidence/materials"
+scripts/spaces-kwin --check-recovery "$evidence/recovery"
+```
+
+The login check uses the packaged supervisor and production shell on KWin's virtual backend. A private D-Bus session and temporary user directories isolate the run. A test parent stands in for GDM. It checks 150%, native Terminal execution, a validated desktop-entry dispatch, a clipboard round trip, normal sign-out, a missing shell, process death, emergency exit with both processes stopped and a same-name extra desktop. It checks the actual locker child, forcibly stops that child and samples lock state until the replacement appears. A locked flag alone missed a missing QML dependency during development.
+
+The check cannot verify real GDM, PAM acceptance or rejection, physical scanout, logind, hardware sleep, screen contents on wake, keyring, policy agent, portal activation or battery use. Lid and sleep signal tests use substitutes. A responsive greeter process does not establish successful authentication. There is no password input in the harness.
+
+## Install | one interaction at a time
+
+Wait for Architecture review and the operator's agreement. Use a separate flake input pinned to the reviewed commit, for example `spacesKwin.url = "github:mattatgit/SpacesOS/<reviewed-sha>";`. Import only `inputs.spacesKwin.nixosModules.kwin` alongside the existing session module. Leave the everyday input and profile pinned. Build without switching. Compare the generation, both existing desktop entries, default, recovery selection, dedicated PAM service and portal policy. Run the packaged check above. Do not use everyday finish, replace the display manager or restart a live desktop.
+
+1. Agree a recovery time and test access to a text console. Save work, disconnect external displays, and stage only the reviewed generation with approval. Coordinate a clean sign-out or boot. Prefer a clean boot for the first trial. A previous graphical session still listed as closing can block this guard even after sign-out. Check `loginctl list-sessions` and wait for it to clear, or coordinate a clean boot. Leave other logins alone. Choose **Spaces · KWin** once from the gear.
+2. Confirm Home, 150%, pointer and physical clicks. **Sign out** from the Spaces mark and verify the chooser still offers **Spaces OS** and **GNOME**. Select **Spaces OS** explicitly to return. GDM may remember the last choice.
+3. In a second supervised trial, lock immediately. Try one incorrect password privately, then unlock normally. Test idle, lid, menu sleep and wake individually. Stop on any visible desktop before authentication, missing password UI or unexpected unlock.
+4. Check Tools → Right → Return, then Terminal, ChatGPT, Wormhole and Inkpad individually. Check existing-process activation, multiple documents, dialogs, keyboard focus, save, file picker, keyring and policy prompts. Use disposable content for clipboard, display changes and capture-denial tests. Record power and wake behaviour separately.
+5. Save, sign out, and return to **Spaces OS**. Keep GNOME available. Report exact revisions and failures on #59 without private diagnostics.
+
+If the shell or compositor stalls, use a separate text console as the same user. Run `spaces-kwin-recover --status` then, with approval for possible loss of unsaved work, `spaces-kwin-recover --exit`. It contacts only this login's supervisor. If the supervisor itself is unavailable, identify the affected graphical login with `loginctl list-sessions`, verify its user, type and seat with `loginctl session-status ID`, and have Install terminate only that confirmed test session with permission. Never terminate the whole user or display manager. For rollback remove only the extra module and input in a later coordinated generation, or choose the previous known-good boot generation.

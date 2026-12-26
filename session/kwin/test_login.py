@@ -1,0 +1,148 @@
+"""Policy tests only. No calls to logind, PAM or hardware."""
+
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from gi.repository import GLib
+import login
+import guard
+
+
+class Policy(unittest.TestCase):
+    def test_no_test_overrides_or_home_cleanup(self):
+        source = dict(
+            SPACES_CURSOR_PATH="icons",
+            SPACES_KWIN_CURSORS="shapes",
+            HOME="/unchanged",
+            XDG_CONFIG_HOME="/settings",
+            SPACES_CHECK="yes",
+            SPACES_FILES_FIXTURE="1",
+            SPACES_CONTROLS_FIXTURE="1",
+            SPACES_CANDIDATE="1",
+            SPACES_STUDIO="1",
+            SPACES_NESTED="1",
+            SPACES_REDUCED_MOTION="1",
+            WAYLAND_DISPLAY="other",
+            DISPLAY="other",
+        )
+        env = login.environment(source, Path("/session"))
+        self.assertEqual(env["HOME"], source["HOME"])
+        self.assertEqual(env["XDG_CONFIG_HOME"], source["XDG_CONFIG_HOME"])
+        self.assertEqual(env["SPACES_SESSION_MODE"], "login")
+        self.assertFalse(set(list(source)[4:]).intersection(env))
+
+    def test_clickfinger_and_tapping_preference(self):
+        for enabled in (False, True):
+            with tempfile.TemporaryDirectory() as root:
+                path = Path(login.config(Path(root), enabled))
+                settings = (path / "kcminputrc").read_text()
+                self.assertIn("ClickMethod=2", settings)
+                self.assertIn("TapToClick=" + str(enabled).lower(), settings)
+                self.assertIn("TapAndDrag=" + str(enabled).lower(), settings)
+                self.assertIn("LockGrace=0", (path / "kscreenlockerrc").read_text())
+                self.assertIn(
+                    "RequirePassword=true", (path / "kscreenlockerrc").read_text()
+                )
+
+    def test_another_graphical_login_is_never_retargeted(self):
+        with patch.object(login, "run", side_effect=["7 9", "7", "wayland"]):
+            with self.assertRaises(RuntimeError):
+                login.require_single_login({})
+        with patch.object(login, "run", side_effect=["7 9", "7", "tty"]):
+            login.require_single_login({})
+
+    def test_never_adopt_another_process_or_desktop(self):
+        bus = Mock()
+        with (
+            patch.object(guard, "owner", return_value=8),
+            patch.object(guard, "call") as call,
+        ):
+            with self.assertRaises(RuntimeError):
+                guard.lock(bus, 7)
+            call.assert_not_called()
+        with patch.object(
+            guard,
+            "call",
+            return_value=(
+                {
+                    "count": 2,
+                    "current": "one",
+                    "desktops": [(0, "one", "Home"), (1, "two", "Home")],
+                },
+            ),
+        ):
+            self.assertFalse(guard.desktop(bus))
+
+    def test_unconfirmed_lock_blocks_suspend(self):
+        with (
+            patch.object(guard, "owner", return_value=7),
+            patch.object(guard, "call"),
+            patch.object(guard, "locked", return_value=False),
+        ):
+            with self.assertRaises(RuntimeError):
+                guard.lock(Mock(), 7)
+
+    def sleep(self):
+        watcher = login.SleepGuard.__new__(login.SleepGuard)
+        watcher.error = False
+        watcher.lock = Mock()
+        watcher.fd = None
+        watcher.inhibit = Mock()
+        watcher.release = Mock()
+        return watcher
+
+    def test_lid_suspend_wake(self):
+        watcher = self.sleep()
+        watcher.lid(
+            None,
+            None,
+            None,
+            None,
+            None,
+            GLib.Variant(
+                "(sa{sv}as)",
+                (
+                    "org.freedesktop.UPower",
+                    {"LidIsClosed": GLib.Variant("b", True)},
+                    [],
+                ),
+            ),
+        )
+        watcher.lock.assert_called_once()
+        order = []
+        watcher.lock.side_effect = lambda: order.append("lock")
+        watcher.release.side_effect = lambda: order.append("release")
+        watcher.inhibit.side_effect = lambda: order.append("inhibit")
+        for phase in (True, False):
+            watcher.sleep(None, None, None, None, None, GLib.Variant("(b)", (phase,)))
+        self.assertEqual(order, ["lock", "release", "lock", "inhibit"])
+        self.assertFalse(watcher.error)
+
+    def test_lost_locker_during_suspend_retains_inhibitor_and_fails_session(self):
+        watcher = self.sleep()
+        watcher.lock.side_effect = RuntimeError()
+        watcher.sleep(None, None, None, None, None, GLib.Variant("(b)", (True,)))
+        watcher.release.assert_not_called()
+        self.assertTrue(watcher.error)
+
+    def test_capture_plugin_is_a_startup_failure(self):
+        instance = login.Session.__new__(login.Session)
+        instance.kwin = Mock(pid=7)
+        instance.bus = Mock()
+        with (
+            patch.object(guard, "owner", return_value=7),
+            patch.object(guard, "call", return_value=(["screencast"],)),
+        ):
+            with self.assertRaises(RuntimeError):
+                instance.health()
+
+    def test_refuse_multiple_active_outputs_before_home(self):
+        with patch.object(login, "outputs", return_value=[{}, {}]):
+            with self.assertRaises(RuntimeError):
+                login.scale({})
+
+
+if __name__ == "__main__":
+    unittest.main()

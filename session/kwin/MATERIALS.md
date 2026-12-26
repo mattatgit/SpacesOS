@@ -6,6 +6,12 @@ For development, run `scripts/spaces-kwin` in this checkout and use **Spaces →
 
 Use **Scene…** to open Colour study, a white Notes document or a scrolling terminal and to select 56, 64 or 80 px. Drag the window by its title so one edge crosses the dock midpoint. Click **Sample reply** for a disposable, streaming Arlo exchange. Drag the client again or keep editing while the rows stay up. Choose Dock to return, or press Escape in the composer. The editor can move by its own title. Use the Spaces mark to close the candidate.
 
+## Lighter surfaces
+
+Choose **Dock** or **Menu bar** and press **Lighter**. The draft changes the dock and both bar appearances together. It preserves the outline, corners, shadow and all other roles. Use **View saved** to compare, **Revert** to return, or save a named copy. Loading an older collection adds the Quick Settings roles in memory and leaves the source file alone.
+
+**Quick Settings** edits the rounded panel behind the controls. Changes to **Files panel** also apply to the interactive Files shelf. The nested editor can show examples. The [opt-in login](LOGIN.md) uses live Home data, omits sample prompts and fixes global blur strength and saturation for the session.
+
 ## A review pass
 
 1. Choose Dock and 80 px. Move the opacity slider, then enter 32. The effect is immediate. Change the corner radius and compare the edge over both halves. Scroll for the gradient and shadow controls. Click a swatch or enter a six-digit hex colour.

@@ -37,7 +37,7 @@ Process {
         onTriggered: bridge.launchError = ""
     }
     command: ["python3","-B",Quickshell.shellPath("../session/kwin/adapter.py")]
-    running: desktop.kwin && desktop.initialized
+    running: desktop.kwin && !desktop.kwinLogin && desktop.initialized
     stdinEnabled: true
     function dispatch(message: var): void {
         if (running) write(JSON.stringify(message) + "\n");
@@ -57,7 +57,7 @@ Process {
     }
     readonly property Connections tools: Connections {
         target: bridge.desktop
-        enabled: bridge.desktop.kwin
+        enabled: bridge.desktop.kwin && !bridge.desktop.kwinLogin
         function onRunningRequested(id: string): void { bridge.operate(id, "activate"); }
         function onQuitRequested(id: string): void { bridge.operate(id, "close"); }
     }
@@ -68,7 +68,7 @@ Process {
     }
     readonly property Connections selection: Connections {
         target: bridge.desktop.navigation
-        enabled: bridge.desktop.kwin
+        enabled: bridge.desktop.kwin && !bridge.desktop.kwinLogin
         function onSelectionRequested(id: string): void {
             bridge.invalidate();
             bridge.pending = id;

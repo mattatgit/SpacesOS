@@ -45,6 +45,19 @@ function refresh() {
 // queued before a workspace switch must never launch on the new workspace.
 let screen;
 function inHome() {
+    if (GLib.getenv("SPACES_KWIN")) {
+        if (!login || GLib.getenv("XDG_CURRENT_DESKTOP") !== "SpacesKWin") return false;
+        const query = (name, path, iface, method, sig, args) => Gio.DBus.session.call_sync(
+            name, path, iface, method, new GLib.Variant(sig, args), null,
+            Gio.DBusCallFlags.NO_AUTO_START, 1000, null).deep_unpack()[0];
+        const pid = query("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+            "GetConnectionUnixProcessID", "(s)", ["org.kde.KWin"]);
+        if (String(pid) !== GLib.getenv("SPACES_KWIN_PID")) return false;
+        const data = query("org.kde.KWin", "/VirtualDesktopManager", "org.freedesktop.DBus.Properties",
+            "GetAll", "(s)", ["org.kde.KWin.VirtualDesktopManager"]);
+        return data.count.unpack() === 1 && data.current.unpack() === GLib.getenv("SPACES_KWIN_HOME")
+            && !query("org.freedesktop.ScreenSaver", "/ScreenSaver", "org.freedesktop.ScreenSaver", "GetActive", "()", []);
+    }
     if (!screen) {
         imports.gi.versions.Gtk = '3.0';
         const {Gtk, Libxfce4windowing: Xfw} = imports.gi;

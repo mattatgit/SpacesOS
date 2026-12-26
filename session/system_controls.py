@@ -772,7 +772,7 @@ def main():
             GLib.timeout_add(2500, ready)
     elif (
         os.getenv("SPACES_SESSION_MODE") == "login"
-        and os.getenv("XDG_CURRENT_DESKTOP") == "Spaces"
+        and os.getenv("XDG_CURRENT_DESKTOP") in ("Spaces", "SpacesKWin")
         and not os.getenv("SPACES_NESTED")
     ):
         service = Controls()

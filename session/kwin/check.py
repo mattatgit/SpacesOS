@@ -177,6 +177,35 @@ def exercise(out, env, outer, click, path):
         call("launch", app=NOTES)
         note = active()
         x, y, w, h = note["geometry"]
+
+        # Capture the parent cursor while the compositor owns a real move,
+        # then while hovering a client resize edge. Guest-only input.
+        def cursor(name, x, y):
+            click.position(round(x * 1.5), round(y * 1.5))
+            time.sleep(0.3)
+            sp.run(["grim", "-c", out / (name + ".png")], env=outer, check=True)
+
+        # Idle re-entry is delivered to the old position on the parent.
+        click.position(round((x + w / 2 + 3) * 1.5), round((y + 19) * 1.5))
+        time.sleep(0.15)
+        cursor("title", x + w / 2, y + 19)
+        click.position(round((x + w / 2 - 2) * 1.5), round((y + 19) * 1.5))
+        time.sleep(0.15)
+        click.state(1)
+        try:
+            time.sleep(0.14)
+            for step in range(1, 10):
+                click.position(
+                    round((x + w / 2 - step * 5) * 1.5),
+                    round((y + 19 + step * 2.6) * 1.5),
+                )
+                time.sleep(0.035)
+            cursor("moving", x + w / 2 - 50, y + 45)
+        finally:
+            click.state(0)
+        until(lambda s: find(s, note["id"])["geometry"][0] < x - 20)
+        x, y, w, h = window(note["id"])["geometry"]
+        cursor("corner", x + w + 4, y + h + 4)
         # GTK places the CSD resize handle in the client shadow.
         press(x + w + 4, y + h + 4, (x + w + 100, y + h + 65))
         until(lambda s: find(s, note["id"])["geometry"][2] > w + 50)

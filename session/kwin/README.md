@@ -1,4 +1,6 @@
-# KWin 1 · standalone nested candidate · #56
+# Nested KWin candidate · #56 and #59
+
+For the separately packaged **Spaces · KWin** login, recovery and physical checks, see [KWin 2 review](LOGIN.md). The instructions below run a disposable desktop.
 
 See the [Materials editor and tuning workflow](MATERIALS.md) for #28.
 

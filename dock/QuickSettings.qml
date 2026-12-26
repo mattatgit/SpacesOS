@@ -49,6 +49,7 @@ Rectangle {
         directory.positionViewAtBeginning();
     }
     function advanced(name: string): void {
+        if (desktop.kwinLogin && name === "displays") { service.status = qsTr("Display settings are unavailable in this login"); return; }
         if (desktop.simulatedControls) { service.status = qsTr("Unavailable in simulation"); return; }
         if (desktop.controlsAvailable && ["wifi","bluetooth","audio","displays"].includes(name)) {
             desktop.quickOpen = false;

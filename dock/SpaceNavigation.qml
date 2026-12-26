@@ -6,7 +6,9 @@ QtObject {
     readonly property url sharedWallpaper: Qt.resolvedUrl("assets/ithos-wallpaper.jpg")
 
     // Stable IDs are shared by persistence, the picker, and future Shelf consumers.
-    readonly property var spaces: [
+    property bool homeOnly: false
+    readonly property var spaces: homeOnly ? available.slice(0, 1) : available
+    readonly property var available: [
         { id: "home", title: "Home", access: "Personal", accent: "#a9d78c",
           wallpaper: Qt.resolvedUrl("assets/space-1.png"),
           viewport: Qt.rect(46, 94, 1828, 1219),
@@ -27,6 +29,7 @@ QtObject {
     property bool compositorManaged: false
     signal selectionRequested(string spaceId)
     function select(spaceId: string): void {
+        if (homeOnly && spaceId !== "home") return;
         if (compositorManaged) selectionRequested(spaceId);
         else enter(spaceId);
     }
