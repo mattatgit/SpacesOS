@@ -17,13 +17,18 @@ let
     set -euo pipefail
     cd "$HOME"
     export GTK_A11Y=none NO_AT_BRIDGE=1
+    # Only the password worker's result codes. Greeter and worker debug
+    # logging stay disabled so both retain their normal ptrace protection.
+    export QT_LOGGING_RULES='kscreenlocker.worker.pam-kde.warning=true'
     exercise() {
       PYTHONPATH="$1/lib/spaces/session/kwin" \
         dbus-run-session --config-file=${../../session/kwin/bus.conf} -- "$2" "$3" ${./editor.js} >"$3.log" 2>&1
       touch "$3.done"
     }
-    exercise ${fixed} ${driver fixed} primary
-    exercise ${fixed} ${driver fixed} fallback
+    for screen in primary fallback; do
+      exercise ${fixed} ${driver fixed} "$screen-first"
+      exercise ${fixed} ${driver fixed} "$screen-retry"
+    done
     # A stalled stock greeter leaves logind locked. Always run it last.
     exercise ${stock} ${driver stock} reproduce
   '';
@@ -38,7 +43,7 @@ in pkgs.testers.runNixOSTest {
     services.getty = { autologinUser = "locktest"; autologinOnce = true; };
     security.pam.services.kde = { fprintAuth = false; p11Auth = false; };
     environment.etc."spaces-lock-test".text = "disposable guest";
-    environment.systemPackages = with pkgs; [ dbus kbd shadow python3 ];
+    environment.systemPackages = with pkgs; [ dbus kbd shadow python3 procps ];
     programs.bash.loginShellInit = ''
       if [ "$(tty)" = /dev/tty1 ] && [ "$USER" = locktest ]; then
         ${run} || touch "$HOME/failed"

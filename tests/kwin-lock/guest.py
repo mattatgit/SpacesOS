@@ -16,7 +16,7 @@ import rescue
 assert Path("/etc/spaces-lock-test").read_text().strip() == "disposable guest"
 assert os.getuid() != 0 and Path.home() == Path("/home/locktest")
 mode, editor_script = sys.argv[1:]
-if mode != "primary":
+if not mode.startswith("primary-"):
     # Force KScreenLocker's own fallback, leaving the PAM stack untouched.
     os.environ["SPACES_LOCK_DATA"] = ":".join(
         p
@@ -46,7 +46,7 @@ def exercise(s):
     initial = json.loads(s.shell_call("surfaces"))
     editor = s.start(["gjs", editor_script, mode])
     mark("ready")
-    # Only the production topology guard can initiate the lock in this test.
+    # Wait for the production topology guard. The test issues no lock request.
     wait(lambda: guard.locked(s.bus), 22)
     assert rescue.request("--repair") == "blocked"
     mark("locked")
@@ -60,16 +60,17 @@ def exercise(s):
     pid = wait(lambda: greeter(s.kwin.pid), 12)
     assert guard.locked(s.bus)
     mark("prompt")
-    wait(lambda: Path(f"{mode}.wrong").exists(), 40)
-    assert guard.locked(s.bus) and greeter(s.kwin.pid) == pid
-    assert rescue.request("--repair") == "blocked"
-    assert not Path(f"{mode}.unexpected").exists()
-    mark("checked")
+    if not mode.endswith("-first"):
+        wait(lambda: Path(f"{mode}.wrong").exists(), 40)
+        assert guard.locked(s.bus) and greeter(s.kwin.pid) == pid
+        assert rescue.request("--repair") == "blocked"
+        assert not Path(f"{mode}.unexpected").exists()
+        mark("checked")
     if mode == "reproduce":
         wait(lambda: Path(f"{mode}.stop").exists(), 30)
         assert guard.locked(s.bus) and greeter(s.kwin.pid) == pid
     else:
-        wait(lambda: not guard.locked(s.bus), 22)
+        wait(lambda: not guard.locked(s.bus), 36)
         wait(lambda: not greeter(s.kwin.pid), 5)
         mark("unlocked")
         wait(lambda: Path(f"{mode}.edited").exists(), 18)

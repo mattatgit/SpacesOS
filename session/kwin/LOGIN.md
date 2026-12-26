@@ -46,7 +46,7 @@ scripts/spaces-kwin --check-recovery "$evidence/recovery"
 
 The login check uses the packaged supervisor and production shell on KWin's virtual backend. A private D-Bus session and temporary user directories isolate the run. A test parent stands in for GDM. It checks 150%, native Terminal execution, a validated desktop-entry dispatch, a clipboard round trip, normal sign-out, a missing shell, process death, emergency exit with both processes stopped and a same-name extra desktop. It checks the actual locker child, forcibly stops that child and samples lock state until the replacement appears. A locked flag alone missed a missing QML dependency during development.
 
-The quick check never enters a password. The separate [NixOS VM test](../../tests/kwin-lock) checks graphical PAM rejection and retry across a guest VT switch with an ephemeral account. It does not authenticate at a text console. Neither check verifies the host GDM, real panel scanout, sleep, wake, keyring, policy agent, portal activation or battery use. Lid and sleep signal tests use substitutes.
+The quick check never enters a password. The separate [NixOS VM test](../../tests/kwin-lock) checks first-attempt unlock and resubmission during a confirmed PAM rejection delay on both screens. It samples from before guest VT return through the password worker’s success. The account is disposable. It does not authenticate at a text console. Neither check verifies the host GDM, real panel scanout, sleep, wake, keyring, policy agent, portal activation or battery use. Lid and sleep signal tests use substitutes.
 
 ## Install | one interaction at a time
 

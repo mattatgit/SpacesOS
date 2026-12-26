@@ -1,0 +1,40 @@
+Plasma Desktop 6.8.4 still expects pamTimeout, which is absent in
+KScreenLocker 6.8.4. Only answer a live prompt. The next prompt restores
+focus after a rejection. Do not retain or replay input during the delay.
+
+--- a/LockScreenUi.qml
++++ b/LockScreenUi.qml
+@@ -51,6 +51,4 @@
+         lockScreenRoot.uiVisible = true
+     }
+-
+-    property string pendingPassword
+
+     Kirigami.Theme.inherit: false
+@@ -292,15 +290,4 @@
+         }
+
+-        Connections {
+-            target: authenticator
+-            function onPamTimeoutChanged(): void {
+-                if (!authenticator.pamTimeout && lockScreenUi.pendingPassword.length > 0) {
+-                    authenticator.respond(lockScreenUi.pendingPassword);
+-                    lockScreenUi.pendingPassword = "";
+-                    mainBlock.enabled = true;
+-                }
+-            }
+-        }
+-
+         StackView {
+             id: mainStack
+@@ -402,8 +389,6 @@
+
+                 onPasswordResult: password => {
+-                    if (authenticator.pamTimeout) {
+-                        lockScreenUi.pendingPassword = password
+-                        mainBlock.enabled = false
+-                    } else {
++                    // Never queue a password against a prompt the worker has consumed.
++                    if (!authenticator.busy && !authenticator.inPasswordDelay) {
+                         authenticator.respond(password)
+                     }
