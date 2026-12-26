@@ -5,6 +5,10 @@ Item {
     id: dock
     required property DockState dockState
     required property string tooltipFont
+    property real materialWidth: width
+    function shift(center: real): real {
+        return width > 0 ? (center / width - 0.5) * (materialWidth - width) : 0;
+    }
     required property bool returnHovered
     readonly property var editor: dockState.pinEditor
     property Item owner: null
@@ -98,6 +102,8 @@ Item {
     Repeater {
         model: 2
         DockDivider {
+            id: divider
+            artOffset: dock.shift(divider.centerX)
             required property int index
             dockState: dock.dockState
             centerX: index ? dock.pinBoundary(dock.slots) + dock.gap / 2 : dock.pinBoundary(0) - dock.gap / 2
@@ -117,7 +123,8 @@ Item {
             if (choice === "pin") dock.editor.commit(revision, app.id, !app.temporary, null);
             else if (choice === "quit") dock.dockState.quitRequested(app.id);
             else {
-                dock.dockState.toolsOpen = false;
+                if (dock.dockState.continuousDock) dock.dockState.yieldTools();
+                else dock.dockState.toolsOpen = false;
                 if (["chatgpt","org.spacesos.Materials"].includes(app.id)) dock.dockState.applicationRequested(app.id);
                 else dock.dockState.runningRequested(app.id);
             }
@@ -182,6 +189,7 @@ Item {
             }
             background: Item {}
             contentItem: Item {
+                transform: Translate { x: dock.shift(button.x + button.width / 2) }
                 DockIndicator {
                     objectName: button.objectName + "-indicator"
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -191,7 +199,7 @@ Item {
                 Rectangle {
                     anchors.centerIn: parent
                     anchors.verticalCenterOffset: (dock.height - button.height) / 2 - (dock.returnHovered ? 4 : 0)
-                    Behavior on anchors.verticalCenterOffset { NumberAnimation { duration: 100 } }
+                    Behavior on anchors.verticalCenterOffset { enabled: !dock.dockState.reducedMotion; NumberAnimation { duration: 100 } }
                     width: dock.iconSize; height: width; radius: width / 5
                     gradient: Gradient {
                         GradientStop { position: 0; color: button.bin ? "transparent" : "#4df3f3f3" }

@@ -15,6 +15,12 @@ QtObject {
     property bool binFull: true
     property bool spacesOpen: false
     property bool toolsOpen: false
+    property bool continuousDock: false
+    // Visibility, keyboard navigation and the compositor seat have distinct lifetimes.
+    property bool toolsNavigating: false
+    function yieldTools(): void {
+        if (continuousDock) toolsNavigating = false;
+    }
     property bool personalTools: true
     property bool canBrowseFiles: personalTools
     property var pinEditor: null
@@ -29,7 +35,10 @@ QtObject {
     }
     readonly property bool subDockOpen: spacesOpen || toolsOpen
     onSpacesOpenChanged: if (spacesOpen) toolsOpen = false
-    onToolsOpenChanged: if (toolsOpen) spacesOpen = false
+    onToolsOpenChanged: {
+        toolsNavigating = toolsOpen;
+        if (toolsOpen) spacesOpen = false;
+    }
     readonly property SpaceNavigation navigation: SpaceNavigation {}
 
     signal applicationRequested(string desktopId)
