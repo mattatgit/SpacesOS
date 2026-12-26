@@ -5,6 +5,10 @@ Item {
 
     required property DockState dockState
     required property string tooltipFont
+    property real materialWidth: width
+    function shift(center: real): real {
+        return width > 0 ? (center / width - 0.5) * (materialWidth - width) : 0;
+    }
     required property var profile
     readonly property var items: [
         { id: "bot", label: "Arlo" },
@@ -40,6 +44,8 @@ Item {
         model: 2
 
         DockDivider {
+            id: divider
+            artOffset: dock.shift(divider.centerX)
             required property int index
             objectName: "main-divider-" + index
             dockState: dock.dockState
@@ -99,6 +105,7 @@ Item {
             background: Item { visible: false }
 
             contentItem: Item {
+                transform: Translate { x: dock.shift(button.x + button.width / 2) }
                 Image {
                     id: artwork
                     objectName: button.objectName + "-artwork"

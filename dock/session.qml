@@ -128,7 +128,7 @@ ShellRoot {
         // The composer owns a temporary keyboard seat, including during
         // asynchronous replies. Release it on close and let labwc choose the
         // current topmost client. No stored window or global Escape binding.
-        WlrLayershell.keyboardFocus: desktop.arloOpen || dock.stepping || (desktop.kwin && desktop.subDockOpen)
+        WlrLayershell.keyboardFocus: desktop.arloOpen || dock.stepping || (desktop.kwin && (desktop.spacesOpen || desktop.toolsNavigating || dock.editingTools))
             ? WlrKeyboardFocus.Exclusive : desktop.kwin ? WlrKeyboardFocus.None : WlrKeyboardFocus.OnDemand
         color: "transparent"
         MouseArea {
@@ -149,13 +149,13 @@ ShellRoot {
             height: width ? Math.round(target.height) : 0
         }
         property Region glass: Region {
-            Glass { target: dock.currentDock }
+            Glass { target: dock.glassTarget }
             Glass { target: dock.requestTarget?.materialOpacity > 0 ? dock.requestTarget : null }
             Glass { target: dock.replyTarget?.materialOpacity > 0 ? dock.replyTarget : null }
         }
         BackgroundEffect.blurRegion: desktop.materials?.live ? glass : null
         mask: Region {
-            item: dock.currentDock
+            item: dock.glassTarget
             Region { item: dismissArlo.visible ? dismissArlo : null }
             Region { item: dock.activityTarget }
             Region { item: dock.requestTarget }

@@ -319,6 +319,7 @@ if __name__ == "__main__":
         not in (
             "--check",
             "--check-shell",
+            "--check-dock",
             "--check-motion",
             "--check-surfaces",
             "--check-display",
