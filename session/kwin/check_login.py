@@ -22,6 +22,8 @@ import rescue
 class Virtual(login.Session):
     backend = ("--virtual", "--width", "1920", "--height", "1200")
 
+    allowed = staticmethod(lambda name: name.startswith("Virtual-"))
+
     def integrate(self):
         # No systemd user manager, logind, real keyring or policy agent.
         assert self.env["DBUS_SYSTEM_BUS_ADDRESS"].endswith("/no-bus")
@@ -30,11 +32,68 @@ class Virtual(login.Session):
         return SimpleNamespace(error=False)
 
 
+class Displays(Virtual):
+    backend = (*Virtual.backend, "--output-count", "2")
+
+    def switch(self, *actions):
+        login.run([os.environ["SPACES_KWIN_OUTPUTS"], *actions], self.env)
+
+    def configure_display(self):
+        first, second = login.outputs(self.env)
+        self.primary, self.other = [f"output.{o['id']}" for o in (first, second)]
+        self.switch(self.other + ".disable")
+        return super().configure_display()
+
+    def inspect(self, generation=None, width=1280):
+        def observed():
+            state = json.loads(self.shell_call("surfaces"))
+            if not state["mapped"] or state["panels"][0][2] != width:
+                return None
+            return state
+
+        state = wait(observed, 4)
+        assert all(p[0] and p[1] and p[2] == width for p in state["panels"])
+        assert state["panels"][1][3] == 48
+        if generation is not None:
+            assert generation == state["generation"]
+        return state["generation"]
+
+    def exercise(self):
+        first = self.inspect()
+        for i in range(2):
+            reply = rescue.request("--repair")
+            assert reply == "remapping", (
+                reply,
+                guard.locked(self.bus),
+                self.shell_call("status"),
+            )
+            self.inspect(first + i + 1)
+        self.switch(self.primary + ".scale.1.25")
+        self.inspect(first + 2, 1536)
+        self.switch(self.primary + ".scale.1.5")
+        self.inspect(first + 2)
+        print("PASS same screen resize and two scoped repairs", flush=True)
+        for i in range(2):
+            self.switch(self.other + ".enable", self.primary + ".disable")
+            wait(lambda: self.shell_call("status") == "blocked", 4)
+            wait(lambda: guard.locked(self.bus), 4)
+            hidden = json.loads(self.shell_call("surfaces"))
+            assert not hidden["approved"] and not any(p[1] for p in hidden["panels"])
+            assert rescue.request("--repair") == "blocked"
+            self.switch(self.primary + ".enable", self.other + ".disable")
+            self.inspect(first + 3 + i)
+            assert guard.locked(self.bus)
+        print(
+            "PASS replaced screen suppressed, original remapped twice behind lock",
+            flush=True,
+        )
+
+
 def wait(predicate, timeout=35):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        if predicate():
-            return
+        if value := predicate():
+            return value
         time.sleep(0.1)
     raise AssertionError("Timed out waiting for isolated session")
 
@@ -91,12 +150,12 @@ def guest(action):
     assert "arlo/service.py" in (login.SHELL.parent / "ArloController.qml").read_text()
     errors = []
     with ExitStack() as stack:
-        s = Virtual(stack)
+        s = Displays(stack) if action == "outputs" else Virtual(stack)
 
         def drive():
             try:
                 wait(lambda: s.ready)
-                assert rescue.request("--status") == "ready"
+                assert rescue.request("--status") == "supervisor running, shell ready"
                 assert login.outputs(s.env)[0]["scale"] == 1.5
                 assert s.health() == s.env["SPACES_KWIN_HOME"]
                 assert not any(
@@ -109,7 +168,10 @@ def guest(action):
                         "SPACES_STUDIO",
                     )
                 )
-                if action == "logout":
+                if action == "outputs":
+                    s.exercise()
+                    assert rescue.request("--exit") == "exiting"
+                elif action == "logout":
                     launch(s)
                     clipboard = sp.Popen(
                         ["wl-copy", "--foreground", "isolation"], env=s.env
@@ -146,6 +208,7 @@ def guest(action):
                     guard.lock(s.bus, s.kwin.pid)
                     time.sleep(3)
                     assert guard.locked(s.bus)
+                    assert rescue.request("--repair") == "blocked"
                     first = greeter(s.kwin.pid)
                     assert first, "Authentication surface exited"
                     fd = os.pidfd_open(first)
@@ -180,6 +243,10 @@ def guest(action):
                     assert rescue.request("--exit") == "exiting"
                 elif action == "stall":
                     os.kill(s.shell.pid, signal.SIGSTOP)
+                    assert (
+                        rescue.request("--status")
+                        == "supervisor running, shell unresponsive"
+                    )
                     os.kill(s.kwin.pid, signal.SIGSTOP)
                     assert rescue.request("--exit") == "exiting"
                 elif action == "crash":
@@ -217,6 +284,7 @@ def guest(action):
 
 def check():
     for action in (
+        "outputs",
         "logout",
         "lock",
         "stall",

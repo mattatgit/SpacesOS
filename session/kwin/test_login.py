@@ -138,6 +138,18 @@ class Policy(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 instance.health()
 
+    def test_single_external_or_changed_output_is_denied(self):
+        for name in ("HDMI-A-1", "DP-1", "Virtual-1", "", "eDP-1-external"):
+            with patch.object(
+                login, "outputs", return_value=[dict(name=name, scale=1.5)]
+            ):
+                with self.assertRaises(RuntimeError):
+                    login.scale({})
+        with patch.object(
+            login, "outputs", return_value=[dict(name="eDP-1", scale=1.5)]
+        ):
+            self.assertEqual(login.scale({}), "eDP-1")
+
     def test_refuse_multiple_active_outputs_before_home(self):
         with patch.object(login, "outputs", return_value=[{}, {}]):
             with self.assertRaises(RuntimeError):

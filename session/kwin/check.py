@@ -128,6 +128,67 @@ def exercise(out, env, outer, click, path):
     time.sleep(2)
     s = until(lambda s: s["personal"] and s["connected"])
     assert s["width"] == 1280
+    if env["SPACES_CHECK"] == "--check-surfaces":
+        from pointer import virtual_keyboard
+
+        key = virtual_keyboard(runtime.parent / "outer", outer["WAYLAND_DISPLAY"])
+        ipc = next((runtime.parent / "outer").glob("sway-ipc*.sock"))
+
+        def shell(method):
+            return sp.check_output(
+                ["quickshell", "ipc", "-p", path, "call", "loginHealth", method],
+                env=env,
+                text=True,
+                timeout=3,
+            ).strip()
+
+        call("launch", app=NOTES)
+        home = active()
+        counter = runtime / f"characters-{home['pid']}"
+
+        def type_one(count):
+            assert active()["id"] == home["id"]
+            key("a")
+            wait(lambda: counter.exists() and counter.read_text() == str(count), 3)
+
+        type_one(1)
+        first = json.loads(shell("surfaces"))
+        assert first["mapped"]
+        for workspace in ("2", "1"):
+            sp.run(
+                ["swaymsg", "-s", ipc, "workspace", workspace],
+                env=outer,
+                check=True,
+                timeout=4,
+            )
+            time.sleep(0.7)
+            assert json.loads(shell("surfaces")) == first
+        type_one(2)
+        print("PASS temporary deactivation, same screen and editor", flush=True)
+        for i in range(3):
+            assert shell("repair") == "remapping"
+            wait(lambda: json.loads(shell("surfaces"))["mapped"])
+            state = json.loads(shell("surfaces"))
+            assert state["generation"] == first["generation"] + i + 1
+            type_one(i + 3)
+            press(32, 24)
+            until(lambda s: s["mark"])
+            press(32, 24)
+            until(lambda s: not s["mark"])
+            press(644, 762)
+            until(lambda s: s["tools"])
+            press(22, 797)
+            until(lambda s: not s["tools"])
+            time.sleep(0.32)
+            layers = call()["state"]["layers"]
+            assert sorted(layers) == sorted([p[2:] for p in state["panels"]]), layers
+            capture("repair-" + str(i))
+        type_one(6)
+        print(
+            "PASS three repairs, one wallpaper, bar and dock, same document and typing",
+            flush=True,
+        )
+        return
     if env["SPACES_CHECK"] == "--check-motion":
         from pointer import virtual_keyboard
 

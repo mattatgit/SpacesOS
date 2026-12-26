@@ -4,6 +4,7 @@ from contextlib import ExitStack
 import fcntl
 import json
 import os
+import re
 from pathlib import Path
 import signal
 import socket
@@ -124,11 +125,18 @@ def outputs(env):
     ]
 
 
-def scale(env):
+def internal_panel(name):
+    # DRM connector names come from KWin, not a display's advertised model.
+    return bool(re.fullmatch(r"(?:eDP|LVDS|DSI)-[0-9]+", name))
+
+
+def scale(env, allowed=internal_panel):
     active = outputs(env)
     if len(active) != 1:
         raise RuntimeError("Start with only the internal display enabled")
     output = active[0]
+    if not allowed(output["name"]):
+        raise RuntimeError("The only active output must be the internal panel")
     if output["scale"] != 1.5:
         run(
             [
@@ -137,8 +145,9 @@ def scale(env):
             ],
             env,
         )
-        if [o["scale"] for o in outputs(env)] != [1.5]:
+        if [(o["name"], o["scale"]) for o in outputs(env)] != [(output["name"], 1.5)]:
             raise RuntimeError("Unable to confirm 150% scale")
+    return output["name"]
 
 
 class SleepGuard:
@@ -221,6 +230,7 @@ class SleepGuard:
 
 class Session:
     backend = ("--drm",)
+    allowed = staticmethod(internal_panel)
 
     def __init__(self, stack):
         self.stack = stack
@@ -257,6 +267,36 @@ class Session:
         self.clients.append(process)
         return process
 
+    def shell_call(self, method):
+        try:
+            return run(
+                ["quickshell", "ipc", "-p", str(SHELL), "call", "loginHealth", method],
+                self.env,
+                1,
+            )
+        except (sp.SubprocessError, OSError):
+            return "unresponsive"
+
+    def recovery(self, request):
+        if request == b"--exit":
+            return "exiting"
+        if not self.ready:
+            return "supervisor running, shell starting"
+        if request == b"--status":
+            return "supervisor running, shell " + self.shell_call("status")
+        if request == b"--repair":
+            try:
+                if (
+                    self.health() == self.env["SPACES_KWIN_HOME"]
+                    and not guard.locked(self.bus)
+                    and self.shell_call("status") in ("ready", "unmapped")
+                ):
+                    return self.shell_call("repair")
+            except (GLib.Error, RuntimeError):
+                pass
+            return "blocked"
+        return "unknown request"
+
     def exit_requested(self):
         if (self.root / "sign-out").exists():
             return True
@@ -267,11 +307,9 @@ class Session:
         with conn:
             conn.settimeout(0.2)
             try:
-                exit_now = conn.recv(32) == b"--exit"
-                conn.sendall(
-                    b"exiting" if exit_now else b"ready" if self.ready else b"starting"
-                )
-                return exit_now
+                reply = self.recovery(conn.recv(32))
+                conn.sendall(reply.encode())
+                return reply == "exiting"
             except OSError:
                 return False
 
@@ -318,6 +356,9 @@ class Session:
         if not guard.call(*args, "isScriptLoaded", "(s)", "spaces-home")[0]:
             raise RuntimeError("Single-Home guard unavailable")
 
+    def configure_display(self):
+        return scale(self.env, self.allowed)
+
     def sleep_guard(self):
         return SleepGuard(self.stack, lambda: guard.lock(self.bus, self.kwin.pid))
 
@@ -344,8 +385,11 @@ class Session:
             self.env
             | {
                 "XDG_CONFIG_HOME": path,
-                # KScreenLocker needs its own Qt/KDE modules, separate from
-                # the Quickshell build. Never add them to application paths.
+                # KScreenLocker needs both Qt imports and separately discovered
+                # KPackages. Keep these paths out of Quickshell and applications.
+                "QT_PLUGIN_PATH": os.environ["SPACES_LOCK_PLUGINS"],
+                "XDG_DATA_DIRS": os.environ["SPACES_LOCK_DATA"]
+                + ":" + self.env.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share"),
                 "QML_IMPORT_PATH": os.environ["SPACES_LOCK_QML"],
                 "QML2_IMPORT_PATH": os.environ["SPACES_LOCK_QML"],
             },
@@ -369,7 +413,7 @@ class Session:
             SPACES_KWIN_PID=str(self.kwin.pid),
             SPACES_KWIN_HOME=home,
         )
-        scale(self.env)
+        self.env["SPACES_KWIN_PANEL"] = self.configure_display()
         self.watch_home()
         self.env["SPACES_BLUR"] = (
             "1"
@@ -396,23 +440,7 @@ class Session:
                 if self.health() != home:
                     guard.lock(self.bus, self.kwin.pid)
                 if not self.ready:
-                    try:
-                        result = run(
-                            [
-                                "quickshell",
-                                "ipc",
-                                "-p",
-                                str(SHELL),
-                                "call",
-                                "loginHealth",
-                                "status",
-                            ],
-                            self.env,
-                            1,
-                        )
-                        self.ready = result == "ready"
-                    except (sp.SubprocessError, OSError):
-                        pass
+                    self.ready = self.shell_call("status") == "ready"
                     if not self.ready and time.monotonic() >= deadline:
                         raise RuntimeError("Shell did not confirm Home")
                     if self.ready:

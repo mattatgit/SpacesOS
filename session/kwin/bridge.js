@@ -11,6 +11,7 @@ const originals = workspace.desktops.slice(0, 3);
 const ids = originals.map(d => d.id);
 const launches = {};
 let shellPid = -1;
+let inspectLayers = false;
 const owned = {};
 const lastFocused = {};
 // Never derive a fresh target from whatever happens to be active at timeout.
@@ -109,6 +110,8 @@ function report(ack, registered) {
         pending:windows().filter(w => owned[id(w)] && owned[id(w)].pending)
             .map(w => ({id:id(w), pid:w.pid, token:owned[id(w)].instance.token})),
         registered:registered || null, ack:ack || "", serial:++sequence};
+    if (inspectLayers) data.layers = workspace.windowList().filter(w =>
+        w.pid === shellPid && !w.deleted && !w.desktops.length).map(w => [w.width, w.height]);
     callDBus(bus, "/Candidate", bus, "Report", JSON.stringify(data));
 }
 function watch(w) {
@@ -179,7 +182,10 @@ function execute(cmd) {
     if (["background","switch","activate","close","minimize","closeFocused","register"].includes(cmd.op))
         scheduled = null;
     const w = windows().find(w => id(w) === cmd.id);
-    if (cmd.op === "shell") shellPid = cmd.pid;
+    if (cmd.op === "shell") {
+        shellPid = cmd.pid;
+        inspectLayers = !!cmd.inspectLayers;
+    }
     if (cmd.op === "switch" && desktop(cmd.space)) workspace.currentDesktop = desktop(cmd.space);
     if (cmd.op === "register") {
         const target = desktop(cmd.space);

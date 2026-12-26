@@ -320,6 +320,7 @@ if __name__ == "__main__":
             "--check",
             "--check-shell",
             "--check-motion",
+            "--check-surfaces",
             "--check-display",
             "--check-materials",
             "--check-opaque",

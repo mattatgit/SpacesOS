@@ -12,7 +12,15 @@ DockState {
     property bool independent: false
     readonly property bool kwin: independent && Quickshell.env("SPACES_KWIN") === "1"
     readonly property bool kwinLogin: kwin && loginSession
-    readonly property bool oneOutput: !kwinLogin || Quickshell.screens.length === 1
+    // The login supervisor pins the internal connector before starting Qt.
+    // An external-only replacement also has a screen count of one.
+    readonly property var approvedScreen: {
+        if (!kwin || Quickshell.screens.length !== 1) return null;
+        const screen = Quickshell.screens[0];
+        if (!screen?.name || (kwinLogin && screen.name !== Quickshell.env("SPACES_KWIN_PANEL"))) return null;
+        return screen;
+    }
+    readonly property bool oneOutput: !kwinLogin || !!approvedScreen
     onOneOutputChanged: if (kwinLogin && initialized) {
         workspaceConfirmed = oneOutput && !!Quickshell.env("SPACES_KWIN_HOME");
         arlo.opened = sidebarOpen = quickOpen = spacesOpen = toolsOpen = false;

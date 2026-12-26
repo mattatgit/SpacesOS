@@ -6,6 +6,7 @@ let
   lock = import ./lock { inherit pkgs; };
   python = pkgs.python3.withPackages (p: [ p.pyjwt p.cryptography p.pygobject3 ]);
   realKwin = loginKwin != null;
+  lockShell = loginKwin.lockShell or loginKwin.plasma-desktop;
   entry = if realKwin then "spaces-kwin-login" else "spaces-session";
   paths = with pkgs; [ bash coreutils dbus gjs glib gtk3 gtk3.dev
     (import ./compositor.nix { inherit pkgs; }) nautilus quickshell nix util-linux
@@ -32,6 +33,11 @@ pkgs.runCommand (if realKwin then "spaces-kwin-login" else "spaces-wayland-sessi
   ''}
   patchShebangs $out/lib/spaces/scripts
   ${pkgs.lib.optionalString realKwin ''
+    # These resources are discovered at runtime, independently of QML imports.
+    test -r ${lockShell}/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen/LockScreen.qml
+    test -r ${loginKwin.plasma-workspace}/share/plasma/wallpapers/org.kde.image/contents/ui/main.qml
+    test -r ${loginKwin.plasma-workspace}/lib/qt-6/plugins/kf6/packagestructure/wallpaper_images.so
+    test -r ${loginKwin.breeze}/share/wallpapers/Next/metadata.json
     mkdir -p $out/share/wayland-sessions
     cat > $out/share/wayland-sessions/spaces-kwin.desktop <<ENTRY
 [Desktop Entry]
@@ -50,7 +56,9 @@ ENTRY
       --set SPACES_KWIN_BINARY "${loginKwin.kwin}/bin/kwin_wayland" \
       --set SPACES_KWIN_OUTPUTS "${loginKwin.libkscreen}/bin/kscreen-doctor" \
       --set SPACES_KWIN_CURSORS "${import ./kwin/cursors.nix { inherit pkgs; }}" \
-      --set SPACES_LOCK_QML "${pkgs.lib.makeSearchPath "lib/qt-6/qml" (with loginKwin; [ plasma-workspace libplasma kdeclarative kirigami ksvg kscreenlocker ])}" \
+      --set SPACES_LOCK_QML "${pkgs.lib.makeSearchPath "lib/qt-6/qml" (with loginKwin; [ plasma-desktop plasma-workspace libplasma kdeclarative kirigami ksvg kscreenlocker kcmutils ki18n ])}" \
+      --set SPACES_LOCK_PLUGINS "${loginKwin.plasma-workspace}/lib/qt-6/plugins" \
+      --set SPACES_LOCK_DATA "${pkgs.lib.makeSearchPath "share" (with loginKwin; [ lockShell plasma-workspace breeze breeze-icons libplasma ])}" \
       --set SPACES_KWIN_GREETER "${loginKwin.kscreenlocker}/libexec/kscreenlocker_greet" \
     ''}\
     --prefix QML_IMPORT_PATH : "${import ./file-transfer.nix { inherit pkgs; }}" \

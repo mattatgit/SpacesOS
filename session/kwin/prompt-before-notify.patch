@@ -1,0 +1,31 @@
+KScreenLocker 6.8.4: arm the private delayed reply before notifying Qt.
+The built-in theme answers in the same call stack.
+
+Once a reply is consumed, expose busy until the next prompt or result so
+the UI cannot submit another response to the same worker request.
+
+--- a/greeter/pamauthenticator.cpp
++++ b/greeter/pamauthenticator.cpp
+@@ -159,4 +159,5 @@
+         m_dbusWorker->connection().send(reply);
+         m_pendingPrompt = {};
++        setBusy(true);
+     } else {
+         qCWarning(KSCREENLOCKER_GREET) << "Received prompt response, but no pending prompt was found!";
+@@ -277,4 +278,8 @@
+ QString PamAuthenticator::promptInternal(const QString &msg, bool isSecret)
+ {
++    // A direct connection can call respond() before Q_EMIT returns.
++    setDelayedReply(true);
++    m_pendingPrompt = message();
++
+     setBusy(false);
+
+@@ -292,7 +297,4 @@
+             (isSecret ? "Echo-off prompt" : "Echo-on prompt"),
+             qUtf8Printable(msg));
+-
+-    setDelayedReply(true);
+-    m_pendingPrompt = message();
+
+     return {};
