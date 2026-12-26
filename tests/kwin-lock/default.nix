@@ -25,6 +25,7 @@ let
         dbus-run-session --config-file=${../../session/kwin/bus.conf} -- "$2" "$3" ${./editor.js} >"$3.log" 2>&1
       touch "$3.done"
     }
+    exercise ${fixed} ${driver fixed} primary-dock
     for screen in primary fallback; do
       exercise ${fixed} ${driver fixed} "$screen-first"
       exercise ${fixed} ${driver fixed} "$screen-retry"

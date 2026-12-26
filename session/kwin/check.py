@@ -308,6 +308,64 @@ def exercise(out, env, outer, click, path):
             flush=True,
         )
         return
+    if env["SPACES_CHECK"] == "--check-icons":
+        from check_icons import exercise_icons
+
+        exercise_icons(out, outer, click, call, until)
+        return
+    if env["SPACES_CHECK"] == "--check-dock":
+        from pointer import virtual_keyboard
+
+        key = virtual_keyboard(runtime.parent / "outer", outer["WAYLAND_DISPLAY"])
+
+        def resting(tools):
+            state = until(lambda s: s["tools"] == tools and not s["moving"])
+            assert state["anchor"] == 8 and round(state["glass"]) == (
+                296 if tools else 424
+            ), (state["anchor"], state["glass"])
+
+        def type_in(note, n):
+            counter = runtime / ("characters-" + str(note["pid"]))
+            key("a")
+            wait(lambda: counter.exists() and counter.read_text() == str(n), 3)
+
+        resting(False)
+        press(644, 762)
+        resting(True)
+        assert call()["keyTarget"] == "apps-grid"
+        key("Right")
+        until(lambda s: s["keyTarget"] == "launch-" + NOTES)
+        key("Return")
+        home = active()
+        type_in(home, 1)
+        assert not call()["navigating"]
+        resting(True)
+        call("minimize", id=home["id"])
+        until(lambda s: find(s, home["id"]).get("minimized"))
+        call("running", app=NOTES)
+        assert active()["id"] == home["id"]
+        type_in(home, 2)
+        resting(True)
+        press(588, 760)
+        until(lambda s: s["state"]["focused"] and s["state"]["focused"] != home["id"])
+        other = active()
+        assert other["id"] != home["id"]
+        type_in(other, 1)
+        resting(True)
+        press(16, 798)
+        resting(False)
+        type_in(other, 2)
+        print(
+            "PASS held Tools, keyboard launch, existing window, second pointer launch, corner return and typing",
+            flush=True,
+        )
+        call("reduced", value=True)
+        press(644, 762)
+        assert not call()["moving"]
+        key("Escape")
+        resting(False)
+        print("PASS reduced motion and explicit Escape", flush=True)
+        return
     if env["SPACES_CHECK"] == "--check-shell":
         from pointer import virtual_keyboard
 
@@ -324,8 +382,7 @@ def exercise(out, env, outer, click, path):
         assert NOTES in call()["marks"]
         wait(lambda: (runtime / f"font-{home['pid']}").exists(), 3)
         assert (runtime / f"font-{home['pid']}").read_text() == "Inter Tight"
-        if call()["tools"]:
-            key("Escape")
+        assert call()["tools"] and not call()["navigating"]
         counter = runtime / ("characters-" + str(home["pid"]))
 
         def type_one(n):
@@ -333,6 +390,8 @@ def exercise(out, env, outer, click, path):
             wait(lambda: counter.exists() and counter.read_text() == str(n), 3)
 
         type_one(1)
+        press(13, 797)
+        until(lambda s: not s["tools"])
         press(644, 762)
         until(lambda s: s["tools"])
         key("Escape")
@@ -418,7 +477,8 @@ def exercise(out, env, outer, click, path):
             key("Return")
             until(
                 lambda s: (
-                    not s["tools"]
+                    s["tools"]
+                    and not s["navigating"]
                     and s["state"]["focused"] not in seen
                     and s["state"]["app"] == NOTES
                 )
@@ -428,6 +488,8 @@ def exercise(out, env, outer, click, path):
             seen.add(new["id"])
             counter = runtime / f"characters-{new['pid']}"
             type_one(1)
+            press(1266, 797)
+            until(lambda s: not s["tools"])
         print(
             "PASS repeated Tools entry, Apps focus, Right, dispatch, new editor and typing",
             flush=True,

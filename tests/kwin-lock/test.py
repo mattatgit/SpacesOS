@@ -140,6 +140,16 @@ def resubmit_in_delay() -> None:
     print(mode, "resubmitted during confirmed rejection delay")
 
 
+mode = "primary-dock"
+wait_stage("ready")
+key("right")
+key("right")
+key("ret")
+wait_editor()
+key("b")
+wait_stage("done")
+print("PASS packaged KWin Tools launch accepted the first edit without a focus click")
+
 for mode in (
     "primary-first",
     "primary-retry",

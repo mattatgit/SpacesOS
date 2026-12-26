@@ -78,6 +78,34 @@ Item {
             keyClick(Qt.Key_Escape);
             tryVerify(() => !view.stepping);
         }
+        function cleanup() { state.continuousDock = false; }
+
+        function test_motionDoesNotOwnInput() {
+            keyClick(Qt.Key_Escape);
+            const bot = findChild(view, "bot");
+            state.reducedMotion = false;
+            state.continuousDock = true;
+            mouseClick(bot);
+            tryVerify(() => findChild(view, "arlo-field").activeFocus);
+            keyClick(Qt.Key_Escape);
+            const icon = view.arloMotion;
+            tryCompare(icon, "ready", true);
+            mouseMove(view, 5, 5);
+            mouseMove(bot, 10, 10);
+            tryVerify(() => icon.frame > 0 && icon.moving);
+            mouseClick(bot, 10, 10);
+            verify(service.opened && !icon.moving && !icon.frame);
+            tryVerify(() => findChild(view, "arlo-field").activeFocus);
+            keyClick(Qt.Key_Escape);
+            service.personal = false;
+            mouseMove(view, 5, 5);
+            mouseMove(bot, 10, 10);
+            wait(150);
+            verify(!icon.frame && !icon.moving && !icon.pending);
+            mouseClick(bot);
+            verify(!service.opened);
+        }
+
         function test_realClickAndHomeBoundary() {
             const fallback = findChild(view.currentDock, "arlo-fallback");
             verify(fallback.visible);

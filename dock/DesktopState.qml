@@ -27,6 +27,7 @@ DockState {
         managerMode = "";
     }
     navigation.homeOnly: kwinLogin
+    continuousDock: kwin
     readonly property KWinBridge compositor: KWinBridge { desktop: desktop }
     readonly property MaterialLibrary library: MaterialLibrary { desktop: desktop }
     materials: kwin ? library : null
@@ -83,7 +84,9 @@ DockState {
     }
     function openManager(mode: string): void {
         if (!filesAvailable || (mode === "apps" && !personal)) return;
-        toolsOpen = spacesOpen = false;
+        spacesOpen = false;
+        if (kwin && mode === "apps") yieldTools();
+        else toolsOpen = false;
         if (!managerMode) {
             sidebarOpen = false;
         }
@@ -107,12 +110,12 @@ DockState {
         if (!catalogue.installed.some(app => app.id === desktopId)
                 && !(desktopId === "chatgpt" && loginSession)) return;
         managerMode = "";
+        yieldTools();
         if (kwinLogin) {
-            toolsOpen = false;
             if (desktopId === "org.spacesos.Materials") library.showEditor();
             else if (desktopId === "chatgpt") chatClient.present();
             else catalogue.launch(desktopId);
-        } else if (kwin) { toolsOpen = false; compositor.launch(desktopId); }
+        } else if (kwin) compositor.launch(desktopId);
         else if (desktopId === "org.spacesos.Materials") {
             toolsOpen = false;
             studio.present();
@@ -148,7 +151,9 @@ DockState {
     function toggleControls(): void {
         if (!controlsAvailable) return;
         arlo.opened = false;
-        sidebarOpen = toolsOpen = spacesOpen = false;
+        sidebarOpen = spacesOpen = false;
+        if (kwin) yieldTools();
+        else toolsOpen = false;
         quickOpen = !quickOpen;
     }
     readonly property bool personal: (!independent || workspaceConfirmed) && navigation.inside && navigation.activeSpace.id === "home"

@@ -1,6 +1,8 @@
-# Nested KWin candidate · #56 and #59
+# Nested KWin candidate · #56, #59 and #62
 
 For the separately packaged **Spaces · KWin** login, recovery and physical checks, see [KWin 2 review](LOGIN.md). The instructions below run a disposable desktop.
+
+See the [integrated dock review](ICONS.md) for the rendered icons, hover timing, guest editor and private recordings.
 
 See the [Materials editor and tuning workflow](MATERIALS.md) for #28.
 
@@ -8,9 +10,11 @@ From the repository root in a Wayland session, run `scripts/spaces-kwin`. This b
 
 Each launch creates a temporary home, XDG directories, D-Bus session without service activation and an inner Wayland socket. Only the simulated Arlo package is accepted. Home → Tools or the Spaces mark opens disposable Notes and Colour study. The shared Space can open its own Notes from the mark. Use the Spaces picker or Recents to switch. Click bare wallpaper to recover the Space menus. No real messaging, host file manager, host account or model is needed. Treat the whole nested desktop as synthetic content. This is desktop routing, **not a process sandbox or a secure capture boundary**.
 
+Use `scripts/spaces-kwin --check-dock PRIVATE_DIRECTORY` to check the keyboard and pointer launch paths, a running document, focus, return and reduced motion. [Surface recovery](RECOVERY.md) is reviewed separately. The shared glass, mask and blur follow the same width between Main, Tools and Spaces. The row hit areas remain fixed. Labwc keeps its existing navigation.
+
 ## Walkthrough
 
-1. From Home open Tools. Move right from Apps to Notes and press Return. Type a few characters. The running mark is driven by a registered window. For keyboard entry from the bar use **Spaces → Focus Dock**, then arrows, Return and Escape.
+1. From Home open Tools. Move right from Apps to Notes and press Return. Type a few characters. Tools stays visible but yields the keyboard. Launch another app directly, or use the bottom return band to go back to Main. While navigating, Escape also returns. The running mark is driven by a registered window. For keyboard entry from the bar use **Spaces → Focus Dock**, then arrows, Return and Escape.
 2. Open Quick Settings, move the simulated volume and press Escape. Type again. Open Files, choose All files, open the photo and press Escape twice. Open the sidebar to see the same recent image. Apps contains only the three controlled studies.
 3. Drag Notes by the title and resize from its outside corner. Fold and unfold. Enter fullscreen with the centre button. F6 opens a disposable modal. Escape dismisses it before a second Escape restores Notes. Alternatively reveal Restore at the top edge. Close from the client header or the active application's menu.
 4. Open Colour study. Move its edge behind the dock. In **Spaces → Open Materials Studio** choose Sample reply, then move the window behind the bubbles. Compare Live and Opaque. [Studio instructions](MATERIALS.md) cover saving and reloading a named preset.
