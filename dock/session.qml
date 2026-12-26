@@ -42,7 +42,7 @@ ShellRoot {
     Loader {
         id: checks
         active: desktop.kwin && !desktop.kwinLogin && !!Quickshell.env("SPACES_CHECK")
-        sourceComponent: CandidateChecks { stateRef: desktop; menu: appMenu; barRef: bar; viewRef: dock }
+        sourceComponent: CandidateChecks { stateRef: desktop; menu: appMenu; barRef: bar; viewRef: dock; prompt: confirmation }
     }
     Loader {
         active: desktop.kwin && desktop.personal && desktop.library.editorOpen && !!desktop.library.draft
@@ -61,6 +61,18 @@ ShellRoot {
                 desktop.library.showEditor();
                 return desktop.compositor.snapshot.windows.some(w => w.app === "Materials" && w.space === "home") ? "ready" : "waiting";
             }
+        }
+    }
+    SessionPrompt {
+        id: confirmation
+        desktop: desktop
+        online: layers.online
+        screen: wallpaper.screen
+    }
+    IpcHandler {
+        target: "sessionMenu"
+        function request(action: string): void {
+            if (desktop.kwinLogin) confirmation.request(action);
         }
     }
     ApplicationMenu { id: appMenu; applications: desktop.catalogue.installed; compositor: desktop.kwin ? desktop.compositor : null }
@@ -117,6 +129,7 @@ ShellRoot {
             desktop: desktop; applicationMenu: appMenu
             onFocusDock: dock.focusMain()
             onShowOverview: desktop.showOverview()
+            onConfirmSession: command => confirmation.request(command)
             onExitSession: desktop.loginSession ? Quickshell.execDetached(["spaces-control", "logout"]) : Qt.quit()
             onLaunchNotes: desktop.kwin ? desktop.compositor.launch("org.spacesos.Notes") : Quickshell.execDetached(["gjs", Quickshell.shellPath("../session/notes.js")])
             onLaunchViewer: desktop.kwin ? desktop.compositor.launch("colour") : Quickshell.execDetached(["gtk3-icon-browser"])

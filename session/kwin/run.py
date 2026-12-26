@@ -324,6 +324,7 @@ if __name__ == "__main__":
             "--check-corner",
             "--check-icons",
             "--check-motion",
+            "--check-confirmations",
             "--check-surfaces",
             "--check-display",
             "--check-materials",

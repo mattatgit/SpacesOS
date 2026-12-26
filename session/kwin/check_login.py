@@ -162,6 +162,55 @@ def greeter(pid):
     return None
 
 
+def check_logout(session):
+    # Real KWin and GTK in the disposable guest. There is no system bus.
+    assert session.env["DBUS_SYSTEM_BUS_ADDRESS"].endswith("/no-bus")
+    marker = session.root / "refused"
+    ready = session.root / "ready"
+    editor = sp.Popen(
+        [
+            "gjs",
+            "-c",
+            """
+        imports.gi.versions.Gtk = "3.0";
+        const {Gtk, GLib} = imports.gi;
+        Gtk.init(null);
+        const win = new Gtk.Window();
+        win.connect("delete-event", () => {
+            GLib.file_set_contents(ARGV[0], "keep");
+            return true;
+        });
+        win.connect("map-event", () => GLib.file_set_contents(ARGV[1], "ready"));
+        win.show_all();
+        Gtk.main();
+        """,
+            str(marker),
+            str(ready),
+        ],
+        env=session.env,
+    )
+    command = [
+        sys.executable,
+        "-B",
+        Path(__file__).with_name("session_action.py"),
+        "logout",
+    ]
+    try:
+        wait(ready.exists, 6)
+        assert sp.run(command, env=session.env, timeout=10).returncode == 3
+        assert (
+            marker.exists()
+            and editor.poll() is None
+            and not (session.root / "sign-out").exists()
+        )
+    finally:
+        login.stop(editor)
+    sp.run(command, env=session.env, timeout=10, check=True)
+    print(
+        "PASS refused editor close stops logout, clean supervisor sign-out", flush=True
+    )
+
+
 def guest(action):
     assert Path(os.environ["XDG_RUNTIME_DIR"]).parent == Path.home()
     assert os.environ["DBUS_SYSTEM_BUS_ADDRESS"] == "unix:path=" + str(
@@ -233,7 +282,7 @@ def guest(action):
                         "PASS terminal and validated application catalogue dispatch",
                         flush=True,
                     )
-                    (s.root / "sign-out").touch()
+                    check_logout(s)
                 elif action == "lock":
                     guard.lock(s.bus, s.kwin.pid)
                     time.sleep(3)

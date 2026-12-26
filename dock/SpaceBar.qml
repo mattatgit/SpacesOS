@@ -16,6 +16,7 @@ Rectangle {
     signal focusDock()
     signal showOverview()
     signal exitSession()
+    signal confirmSession(string command)
     signal launchNotes()
     signal launchViewer()
 
@@ -130,6 +131,10 @@ Rectangle {
                 case "notes": bar.launchNotes(); break;
                 case "icons": bar.launchViewer(); break;
                 case "fullscreen": bar.toggleFullscreen(); break;
+                case "logout": case "reboot": case "poweroff":
+                    if (bar.desktop.kwinLogin) Qt.callLater(() => bar.confirmSession(action));
+                    else if (bar.desktop.loginSession) Quickshell.execDetached(["spaces-control", action]);
+                    break;
                 case "exit": bar.exitSession(); break;
                 case "trackpad":
                     if (bar.desktop.loginSession && bar.desktop.personal)
@@ -160,7 +165,8 @@ Rectangle {
                 entries: bar.desktop.kwinLogin ? [
                     [qsTr("About Spaces"), "about"], [qsTr("Settings"), "settings"],
                     [qsTr("Lock Screen"), "lock"], [qsTr("Sleep"), "suspend"],
-                    [qsTr("Sign out"), "exit"]
+                    [qsTr("Log out"), "logout"], [qsTr("Restart"), "reboot"],
+                    [qsTr("Shut down"), "poweroff"]
                 ] : bar.desktop.loginSession ? [
                     [qsTr("About Spaces"), "about"],
                     [qsTr("Settings"), "settings"], [qsTr("Sleep"), "suspend"],
@@ -251,7 +257,7 @@ Rectangle {
                     padding: 12
                     text: bar.desktop.independent && !bar.desktop.loginSession && !bar.desktop.kwin
                         ? qsTr("Spaces menu → %1 closes this test desktop.\nDrag a dock divider to resize.").arg(bar.desktop.returnLabel)
-                        : bar.desktop.kwinLogin ? qsTr("Home only. Use Settings → Focus Dock for keyboard navigation.\nUse Sign out to return to the login screen.")
+                        : bar.desktop.kwinLogin ? qsTr("Home only. Use Settings → Focus Dock for keyboard navigation.\nUse Log out to return to the login screen.")
                         : bar.desktop.kwin ? qsTr("Use Focus Dock in the Spaces menu, then the arrow keys.\nEscape dismisses the current view.\nReturn to Spaces exits the candidate.")
                         : bar.desktop.independent ? qsTr("Drag a title bar or hold Super and drag anywhere in a window.\nDrag a window corner to resize.\nSuper + Shift + Esc ends the session.")
                         : qsTr("F11 toggles fullscreen.\nCtrl + Q quits Spaces.\nDrag a dock divider to resize.")

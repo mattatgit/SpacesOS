@@ -98,7 +98,7 @@ def virtual_keyboard(folder, display):
         keymap.write(layout)
         keymap.flush()
         packet(6, 0, pack(1, len(layout)), keymap.fileno())
-    codes = {"Escape": 1, "Return": 28, "a": 30, "F6": 64, "F11": 87, "Right": 106}
+    codes = {"Escape": 1, "Tab": 15, "Return": 28, "a": 30, "F6": 64, "F11": 87, "Right": 106}
 
     def key(name):
         time.sleep(0.15)
