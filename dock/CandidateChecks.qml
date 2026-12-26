@@ -9,7 +9,20 @@ Item {
     required property var menu
     required property var viewRef
     readonly property var study: viewRef.settingsMotion
+    readonly property var bot: viewRef.arloMotion
+    property var poses: []
+    property int swaps: 0
     property bool sampling: false
+    Connections {
+        target: bot
+        function onFrameChanged(): void {
+            if (sampling && poses.length < 512) poses.push([Date.now(), bot.frame]);
+        }
+    }
+    Connections {
+        target: sampling && stateRef.motionReview ? viewRef.Window.window : null
+        function onFrameSwapped(): void { swaps++; }
+    }
     property var samples: []
     Connections {
         target: study
@@ -39,7 +52,10 @@ Item {
             case "preset": m.request(command.action,command.name); break;
             case "status": break;
             case "running": stateRef.runningRequested(command.app); break;
-            case "sample": samples = []; sampling = true; break;
+            case "sample": samples = []; poses = []; swaps = 0; sampling = true; break;
+            case "iconSamples":
+                sampling = false;
+                return JSON.stringify({arlo:poses, settings:samples, swaps:swaps});
             case "samples": sampling = false; return JSON.stringify(samples);
             case "reduced": stateRef.reducedMotion = command.value; break;
             case "launch": b.launch(command.app,command.delay || 0); break;
@@ -59,6 +75,10 @@ Item {
                 shared:stateRef.files.snapshot.shared?.length ?? 0,
                 places:stateRef.files.places.length,
                 settingsMenu:barRef.showingSettings,
+                mode:stateRef.iconMode, comparing:barRef.comparing, compareX:barRef.compareX,
+                background:stateRef.reviewBackdrop,
+                botFrame:bot?.frame ?? -1, botReady:!!bot?.ready, botMoving:!!bot?.moving,
+                switchFrame:study?.frame ?? -1,
                 studyReady:!!study?.ready, travel:study?.travel ?? -1, gliding:!!study?.moving,
                 navigating:stateRef.toolsNavigating, moving:viewRef.changing,
                 glass:viewRef.glassTarget.width, anchor:viewRef.height-viewRef.glassTarget.y-viewRef.glassTarget.height,

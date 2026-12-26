@@ -12,6 +12,7 @@ Item {
     readonly property alias returnTarget: returnArea
     readonly property alias glassTarget: glass
     readonly property alias settingsMotion: main.settingsMotion
+    readonly property alias arloMotion: main.arloMotion
     readonly property bool editingTools: tools.editing
     readonly property bool animateLevels: dockState.continuousDock && !dockState.reducedMotion && !dockState.arloOpen
     // Incoming and outgoing rows share one glass surface. Only pixels move.

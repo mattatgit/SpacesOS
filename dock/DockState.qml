@@ -17,6 +17,8 @@ QtObject {
     property bool toolsOpen: false
     property bool continuousDock: false
     property bool settingsStudy: false
+    // An empty mode preserves the deployed and ordinary candidate paths.
+    property string iconMode: ""
     // Visibility, keyboard navigation and the compositor seat have distinct lifetimes.
     property bool toolsNavigating: false
     function yieldTools(): void {

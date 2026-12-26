@@ -1,4 +1,5 @@
 import QtQuick
+import "MotionAssets.js" as MotionAssets
 
 Item {
     id: dock
@@ -20,6 +21,7 @@ Item {
         { id: "bin", label: "Bin" }
     ]
 
+    readonly property var arloMotion: buttons.count === items.length ? buttons.itemAt(0)?.motion ?? null : null
     readonly property var settingsMotion: buttons.count === items.length ? buttons.itemAt(5)?.motion ?? null : null
     objectName: "mainDock"
     implicitWidth: profile.width
@@ -64,7 +66,19 @@ Item {
             required property int index
             required property var modelData
             readonly property var box: dock.profile.icons[index]
+            readonly property bool bot: modelData.id === "bot"
+            readonly property bool settings: modelData.id === "settings"
+            readonly property string mode: dock.dockState.iconMode
+            readonly property bool rendered: (bot && (mode === "B" || mode === "C"))
+                || (settings && mode === "C")
+            readonly property bool procedural: settings && (mode === "B" || (!mode && dock.dockState.settingsStudy))
             readonly property var motion: study.item
+            readonly property bool eligible: enabled && visible && !blocked && !!Window.window?.visible
+            onEligibleChanged: if (procedural && !eligible) motion?.cancel()
+            Connections {
+                target: dock.dockState.navigation
+                function onEntered(spaceId: string): void { button.motion?.cancel(); }
+            }
             readonly property bool isBin: modelData.id === "bin"
 
             // Divide inter-icon gaps evenly, reserving each divider's drag target.
@@ -100,6 +114,7 @@ Item {
             onMoveFocus: step => buttons.itemAt((index + step + buttons.count) % buttons.count)
                 .forceActiveFocus(step > 0 ? Qt.TabFocusReason : Qt.BacktabFocusReason)
             onClicked: {
+                motion?.cancel();
                 if (blocked) feedback.restart();
                 else dock.dockState.activate(modelData.id);
             }
@@ -117,8 +132,10 @@ Item {
                     height: width
                     fillMode: Image.PreserveAspectFit
                     source: "assets/" + (button.isBin ? "bin-full" : button.modelData.id) + ".png"
-                    visible: !button.isBin || dock.dockState.binFull
-                    scale: button.hovered && !study.active && !dock.dockState.reducedMotion ? 0.96 : 1
+                    visible: (!button.isBin || dock.dockState.binFull)
+                        && !(button.rendered && button.motion?.available)
+                    scale: button.hovered && !study.active && !dock.dockState.reducedMotion
+                        && !(button.mode && (button.bot || button.settings)) ? 0.96 : 1
                     mipmap: true
                     Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.InOutQuad } }
                 }
@@ -126,10 +143,24 @@ Item {
                 Loader {
                     id: study
                     anchors.fill: artwork
-                    active: button.modelData.id === "settings" && dock.dockState.settingsStudy && artwork.status === Image.Ready
-                    sourceComponent: SettingsMotion {
+                    active: button.rendered || (button.procedural && artwork.status === Image.Ready)
+                    sourceComponent: button.rendered ? renderedIcon : button.procedural ? switches : null
+                }
+                Component {
+                    id: renderedIcon
+                    MotionIcon {
+                        objectName: button.objectName + "-motion"
+                        spec: button.bot ? MotionAssets.arlo : MotionAssets.settings
+                        hovered: button.hovered
+                        eligible: button.eligible
+                        reduced: dock.dockState.reducedMotion
+                    }
+                }
+                Component {
+                    id: switches
+                    SettingsMotion {
                         original: artwork
-                        hovered: button.hovered && button.visible && button.enabled
+                        hovered: button.hovered && button.eligible
                         reduced: dock.dockState.reducedMotion
                     }
                 }

@@ -99,6 +99,7 @@ def main(binary, check, mode):
             XCURSOR_THEME="Adwaita",
             XCURSOR_SIZE="24",
             SPACES_KWIN="1",
+            SPACES_ICON_REVIEW="1" if mode in ("--icons", "--check-icons") else "0",
             SPACES_SETTINGS_MOTION="0"
             if mode != "--check-demo" and os.getenv("SPACES_SETTINGS_MOTION") == "0"
             else "1",
@@ -139,6 +140,8 @@ def main(binary, check, mode):
         env["SPACES_MATERIALS"] = str(
             Path(check).resolve() / "materials"
             if check
+            else root / "materials"
+            if mode == "--icons"
             else host_state / "SpacesOS" / "materials-candidate"
         )
         daemon = child(
@@ -314,8 +317,8 @@ if __name__ == "__main__":
 
     signal.signal(signal.SIGTERM, terminate)
     args = sys.argv[2:]
-    if args == ["--studio"]:
-        main(sys.argv[1], "", "--studio")
+    if args in (["--studio"], ["--icons"]):
+        main(sys.argv[1], "", args[0])
         sys.exit(0)
     if args and (
         args[0]
@@ -324,6 +327,7 @@ if __name__ == "__main__":
             "--check-shell",
             "--check-dock",
             "--check-demo",
+            "--check-icons",
             "--check-motion",
             "--check-surfaces",
             "--check-display",

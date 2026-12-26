@@ -10,6 +10,10 @@ Each launch creates a temporary home, XDG directories, D-Bus session without ser
 
 Use `scripts/spaces-kwin --check-dock PRIVATE_DIRECTORY` to check the keyboard and pointer launch paths, a running document, focus, return and reduced motion. [Surface recovery](RECOVERY.md) is reviewed separately. The shared glass, mask and blur follow the same width between Main, Tools and Spaces. The row hit areas remain fixed. Labwc keeps its existing navigation.
 
+## Arlo and Settings comparison
+
+Run `scripts/spaces-kwin --icons` for [the temporary Motion menu and production artwork contract](ICONS.md). It opens with Arlo 04 and Settings 02. Use Motion beside Help to compare static, procedural and rendered versions in the same disposable session.
+
 ## Optional Settings motion
 
 The nested candidate enables the study. Run `SPACES_SETTINGS_MOTION=0 scripts/spaces-kwin` for the previous hover. The separate KWin login opts in only if the user has a `SpacesOS/settings-motion` file in the XDG configuration directory at sign-in. Remove that flag for the next sign-in to opt out. No preference is written by the animation. Labwc does not load it.

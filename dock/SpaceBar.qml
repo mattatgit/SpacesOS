@@ -9,6 +9,8 @@ Rectangle {
     property var applicationMenu: null
     readonly property bool showingMenu: systemMenu.visible
     readonly property bool showingSettings: settingsMenu.visible
+    readonly property bool comparing: !!iconControl.item?.checked
+    readonly property real compareX: iconControl.x + iconControl.parent.x + iconControl.width / 2
     readonly property real editCentre: exports.count ? exports.itemAt(0).x + exports.itemAt(0).width / 2 + 16 : 0
     property bool fullscreen: false
     signal toggleFullscreen()
@@ -255,6 +257,24 @@ Rectangle {
                         : bar.desktop.kwin ? qsTr("Use Focus Dock in the Spaces menu, then the arrow keys.\nEscape dismisses the current view.\nReturn to Spaces exits the candidate.")
                         : bar.desktop.independent ? qsTr("Drag a title bar or hold Super and drag anywhere in a window.\nDrag a window corner to resize.\nSuper + Shift + Esc ends the session.")
                         : qsTr("F11 toggles fullscreen.\nCtrl + Q quits Spaces.\nDrag a dock divider to resize.")
+                }
+            }
+        }
+        Loader {
+            id: iconControl
+            active: bar.desktop.motionReview
+            visible: active && !bar.applicationMenu?.identity
+            sourceComponent: BarButton {
+                id: iconButton
+                text: qsTr("Motion · %1").arg(bar.desktop.iconMode)
+                checked: iconMenu.opened
+                onActivated: iconMenu.present(iconButton)
+                MotionMenu {
+                    id: iconMenu
+                    desktop: bar.desktop
+                    material: bar.menuSurface
+                    font: menuType.row
+                    onClosed: bar.rememberDismissal(iconButton)
                 }
             }
         }

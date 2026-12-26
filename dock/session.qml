@@ -83,8 +83,10 @@ ShellRoot {
         }
         Rectangle {
             anchors.fill: parent
-            visible: !!checks.item && checks.item.backdrop !== ""
-            color: checks.item?.backdrop || "transparent"
+            readonly property string choice: (desktop.motionReview && desktop.personal ? desktop.reviewBackdrop : "")
+                || checks.item?.backdrop || ""
+            visible: !!choice
+            color: choice || "transparent"
         }
         MouseArea {
             anchors.fill: parent
