@@ -16,6 +16,7 @@ QtObject {
     property bool spacesOpen: false
     property bool toolsOpen: false
     property bool continuousDock: false
+    property bool settingsStudy: false
     // Visibility, keyboard navigation and the compositor seat have distinct lifetimes.
     property bool toolsNavigating: false
     function yieldTools(): void {

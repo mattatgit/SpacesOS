@@ -8,6 +8,15 @@ Item {
     required property var barRef
     required property var menu
     required property var viewRef
+    readonly property var study: viewRef.settingsMotion
+    property bool sampling: false
+    property var samples: []
+    Connections {
+        target: study
+        function onTravelChanged(): void {
+            if (sampling && samples.length < 512) samples.push([Date.now(), study.travel]);
+        }
+    }
     IpcHandler {
         target: "candidate"
         function call(line: string): string {
@@ -30,6 +39,8 @@ Item {
             case "preset": m.request(command.action,command.name); break;
             case "status": break;
             case "running": stateRef.runningRequested(command.app); break;
+            case "sample": samples = []; sampling = true; break;
+            case "samples": sampling = false; return JSON.stringify(samples);
             case "reduced": stateRef.reducedMotion = command.value; break;
             case "launch": b.launch(command.app,command.delay || 0); break;
             case "switch": stateRef.navigation.select(command.space); break;
@@ -47,6 +58,8 @@ Item {
                 recent:stateRef.files.snapshot.recent?.length ?? 0,
                 shared:stateRef.files.snapshot.shared?.length ?? 0,
                 places:stateRef.files.places.length,
+                settingsMenu:barRef.showingSettings,
+                studyReady:!!study?.ready, travel:study?.travel ?? -1, gliding:!!study?.moving,
                 navigating:stateRef.toolsNavigating, moving:viewRef.changing,
                 glass:viewRef.glassTarget.width, anchor:viewRef.height-viewRef.glassTarget.y-viewRef.glassTarget.height,
                 tools:stateRef.toolsOpen, pins:stateRef.applications.map(x => x.id), step:viewRef.stepId,

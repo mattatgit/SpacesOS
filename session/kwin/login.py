@@ -379,6 +379,9 @@ class Session:
 
     def run(self):
         cfg = Path(self.env.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+        # The design study is opt-in for the real session, independent of repair.
+        if (cfg / "SpacesOS/settings-motion").is_file():
+            self.env["SPACES_SETTINGS_MOTION"] = "1"
         path = config(self.root, (cfg / "SpacesOS/trackpad-tapping").is_file())
         self.kwin = self.start(
             [os.environ["SPACES_KWIN_BINARY"], *self.backend, "--socket", self.display],

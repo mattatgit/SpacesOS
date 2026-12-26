@@ -20,6 +20,7 @@ Item {
         { id: "bin", label: "Bin" }
     ]
 
+    readonly property var settingsMotion: buttons.count === items.length ? buttons.itemAt(5)?.motion ?? null : null
     objectName: "mainDock"
     implicitWidth: profile.width
     implicitHeight: dockState.profile
@@ -63,6 +64,7 @@ Item {
             required property int index
             required property var modelData
             readonly property var box: dock.profile.icons[index]
+            readonly property var motion: study.item
             readonly property bool isBin: modelData.id === "bin"
 
             // Divide inter-icon gaps evenly, reserving each divider's drag target.
@@ -116,9 +118,20 @@ Item {
                     fillMode: Image.PreserveAspectFit
                     source: "assets/" + (button.isBin ? "bin-full" : button.modelData.id) + ".png"
                     visible: !button.isBin || dock.dockState.binFull
-                    scale: button.hovered ? 0.96 : 1
+                    scale: button.hovered && !study.active && !dock.dockState.reducedMotion ? 0.96 : 1
                     mipmap: true
                     Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.InOutQuad } }
+                }
+
+                Loader {
+                    id: study
+                    anchors.fill: artwork
+                    active: button.modelData.id === "settings" && dock.dockState.settingsStudy && artwork.status === Image.Ready
+                    sourceComponent: SettingsMotion {
+                        original: artwork
+                        hovered: button.hovered && button.visible && button.enabled
+                        reduced: dock.dockState.reducedMotion
+                    }
                 }
 
                 // Keep both Bin textures ready and switch visibility in the same slot.

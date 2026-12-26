@@ -10,7 +10,7 @@ from run import wait
 NOTES = "org.spacesos.Notes"
 
 
-def exercise(out, env, outer, click, path):
+def exercise(out, env, outer, click, path, roots):
     out.mkdir(parents=True, exist_ok=True)
     runtime = Path(env["XDG_RUNTIME_DIR"])
 
@@ -128,6 +128,11 @@ def exercise(out, env, outer, click, path):
     time.sleep(2)
     s = until(lambda s: s["personal"] and s["connected"])
     assert s["width"] == 1280
+    if env["SPACES_CHECK"] == "--check-demo":
+        from check_dock_motion import demonstration
+
+        demonstration(out, outer, click, call, until, roots)
+        return
     if env["SPACES_CHECK"] == "--check-surfaces":
         from pointer import virtual_keyboard
 

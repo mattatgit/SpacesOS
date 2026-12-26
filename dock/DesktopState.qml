@@ -28,6 +28,7 @@ DockState {
     }
     navigation.homeOnly: kwinLogin
     continuousDock: kwin
+    settingsStudy: kwin && Quickshell.env("SPACES_SETTINGS_MOTION") === "1"
     readonly property KWinBridge compositor: KWinBridge { desktop: desktop }
     readonly property MaterialLibrary library: MaterialLibrary { desktop: desktop }
     materials: kwin ? library : null
