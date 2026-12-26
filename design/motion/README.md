@@ -43,3 +43,5 @@ The optional first Settings viewer uses Python with Pillow. Copy the original se
 The reference PNGs came from dock/assets/settings.png and dock/assets/bot.png at mattatgit/SpacesOS commit a19a1fd2f898c2438cac0b18c0106fa9ce5cc57b. Their Git blob IDs are cb2d220914d1376b5209ce47f25e52886a251c60 and 6916396a49eca72abb582043c70220024eef0401 respectively. These files are for comparison only.
 
 See [motion notes](shared/motion.md). Checkpoint each approved revision with its generator, editable Blender scene, dependencies, recorded settings and review poses. Track only approved editable scenes in ordinary Git alongside the generators. Keep intermediate scenes, backups, full render sets, videos and generated viewers outside Git. The complete checkpoint 01 archive remains in the Library. No runtime integration is part of this checkpoint.
+
+[Build handoff](build/README.md) contains the approved 96 px exports and playback maps. Only these named PNGs and small frame archives are exceptions to the generated-file policy.

@@ -1,0 +1,161 @@
+{
+  "asset": "settings-02",
+  "sourceCommit": "4977f9eb3904f62254ef45d110d33288158ad9df",
+  "scene": "settings/Settings-02.blend",
+  "sceneSHA256": "dc734cb7861c1e13d22fc07fce9245a167cea21c1a8a88ffbf9c106cd15e9e9d",
+  "inputPx": 1254,
+  "cyclesSamples": 48,
+  "sheet": "sheet.png",
+  "sheetPx": [
+    384,
+    288
+  ],
+  "rest": 0,
+  "intentMs": 60,
+  "loop": false,
+  "timing": {
+    "enterMs": 170,
+    "enter": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "hold": 10,
+    "fullExitMs": 130,
+    "reduced": [
+      0,
+      10
+    ]
+  },
+  "frames": [
+    {
+      "index": 0,
+      "pose": 1,
+      "file": "00.png",
+      "rect": [
+        0,
+        0,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 1,
+      "pose": 2,
+      "file": "01.png",
+      "rect": [
+        96,
+        0,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 2,
+      "pose": 3,
+      "file": "02.png",
+      "rect": [
+        192,
+        0,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 3,
+      "pose": 4,
+      "file": "03.png",
+      "rect": [
+        288,
+        0,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 4,
+      "pose": 5,
+      "file": "04.png",
+      "rect": [
+        0,
+        96,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 5,
+      "pose": 6,
+      "file": "05.png",
+      "rect": [
+        96,
+        96,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 6,
+      "pose": 7,
+      "file": "06.png",
+      "rect": [
+        192,
+        96,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 7,
+      "pose": 8,
+      "file": "07.png",
+      "rect": [
+        288,
+        96,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 8,
+      "pose": 9,
+      "file": "08.png",
+      "rect": [
+        0,
+        192,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 9,
+      "pose": 10,
+      "file": "09.png",
+      "rect": [
+        96,
+        192,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 10,
+      "pose": 11,
+      "file": "10.png",
+      "rect": [
+        192,
+        192,
+        96,
+        96
+      ]
+    }
+  ]
+}
