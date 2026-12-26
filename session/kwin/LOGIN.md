@@ -1,6 +1,6 @@
 # Spaces · KWin | review for #59
 
-**Decision requested** — review one additional login choice for a supervised hardware trial. The regular Spaces OS login, GNOME, the everyday profile and recovery generation, Development VM and [nested candidate](README.md) remain available. This branch never runs everyday finish. Default promotion needs a later decision.
+**#62 hardware trials paused.** The console return on `4bddc1a` reached a stalled blue locker. The [recovery checks](RECOVERY.md) below are for isolated review only. Wait for fresh Architecture review and Matt’s agreement with Install before any deployment or physical trial. The regular Spaces OS login, GNOME, the everyday profile and recovery generation, Development VM and [nested candidate](README.md) remain available. This branch never runs everyday finish. Default promotion needs a later decision.
 
 ## Architecture and Design
 
@@ -15,7 +15,7 @@ The shared corrections are in #60 on #57. KWin builds on #58 with those correcti
 
 ## Login boundary
 
-The opt-in module adds a separately named GDM entry, an emergency command, the password PAM service for KDE and a dedicated portal policy. KWin, KScreenLocker and its QML dependencies use the same locked KDE revision as the nested compositor. No Plasma desktop starts. Only the compositor receives the private KWin configuration. Real applications use their normal profiles. The shell uses the real catalogue, Files, Arlo service, hardware controls and user data. No demo adapter, fixture flags, fake replies, candidate IPC, disposable home cleanup or client-side lock are used by the installed login.
+The opt-in module adds a separately named GDM entry, an emergency command, the password PAM service for KDE and a dedicated portal policy. The KWin login uses the nested candidate’s locked KDE revision with two [login-only locker fixes](locker.nix) and private Plasma lock-screen resources. No Plasma desktop starts. Only the compositor receives the private KWin configuration. Real applications use their normal profiles. The shell uses the real catalogue, Files, Arlo service, hardware controls and user data. No demo adapter, fixture flags, fake replies, candidate IPC, disposable home cleanup or client-side lock are used by the installed login.
 
 - **Startup and exit.** Require a local active Wayland user login, no other graphical session for this user, and one enabled display. Check KWin and ScreenSaver bus ownership against the spawned process, the original desktop UUID, capture plugins, output scale and responsive shell. Readiness includes Home, catalogue, Arlo, bar, dock and material data. The supervisor watches the required processes and lock authority independently. A failure exits to the display manager. Emergency exit can lose unsaved work.
 - **Lock.** The candidate deliberately uses the native KScreenLocker password interface, distinct from the existing Spaces OS lock. Immediate authentication, no unlock grace, a five-minute idle timeout and lock on resume are configured. KWin handles logind lock requests. A separate sleep delay inhibitor requests and checks lock before releasing, checks again on resume and handles the lid signal. Sleep from the menu requires confirmed lock. The production password service disallows empty passwords. Keep authentication private. The hardware checks below are required.
@@ -30,6 +30,8 @@ Run from a clean checkout of the exact review commit with Nix flakes enabled. Ke
 ```sh
 login=$(nix build --no-link --print-out-paths .#kwin-login)
 "$login/libexec/check-kwin-login"
+# Additional x86_64-linux NixOS VM test, requires a KVM-capable builder
+nix build --no-link --impure --expr 'import ./tests/kwin-lock { spaces = builtins.getFlake ("path:" + toString ./.); }'
 nix eval --impure --json --expr 'import ./session/kwin/module-check.nix { spaces = builtins.getFlake ("path:" + toString ./.); }'
 node session/kwin/test_bridge.js
 evidence=$(mktemp -d)
@@ -44,11 +46,11 @@ scripts/spaces-kwin --check-recovery "$evidence/recovery"
 
 The login check uses the packaged supervisor and production shell on KWin's virtual backend. A private D-Bus session and temporary user directories isolate the run. A test parent stands in for GDM. It checks 150%, native Terminal execution, a validated desktop-entry dispatch, a clipboard round trip, normal sign-out, a missing shell, process death, emergency exit with both processes stopped and a same-name extra desktop. It checks the actual locker child, forcibly stops that child and samples lock state until the replacement appears. A locked flag alone missed a missing QML dependency during development.
 
-The check cannot verify real GDM, PAM acceptance or rejection, physical scanout, logind, hardware sleep, screen contents on wake, keyring, policy agent, portal activation or battery use. Lid and sleep signal tests use substitutes. A responsive greeter process does not establish successful authentication. There is no password input in the harness.
+The quick check never enters a password. The separate [NixOS VM test](../../tests/kwin-lock) checks graphical PAM rejection and retry across a guest VT switch with an ephemeral account. It does not authenticate at a text console. Neither check verifies the host GDM, real panel scanout, sleep, wake, keyring, policy agent, portal activation or battery use. Lid and sleep signal tests use substitutes.
 
 ## Install | one interaction at a time
 
-**#62 update.** The first sign-in and return on #61 passed. Before further trials use the [offline console card and recovery gate](RECOVERY.md). Verify console authentication and return to the original graphical session before proceeding to step 3.
+**Paused.** These steps are for a future approved trial. Read the [offline console card and recovery gate](RECOVERY.md) first. Verify console authentication and return to the original graphical session before proceeding to step 3.
 
 Wait for Architecture review and the operator's agreement. Use a separate flake input pinned to the reviewed commit, for example `spacesKwin.url = "github:mattatgit/SpacesOS/<reviewed-sha>";`. Import only `inputs.spacesKwin.nixosModules.kwin` alongside the existing session module. Leave the everyday input and profile pinned. Build without switching. Compare the generation, both existing desktop entries, default, recovery selection, dedicated PAM service and portal policy. Run the packaged check above. Do not use everyday finish, replace the display manager or restart a live desktop.
 

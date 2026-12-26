@@ -1,5 +1,19 @@
 # KWin recovery | console card for #62
 
+**Physical trials paused.** The installed #63 revision `4bddc1a` reached a blue fallback locker and did not recover on console return. Console authentication also remains unverified. Do not deploy, repeat the console switch, test physical lock or sleep, or promote this candidate until Architecture reviews the result and Matt agrees with Install.
+
+## Isolated graphical unlock check
+
+Use the NixOS VM command in [LOGIN.md](LOGIN.md). Only the guest receives console switches and keyboard input. It runs the packaged supervisor, Home guard and shell on virtual DRM with a private bus, a virtual connector in place of the internal panel, and no sleep inhibitor or desktop agents. The VM creates a disposable account and password. It uses the KDE password service with no empty passwords. The test does not change the host or sign in to a text console.
+
+- The primary path resolves the Plasma desktop lock screen, image wallpaper, KPackage plugins, Breeze assets and Qt imports through KWin’s own environment. The login build checks the required files. The test requires a rendered wallpaper and checks for load errors.
+- Removing the shell data path in the guest forces the built-in blue fallback. The unpatched 6.8.4 control loses a synchronous response before the pending D-Bus request is recorded. No password rejection reaches PAM and retry stalls. The login patch registers the request before notifying the UI. A separate patch avoids sending SIGUSR1 to an already immediate greeter during startup. A delayed lock can still escalate. The screen-change guard, zero grace, PAM worker and unlock decision are unchanged.
+- On each fixed path the driver switches away from a focused unsaved GTK editor and returns to the same VT. It checks panel remapping and blocked repair, requires a PAM rejection, and samples the guest framebuffer for the concealed editor through retry. The correct password must restore the same Home, shell and editor. Inserting a character at the original caret must produce the expected text without a focus click. The stalled control runs last. Frame samples cannot prove privacy on every physical scanout frame.
+
+KDE 6.8.4 reports an unused `onPamTimeoutChanged` connection on the standard screen. The test retries after the rejection delay. Submitting again during that delay is outside the verified sequence.
+
+## Console card for a future agreed trial
+
 **Save or photograph this before any trial.** Read the same short steps offline with `spaces-kwin-recover --guide` on the reviewed build. These commands apply only to the separately installed Spaces · KWin login. The earlier #61 command knows only status and exit. Never use this procedure to restart labwc or the display manager.
 
 1. With Install and the operator present, save work, use power and the internal panel alone, and arrange a second way to read this card. Record the actual graphical ID, user, seat and **VTNr** from `loginctl list-sessions` and `loginctl show-session ID -p Type -p Seat -p VTNr -p State`. The graphical type should be Wayland. Confirm `spaces-kwin-recover --status` says both supervisor running and shell ready.

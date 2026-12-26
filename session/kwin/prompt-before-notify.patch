@@ -1,0 +1,22 @@
+KScreenLocker 6.8.4: arm the private delayed reply before notifying Qt.
+The built-in theme answers in the same call stack.
+
+--- a/greeter/pamauthenticator.cpp
++++ b/greeter/pamauthenticator.cpp
+@@ -277,4 +277,8 @@
+ QString PamAuthenticator::promptInternal(const QString &msg, bool isSecret)
+ {
++    // A direct connection can call respond() before Q_EMIT returns.
++    setDelayedReply(true);
++    m_pendingPrompt = message();
++
+     setBusy(false);
+
+@@ -292,7 +296,4 @@
+             (isSecret ? "Echo-off prompt" : "Echo-on prompt"),
+             qUtf8Printable(msg));
+-
+-    setDelayedReply(true);
+-    m_pendingPrompt = message();
+
+     return {};

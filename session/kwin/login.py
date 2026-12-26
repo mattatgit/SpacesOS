@@ -385,8 +385,11 @@ class Session:
             self.env
             | {
                 "XDG_CONFIG_HOME": path,
-                # KScreenLocker needs its own Qt/KDE modules, separate from
-                # the Quickshell build. Never add them to application paths.
+                # KScreenLocker needs both Qt imports and separately discovered
+                # KPackages. Keep these paths out of Quickshell and applications.
+                "QT_PLUGIN_PATH": os.environ["SPACES_LOCK_PLUGINS"],
+                "XDG_DATA_DIRS": os.environ["SPACES_LOCK_DATA"]
+                + ":" + self.env.get("XDG_DATA_DIRS", "/usr/local/share:/usr/share"),
                 "QML_IMPORT_PATH": os.environ["SPACES_LOCK_QML"],
                 "QML2_IMPORT_PATH": os.environ["SPACES_LOCK_QML"],
             },

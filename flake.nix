@@ -9,13 +9,13 @@
     packages.x86_64-linux.session = import ./session/package.nix {
       pkgs = nixpkgs.legacyPackages.x86_64-linux; src = self;
     };
-    # Use exactly the compositor revision tested by the nested candidate.
+    # Use the nested compositor baseline with the login-only locker fix.
     packages.x86_64-linux.kwin-login =
       let
         lock = builtins.fromJSON (builtins.readFile ./experiments/blur/flake.lock);
-        kde = (import (builtins.fetchTree lock.nodes.nixpkgs.locked) {
-          system = "x86_64-linux";
-        }).kdePackages;
+        kde = import ./session/kwin/locker.nix {
+          pkgs = import (builtins.fetchTree lock.nodes.nixpkgs.locked) { system = "x86_64-linux"; };
+        };
       in import ./session/package.nix {
         pkgs = nixpkgs.legacyPackages.x86_64-linux;
         src = self;

@@ -26,6 +26,8 @@ Use loginctl list-sessions, then loginctl show-session ID -p Type -p Seat -p VTN
 for the graphical session you wrote down before leaving. Match user, seat and
 Wayland. Return with Ctrl+Alt+F<number from VTNr> (Fn if needed). Never guess.
 If the desktop is missing, come back here and run spaces-kwin-recover --status.
+Shell readiness says nothing about password entry. If the prompt stalls,
+stop and contact Install. Never use repair to try to clear a lock.
 With the original panel attached and the session unlocked, --repair remaps
 only shell surfaces. Wait a second, check --status and return to the same VT.
 If locked, return to the graphical VT for the native prompt. Never bypass it.
