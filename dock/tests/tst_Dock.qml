@@ -35,6 +35,186 @@ Item {
         function cleanup() {
             state.reducedMotion = false;
             state.continuousDock = false;
+            view.visible = true;
+        }
+
+        function test_renderedProfileAndFallback() {
+            state.continuousDock = true;
+            const bot = view.arloMotion;
+            const switches = view.settingsMotion;
+            for (const icon of [bot, view.toolsMotionIcon, switches]) {
+                tryCompare(icon, "ready", true);
+                compare(icon.spec.intentMs, 60);
+                compare(icon.dwellMs, 150);
+            }
+            compare(switches.spec.stepMs * switches.last, 170);
+            compare(switches.spec.exitStepMs * switches.last, 130);
+            compare(switches.entryStepMs * switches.last, 250);
+            compare(switches.returnStepMs * switches.last, 200);
+            const original = findChild(view, "bot-artwork");
+            verify(!original.visible);
+            for (const h of [56, 64, 67, 72, 79, 80]) {
+                state.setProfile(h);
+                for (const [item, name] of [[bot,"bot"], [switches,"settings"], [view.toolsMotionIcon,"tools"]]) {
+                    const artwork = findChild(view, name + "-artwork");
+                    compare(item.mapToItem(view, 0, 0), artwork.mapToItem(view, 0, 0));
+                    compare(item.width, artwork.width);
+                    compare(item.height, artwork.height);
+                    const atlas = findChild(item, "motion-atlas");
+                    verify(!atlas.mipmap && atlas.smooth && item.clip);
+                    compare(atlas.width, item.spec.columns * item.width);
+                }
+            }
+            bot.spec = Object.assign({}, bot.spec, {columns: 8});
+            verify(!bot.ready && !original.visible);
+            verify(findChild(bot, "motion-rest").visible);
+            bot.spec = Object.assign({}, bot.spec, {fallback: ""});
+            verify(!bot.available && original.visible);
+            state.continuousDock = false;
+            verify(!view.arloMotion && !view.settingsMotion && !view.toolsMotionIcon);
+        }
+
+        function test_renderedSequenceAndReversal() {
+            state.continuousDock = true;
+            const bot = view.arloMotion;
+            tryCompare(bot, "ready", true);
+            for (let i = 0; i <= 43; ++i) {
+                bot.phase = i;
+                compare(bot.frame, i <= 29 ? i : i <= 31 ? 29 : 60 - i);
+            }
+            bot.seek(false);
+            compare(bot.phase, 17);
+            tryVerify(() => bot.frame < 16 && bot.moving);
+            const pose = bot.phase;
+            bot.seek(true);
+            compare(bot.phase, pose);
+            verify(!bot.pending && bot.moving);
+            tryVerify(() => bot.phase > pose);
+            bot.cancel();
+            compare(bot.frame, 0);
+            verify(!bot.moving && !bot.pending);
+        }
+
+        function test_renderedHoverAndKeyboard() {
+            state.continuousDock = true;
+            const button = findChild(view, "settings");
+            const switches = view.settingsMotion;
+            tryCompare(switches, "ready", true);
+            settings.clear();
+            mouseMove(button, 8, 8);
+            verify(switches.pending && button.tooltipVisible);
+            mouseMove(view, 5, 5);
+            wait(90);
+            verify(!switches.pending && !switches.moving && !switches.frame);
+            mouseMove(button, 8, 8);
+            tryCompare(switches, "frame", 10);
+            compare(findChild(view, "settings-artwork").scale, 1);
+            mouseMove(view, 5, 5);
+            tryVerify(() => switches.moving && switches.frame < 9);
+            const turning = switches.phase;
+            mouseMove(button, 8, 8);
+            verify(!switches.pending && switches.moving);
+            tryVerify(() => switches.phase > turning);
+            mouseMove(view, 5, 5);
+            button.forceActiveFocus(Qt.TabFocusReason);
+            keyClick(Qt.Key_Return);
+            compare(settings.count, 1);
+            verify(!switches.moving && !switches.frame);
+            state.reducedMotion = true;
+            mouseMove(button, 8, 8);
+            tryCompare(switches, "frame", 10);
+            verify(!switches.moving);
+            mouseMove(view, 5, 5);
+            compare(switches.frame, 0);
+            verify(!switches.moving);
+        }
+
+        function test_cancelRenderedHover() {
+            state.continuousDock = true;
+            const bot = view.arloMotion;
+            tryCompare(bot, "ready", true);
+            const button = findChild(view, "bot");
+            for (const action of [() => state.navigation.enter("ithos"),
+                    () => state.activate("spaces"), () => { view.visible = false; }]) {
+                mouseMove(button, 8, 8);
+                tryVerify(() => bot.frame > 0);
+                action();
+                compare(bot.frame, 0);
+                verify(!bot.moving && !bot.pending);
+                mouseMove(view, 5, 5);
+                state.spacesOpen = false;
+            }
+        }
+
+        function test_singleNameAfterKeyboardReturn() {
+            state.continuousDock = true;
+            const tools = findChild(view, "tools");
+            const settings = findChild(view, "settings");
+            mouseMove(tools, 8, 8);
+            mouseClick(tools, 8, 8);
+            tryCompare(view, "changing", false);
+            keyClick(Qt.Key_Escape);
+            tryCompare(view, "changing", false);
+            verify(tools.activeFocus && tools.tooltipVisible);
+            mouseMove(settings, 8, 8);
+            verify(settings.tooltipVisible && !tools.tooltipVisible);
+            verify(tools.activeFocus);
+            keyClick(Qt.Key_Right);
+            const files = findChild(view, "files");
+            verify(files.activeFocus && files.tooltipVisible && !settings.tooltipVisible);
+        }
+
+        function test_toolsMotion() {
+            state.continuousDock = true;
+            const icon = view.toolsMotionIcon;
+            const button = findChild(view, "tools");
+            tryCompare(icon, "ready", true);
+            compare(icon.last, 24);
+            fuzzyCompare(icon.entryStepMs * icon.last, 400, 0.01);
+            fuzzyCompare(icon.returnStepMs * icon.last, 19000 / 60, 0.01);
+            for (let i = 0; i <= icon.last; ++i) {
+                icon.phase = i;
+                compare(icon.frame, i);
+            }
+            icon.cancel();
+            mouseMove(button, 10, 10);
+            verify(button.tooltipVisible && icon.pending);
+            mouseClick(button, 10, 10);
+            verify(state.toolsOpen && !icon.pending && !icon.moving && !icon.frame);
+            tryCompare(view, "changing", false);
+            tryCompare(findChild(view.currentDock, "apps-grid"), "activeFocus", true);
+            keyClick(Qt.Key_Escape);
+            tryCompare(view, "changing", false);
+            wait(250);
+            verify(button.activeFocus && !icon.moving && !icon.pending && !icon.frame);
+            mouseMove(view, 8, 8);
+            mouseMove(button, 10, 10);
+            tryVerify(() => icon.moving && icon.frame > 6);
+            mouseMove(view, 8, 8);
+            const phase = icon.phase;
+            tryVerify(() => icon.phase < phase && icon.moving, 250);
+            mouseMove(button, 10, 10);
+            verify(!icon.pending && icon.moving);
+            mouseClick(button, 10, 10);
+            verify(state.toolsOpen && !icon.pending && !icon.moving && !icon.frame);
+        }
+
+        function test_motionWhileReturningToMain() {
+            state.continuousDock = true;
+            const icon = view.toolsMotionIcon;
+            tryCompare(icon, "ready", true);
+            const button = findChild(view, "tools");
+            state.activate("spaces");
+            tryCompare(view, "changing", false);
+            mouseMove(button, 10, 10);
+            view.closeSpaces(Qt.BacktabFocusReason);
+            wait(500);
+            verify(!icon.pending && !icon.moving && !icon.frame);
+            mouseMove(view, 8, 8);
+            mouseMove(button, 10, 10);
+            tryCompare(icon, "frame", 24);
+            state.activate("spaces");
+            verify(!icon.moving && !icon.frame);
         }
 
         function test_reverseWithoutDispatch() {

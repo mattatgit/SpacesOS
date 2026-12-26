@@ -1,6 +1,6 @@
 # KWin recovery | console card for #62
 
-**Physical trials paused.** The installed #63 revision `4bddc1a` reached a blue fallback locker and did not recover on console return. Console authentication also remains unverified. Do not deploy, repeat the console switch, test physical lock or sleep, or promote this candidate until Architecture reviews the result and Matt agrees with Install.
+**Physical trials paused.** After a stalled fallback locker on `4bddc1a`, a supervised check on #63 at `61d0ea1` passed console login, observed concealment, graphical unlock and return to the same session. Immediate typing, caret and desktop controls remain unverified on hardware. Do not deploy, repeat the console switch, test physical lock or sleep, or promote this candidate until Architecture reviews the result and Matt agrees with Install.
 
 ## Isolated graphical unlock check
 
@@ -23,7 +23,7 @@ Plasma Desktop 6.8.4’s standard screen referenced a missing `pamTimeout` prope
 4. On the new build only, if the original panel is available and the shell responds, run `spaces-kwin-recover --repair` once. Wait a second and check status. Return to the recorded VT. Repair preserves Quickshell and apps. A lock, unexpected display or changed Home can block it. Do not try to unlock from the console. Stop if uncertain. Sign out of the text console when finished.
 5. If stalled, contact Install. With explicit agreement to possible loss of unsaved work, `spaces-kwin-recover --exit` ends only this candidate via its supervisor. If the supervisor is unavailable, use [the scoped fallback](LOGIN.md) with Install. Return to **Spaces OS** explicitly. GNOME and the previous generation remain recovery options. Never kill the monitored shell, stop the display manager or terminate a whole user.
 
-No lock, lid or wake trial until console authentication and return to the same running graphical login have passed and a further trial is agreed.
+No further console, lock, lid or wake trial until separately agreed.
 
 ## Evidence and limits
 

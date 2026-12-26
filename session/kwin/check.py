@@ -308,6 +308,11 @@ def exercise(out, env, outer, click, path):
             flush=True,
         )
         return
+    if env["SPACES_CHECK"] == "--check-icons":
+        from check_icons import exercise_icons
+
+        exercise_icons(out, outer, click, call, until)
+        return
     if env["SPACES_CHECK"] == "--check-dock":
         from pointer import virtual_keyboard
 

@@ -1,6 +1,6 @@
-# Spaces · KWin | review for #59
+# Spaces · KWin | review for #59 and #62
 
-**#62 hardware trials paused.** The console return on `4bddc1a` reached a stalled blue locker. The [recovery checks](RECOVERY.md) below are for isolated review only. Wait for fresh Architecture review and Matt’s agreement with Install before any deployment or physical trial. The regular Spaces OS login, GNOME, the everyday profile and recovery generation, Development VM and [nested candidate](README.md) remain available. This branch never runs everyday finish. Default promotion needs a later decision.
+**#62 hardware trials paused.** The [integrated dock](ICONS.md) builds on #63 at `61d0ea1`. That revision passed a supervised console login, observed concealment, unlock and same-session return. Immediate typing, caret and desktop controls remain unverified on hardware. The [recovery checks](RECOVERY.md) below are for isolated review only. Wait for fresh Architecture review and Matt’s agreement with Install before any deployment or physical trial. The regular Spaces OS login, GNOME, the everyday profile and recovery generation, Development VM and [nested candidate](README.md) remain available. This branch never runs everyday finish. Default promotion needs a later decision.
 
 ## Architecture and Design
 
@@ -35,6 +35,8 @@ nix build --no-link --impure --expr 'import ./tests/kwin-lock { spaces = builtin
 nix eval --impure --json --expr 'import ./session/kwin/module-check.nix { spaces = builtins.getFlake ("path:" + toString ./.); }'
 node session/kwin/test_bridge.js
 evidence=$(mktemp -d)
+scripts/spaces-kwin --check-icons "$evidence/icons"
+scripts/spaces-kwin --check-dock "$evidence/dock"
 scripts/spaces-kwin --check-motion "$evidence/motion"
 scripts/spaces-kwin --check-shell "$evidence/shell"
 scripts/spaces-kwin --check-display "$evidence/display"

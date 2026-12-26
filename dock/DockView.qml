@@ -11,6 +11,9 @@ Item {
     readonly property Item currentDock: dockState.arloOpen ? commandInput : dockState.spacesOpen ? spaces : dockState.toolsOpen ? tools : main
     readonly property alias returnTarget: returnArea
     readonly property alias glassTarget: glass
+    readonly property alias arloMotion: main.arloMotion
+    readonly property alias toolsMotionIcon: main.toolsMotion
+    readonly property alias settingsMotion: main.settingsMotion
     readonly property bool editingTools: tools.editing
     readonly property bool animateLevels: dockState.continuousDock && !dockState.reducedMotion && !dockState.arloOpen
     // Incoming and outgoing rows share one glass surface. Only pixels move.
@@ -191,8 +194,18 @@ Item {
         onActivated: view.dockState.arlo.opened = false
     }
 
+    // Track pointer location independently of which row currently accepts
+    // clicks. Re-enabling Main under a stationary pointer isn't a fresh entry.
+    HoverHandler {
+        id: pointer
+        enabled: view.dockState.continuousDock
+        blocking: false
+    }
+
     MainDock {
         id: main
+        cursor: pointer.hovered ? Qt.point(pointer.point.position.x - x, pointer.point.position.y - y)
+            : Qt.point(-1, -1)
         materialWidth: view.changing ? glass.width : width
 
         dockState: view.dockState

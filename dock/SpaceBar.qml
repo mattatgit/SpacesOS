@@ -8,6 +8,7 @@ Rectangle {
     required property DesktopState desktop
     property var applicationMenu: null
     readonly property bool showingMenu: systemMenu.visible
+    readonly property bool showingSettings: settingsMenu.visible
     readonly property real editCentre: exports.count ? exports.itemAt(0).x + exports.itemAt(0).width / 2 + 16 : 0
     property bool fullscreen: false
     signal toggleFullscreen()

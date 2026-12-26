@@ -16,6 +16,17 @@ import rescue
 assert Path("/etc/spaces-lock-test").read_text().strip() == "disposable guest"
 assert os.getuid() != 0 and Path.home() == Path("/home/locktest")
 mode, editor_script = sys.argv[1:]
+if mode == "primary-dock":
+    # Give the guest's second default pin a real desktop entry. Only this
+    # invocation sees it. Go through the production catalogue and gtk-launch.
+    data = Path.home() / "dock-data"
+    os.environ["XDG_DATA_HOME"] = str(data)
+    apps = data / "applications"
+    apps.mkdir(parents=True)
+    (apps / "org.gnome.Console.desktop").write_text(
+        "[Desktop Entry]\nName=Test editor\nType=Application\n"
+        f"Path={Path.home()}\nExec=gjs {editor_script} {mode}\n"
+    )
 if not mode.startswith("primary-"):
     # Force KScreenLocker's own fallback, leaving the PAM stack untouched.
     os.environ["SPACES_LOCK_DATA"] = ":".join(
@@ -43,6 +54,27 @@ def exercise(s):
     wait(lambda: s.ready, 55)
     home = s.health()
     assert not guard.locked(s.bus)
+    if mode == "primary-dock":
+        # Use the normal dock shortcut target. All further input is from QEMU.
+        for _ in range(4):  # Bin, Settings, Files, Tools
+            login.run(
+                [
+                    "quickshell",
+                    "ipc",
+                    "-p",
+                    str(login.SHELL),
+                    "call",
+                    "dockKeys",
+                    "step",
+                    "Left",
+                ],
+                s.env,
+            )
+        mark("ready")
+        wait(lambda: Path(f"{mode}.edited").exists(), 25)
+        assert s.shell_call("status") == "ready" and s.health() == home
+        assert not Path(f"{mode}.unexpected").exists()
+        return
     initial = json.loads(s.shell_call("surfaces"))
     editor = s.start(["gjs", editor_script, mode])
     mark("ready")

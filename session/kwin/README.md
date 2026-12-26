@@ -2,6 +2,8 @@
 
 For the separately packaged **Spaces · KWin** login, recovery and physical checks, see [KWin 2 review](LOGIN.md). The instructions below run a disposable desktop.
 
+See the [integrated dock review](ICONS.md) for the rendered icons, hover timing, guest editor and private recordings.
+
 See the [Materials editor and tuning workflow](MATERIALS.md) for #28.
 
 From the repository root in a Wayland session, run `scripts/spaces-kwin`. This builds the two locked flakes and opens one nested KWin window. Use the Spaces mark → Return to GNOME / Return to Spaces (or close the outer window) to finish. Keep the launcher running until exit. The parent can interrupt the launcher with Ctrl+C or run `scripts/spaces-kwin --stop` in another terminal in the same session, even when the guest stops processing input. This exits the disposable instance, including unsaved studies. It does not stop the separately installed Materials Studio, the everyday compositor or other users' desktops. The independently launched candidate accepts a single instance per private runtime directory. No Plasma Shell, host deployment or login change. Never select this experiment through the everyday finish workflow.

@@ -1,4 +1,5 @@
 import QtQuick
+import "MotionAssets.js" as MotionAssets
 
 Item {
     id: dock
@@ -20,6 +21,24 @@ Item {
         { id: "bin", label: "Bin" }
     ]
 
+    required property point cursor
+    // Escape can restore keyboard focus to Tools. A subsequent pointer
+    // gesture takes over the name cue without moving keyboard focus.
+    property bool keyboardCue: false
+    // Opening the composer changes the layer's input mask. Wayland can
+    // synthesize a leave and re-entry at the same point as it closes.
+    property point activatedAt: Qt.point(-1, -1)
+    readonly property bool stationary: activatedAt.x >= 0
+    onCursorChanged: {
+        keyboardCue = false;
+        if (stationary && enabled && (cursor.x !== -1 || cursor.y !== -1)
+                && (Math.abs(cursor.x - activatedAt.x) > 1
+                    || (cursor.y >= 0 && cursor.y < height && Math.abs(cursor.y - activatedAt.y) > 1)))
+            activatedAt = Qt.point(-1, -1);
+    }
+    readonly property var arloMotion: buttons.count === items.length ? buttons.itemAt(0)?.motion ?? null : null
+    readonly property var toolsMotion: buttons.count === items.length ? buttons.itemAt(3)?.motion ?? null : null
+    readonly property var settingsMotion: buttons.count === items.length ? buttons.itemAt(5)?.motion ?? null : null
     objectName: "mainDock"
     implicitWidth: profile.width
     implicitHeight: dockState.profile
@@ -63,6 +82,11 @@ Item {
             required property int index
             required property var modelData
             readonly property var box: dock.profile.icons[index]
+            readonly property var spec: !dock.dockState.continuousDock ? null
+                : modelData.id === "bot" ? MotionAssets.arlo
+                : modelData.id === "tools" ? MotionAssets.tools
+                : modelData.id === "settings" ? MotionAssets.settings : null
+            readonly property var motion: player.item
             readonly property bool isBin: modelData.id === "bin"
 
             // Divide inter-icon gaps evenly, reserving each divider's drag target.
@@ -94,10 +118,15 @@ Item {
             description: isBin ? (dock.dockState.binFull ? "Full" : "Empty") : ""
             tooltipFont: dock.tooltipFont
             tooltipLayer: tooltips
+            onVisualFocusChanged: if (visualFocus) dock.keyboardCue = true
+            tooltipVisible: !!notice || (dock.dockState.continuousDock
+                ? (dock.keyboardCue ? visualFocus : hovered) : hovered || visualFocus)
 
             onMoveFocus: step => buttons.itemAt((index + step + buttons.count) % buttons.count)
                 .forceActiveFocus(step > 0 ? Qt.TabFocusReason : Qt.BacktabFocusReason)
             onClicked: {
+                if (motion?.hovered) dock.activatedAt = dock.cursor;
+                motion?.cancel();
                 if (blocked) feedback.restart();
                 else dock.dockState.activate(modelData.id);
             }
@@ -115,10 +144,32 @@ Item {
                     height: width
                     fillMode: Image.PreserveAspectFit
                     source: "assets/" + (button.isBin ? "bin-full" : button.modelData.id) + ".png"
-                    visible: !button.isBin || dock.dockState.binFull
-                    scale: button.hovered ? 0.96 : 1
+                    visible: (!button.isBin || dock.dockState.binFull) && !player.item?.available
+                    scale: button.hovered && !player.active ? 0.96 : 1
                     mipmap: true
                     Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.InOutQuad } }
+                }
+
+                Loader {
+                    id: player
+                    anchors.fill: artwork
+                    active: !!button.spec
+                    sourceComponent: MotionIcon {
+                        id: animation
+                        objectName: button.objectName + "-motion"
+                        spec: button.spec
+                        dwellMs: 150
+                        entryStepMs: button.modelData.id === "settings" ? 250 / last : spec.stepMs
+                        returnStepMs: button.modelData.id === "settings" ? 200 / last : spec.exitStepMs
+                        hovered: !dock.stationary && dock.cursor.x >= button.x && dock.cursor.x < button.x + button.width
+                            && dock.cursor.y >= 0 && dock.cursor.y < button.height
+                        eligible: button.enabled && button.visible && !button.blocked && !!button.Window.window?.visible
+                        reduced: dock.dockState.reducedMotion
+                        Connections {
+                            target: dock.dockState.navigation
+                            function onEntered(spaceId: string): void { animation.cancel(); }
+                        }
+                    }
                 }
 
                 // Keep both Bin textures ready and switch visibility in the same slot.
