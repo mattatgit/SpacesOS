@@ -22,6 +22,11 @@ Item {
         glide.duration = Math.max(35, Math.round((to ? 170 : 130) * Math.abs(to - travel)));
         glide.start();
     }
+    function cancel(): void {
+        dwell.stop();
+        glide.stop();
+        travel = 0;
+    }
     function intent(): void {
         dwell.stop();
         if (!hovered || reduced) move(0);
@@ -41,7 +46,8 @@ Item {
         scale: motion.unit * span / width
         smooth: true
         antialiasing: true
-        layer.enabled: true
+        // An additional offscreen layer is displaced on fractional software renders.
+        layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software
         layer.mipmap: true
         layer.smooth: true
         readonly property url asset: motion.original.source

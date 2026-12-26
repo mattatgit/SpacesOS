@@ -55,7 +55,7 @@ def interval(roots, name, work):
     )
 
 
-def demonstration(out, outer, click, call, until, roots):
+def capture_tools(out, outer, click):
     display = Path(outer["WAYLAND_DISPLAY"])
     assert display.parent.name == "outer" and outer["WLR_BACKENDS"] == "headless"
     assert str(display.parent) == outer["XDG_RUNTIME_DIR"]
@@ -111,6 +111,11 @@ def demonstration(out, outer, click, call, until, roots):
         click.state(0)
         time.sleep(0.52)
 
+    return key, move, record, tap
+
+
+def demonstration(out, outer, click, call, until, roots):
+    key, move, record, tap = capture_tools(out, outer, click)
     s = until(lambda s: s["studyReady"])
     print("MOTION Live blur", s["live"], flush=True)
     move(720, 580)

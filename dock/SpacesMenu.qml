@@ -4,6 +4,7 @@ import QtQuick.Controls.Basic
 Menu {
     id: spacesMenu
     property var material: null
+    property bool separateFirst: true
     required property var entries
     signal chosen(string action)
     // Keep the visible edge at y=56 without an invisible popup surface
@@ -56,7 +57,7 @@ Menu {
 
     Option { entry: spacesMenu.entries[0] }
     MenuSeparator {
-        visible: spacesMenu.entries.length > 1
+        visible: spacesMenu.separateFirst && spacesMenu.entries.length > 1
         padding: 0
         height: 0
         contentItem: Item {

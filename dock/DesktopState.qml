@@ -29,6 +29,9 @@ DockState {
     navigation.homeOnly: kwinLogin
     continuousDock: kwin
     settingsStudy: kwin && Quickshell.env("SPACES_SETTINGS_MOTION") === "1"
+    readonly property bool motionReview: kwin && !loginSession && Quickshell.env("SPACES_ICON_REVIEW") === "1"
+    iconMode: motionReview ? "C" : ""
+    property string reviewBackdrop: ""
     readonly property KWinBridge compositor: KWinBridge { desktop: desktop }
     readonly property MaterialLibrary library: MaterialLibrary { desktop: desktop }
     materials: kwin ? library : null

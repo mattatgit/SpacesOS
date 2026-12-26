@@ -128,6 +128,11 @@ def exercise(out, env, outer, click, path, roots):
     time.sleep(2)
     s = until(lambda s: s["personal"] and s["connected"])
     assert s["width"] == 1280
+    if env["SPACES_CHECK"] == "--check-icons":
+        from check_icons import exercise_icons
+
+        exercise_icons(out, outer, click, call, until, roots, press, capture, switch)
+        return
     if env["SPACES_CHECK"] == "--check-demo":
         from check_dock_motion import demonstration
 

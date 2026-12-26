@@ -14,6 +14,14 @@ Item {
         anchors.fill: parent
     }
 
+    // QtTest crops from the native window in physical pixels, even when the
+    // source item's geometry is logical. Collect the complete window at 150%.
+    Item {
+        id: pixels
+        width: Math.ceil(view.width * Screen.devicePixelRatio)
+        height: Math.ceil(view.height * Screen.devicePixelRatio)
+    }
+
     TestCase {
         name: "NativeDock"
         when: windowShown
@@ -36,6 +44,143 @@ Item {
             state.reducedMotion = false;
             state.continuousDock = false;
             state.settingsStudy = false;
+            state.iconMode = "";
+            view.visible = true;
+        }
+
+        function test_renderedProfileAndFallback() {
+            state.iconMode = "C";
+            const bot = view.arloMotion;
+            const switches = view.settingsMotion;
+            tryCompare(bot, "ready", true);
+            tryCompare(switches, "ready", true);
+            const original = findChild(view, "bot-artwork");
+            verify(!original.visible);
+            for (const h of [56, 64, 67, 72, 79, 80]) {
+                state.setProfile(h);
+                for (const [item, name] of [[bot,"bot"], [switches,"settings"]]) {
+                    const artwork = findChild(view, name + "-artwork");
+                    compare(item.mapToItem(view, 0, 0), artwork.mapToItem(view, 0, 0));
+                    compare(item.width, artwork.width);
+                    compare(item.height, artwork.height);
+                    const atlas = findChild(item, "motion-atlas");
+                    verify(!atlas.mipmap && atlas.smooth && item.clip);
+                    compare(atlas.width, item.spec.columns * item.width);
+                }
+            }
+            bot.spec = Object.assign({}, bot.spec, {columns: 8});
+            verify(!bot.ready && !original.visible);
+            verify(findChild(bot, "motion-rest").visible);
+            bot.spec = Object.assign({}, bot.spec, {fallback: ""});
+            verify(!bot.available && original.visible);
+            state.iconMode = "A";
+            verify(!view.arloMotion && !view.settingsMotion);
+            state.iconMode = "B";
+            tryVerify(() => view.arloMotion.ready && view.settingsMotion.ready);
+            compare(view.settingsMotion.objectName, "settings-motion");
+        }
+
+        function test_renderedSequenceAndReversal() {
+            state.iconMode = "C";
+            const bot = view.arloMotion;
+            tryCompare(bot, "ready", true);
+            for (let i = 0; i <= 43; ++i) {
+                bot.phase = i;
+                compare(bot.frame, i <= 29 ? i : i <= 31 ? 29 : 60 - i);
+            }
+            bot.seek(false);
+            compare(bot.phase, 17);
+            tryVerify(() => bot.frame < 16 && bot.moving);
+            const pose = bot.phase;
+            bot.seek(true);
+            compare(bot.phase, pose);
+            verify(!bot.pending && bot.moving);
+            tryVerify(() => bot.phase > pose);
+            bot.cancel();
+            compare(bot.frame, 0);
+            verify(!bot.moving && !bot.pending);
+        }
+
+        function test_renderedHoverAndKeyboard() {
+            state.iconMode = "C";
+            const button = findChild(view, "settings");
+            const switches = view.settingsMotion;
+            tryCompare(switches, "ready", true);
+            settings.clear();
+            mouseMove(button, 8, 8);
+            verify(switches.pending && button.tooltipVisible);
+            mouseMove(view, 5, 5);
+            wait(90);
+            verify(!switches.pending && !switches.moving && !switches.frame);
+            mouseMove(button, 8, 8);
+            tryCompare(switches, "frame", 10);
+            compare(findChild(view, "settings-artwork").scale, 1);
+            mouseMove(view, 5, 5);
+            verify(switches.moving);
+            button.forceActiveFocus(Qt.TabFocusReason);
+            keyClick(Qt.Key_Return);
+            compare(settings.count, 1);
+            verify(!switches.moving && !switches.frame);
+            state.reducedMotion = true;
+            mouseMove(button, 8, 8);
+            tryCompare(switches, "frame", 10);
+            verify(!switches.moving);
+            mouseMove(view, 5, 5);
+            compare(switches.frame, 0);
+            verify(!switches.moving);
+        }
+
+        function test_cancelRenderedHover() {
+            state.iconMode = "C";
+            const bot = view.arloMotion;
+            tryCompare(bot, "ready", true);
+            const button = findChild(view, "bot");
+            for (const action of [() => state.navigation.enter("ithos"),
+                    () => state.activate("spaces"), () => { view.visible = false; }]) {
+                mouseMove(button, 8, 8);
+                tryVerify(() => bot.frame > 0);
+                action();
+                compare(bot.frame, 0);
+                verify(!bot.moving && !bot.pending);
+                mouseMove(view, 5, 5);
+                state.spacesOpen = false;
+            }
+        }
+
+        function test_settingsPixels_data() {
+            return ["B", "C"].map(mode => ({tag: mode, mode}));
+        }
+        function test_settingsPixels(data) {
+            state.iconMode = data.mode;
+            state.setProfile(80);
+            const item = view.settingsMotion;
+            tryCompare(item, "ready", true);
+            const area = pixels;
+            function capture(index) {
+                if (data.mode === "B") item.travel = index / 10;
+                else item.phase = index;
+                wait(50);
+                return grabImage(area);
+            }
+            const rest = capture(0);
+            // Read the upper and lower blue channel through the original icon box.
+            function blue(image, top) {
+                const p = item.mapToItem(area, 0, 0);
+                const ratio = image.width / view.width;
+                const y = Math.round((p.y + item.height * (top ? 0.34 : 0.73)) * ratio);
+                let n = 0;
+                for (let x = Math.round(p.x * ratio); x < (p.x + item.width) * ratio; ++x)
+                    if (image.blue(x,y) - image.red(x,y) > 65) ++n;
+                return n;
+            }
+            const first = capture(1);
+            const middle = capture(5);
+            const held = capture(10);
+            verify(!rest.equals(first));
+            verify(!first.equals(middle) && !middle.equals(held));
+            verify(blue(rest, false) > blue(rest, true) + 3);
+            verify(blue(held, true) > blue(held, false) + 3);
+            verify(capture(0).equals(rest));
         }
 
         function test_settingsIntentAndReversal() {
