@@ -13,3 +13,7 @@ At 30 fps the outer ring hands light to the pink inner ring after frame 18. Peak
 ## Review sizes
 
 At 150% display scaling the 56 and 64 logical pixel docks use 54 px Settings and 60 px Arlo. The 80 logical pixel dock uses 72 px for both. Review frames are larger than these targets. Confirm any current dock metrics with Architecture & Design before implementation. Performance, hardware scaling and native blur remain unverified.
+
+## Tools 04
+
+The approved dock motion is the half-roll. From rest, wait 60 ms and cancel on an early leave. Advance linearly through cells 0–24 over 400 ms. The pen turns anticlockwise and the hammer clockwise. The 180° shaft roll starts about 62 ms into the turn. The offset and easing are baked into the frames. Hold cell 24 until exit. Reverse from the current phase at a full-span duration of 19/60 s (about 317 ms). Resume from the current phase on re-entry. Reduced motion selects 0 or 24 directly. Stop all updates at rest and hold.

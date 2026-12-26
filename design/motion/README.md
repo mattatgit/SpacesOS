@@ -1,6 +1,6 @@
-# SpacesOS Motion · checkpoint 02
+# SpacesOS Motion · checkpoint 03
 
-26 December 2026 · Settings 02 and Arlo 04 are the current design references. The numbered generators preserve the earlier studies. This directory is independent of shell builds and desktop sessions.
+26 December 2026 · Settings 02, Arlo 04 and Tools 04 are the current design references. The numbered generators preserve the earlier studies. This directory is independent of shell builds and desktop sessions.
 
 ## Rebuild
 
@@ -45,3 +45,5 @@ The reference PNGs came from dock/assets/settings.png and dock/assets/bot.png at
 See [motion notes](shared/motion.md). Checkpoint each approved revision with its generator, editable Blender scene, dependencies, recorded settings and review poses. Track only approved editable scenes in ordinary Git alongside the generators. Keep intermediate scenes, backups, full render sets, videos and generated viewers outside Git. The complete checkpoint 01 archive remains in the Library. No runtime integration is part of this checkpoint.
 
 [Build handoff](build/README.md) contains the approved 96 px exports and playback maps. Only these named PNGs and small frame archives are exceptions to the generated-file policy.
+
+[Tools 04 half-roll](tools/README.md) preserves the approved animation and its model and rig generators. Its reproduction steps are separate from the Settings and Arlo wrapper.
