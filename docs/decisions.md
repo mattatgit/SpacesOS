@@ -22,7 +22,7 @@ The categories below deliberately distinguish product decisions already expresse
 
 **P-002:** Test Qt Quick/QML + Quickshell first for the shell; evaluate current Wayland/compositor compatibility.
 
-**P-003:** Separate the Space service from the UI. Keep Centaur a separately developed application.
+**P-003:** Separate the Space service from the UI. Keep Centaur a separately developed application. [Making tools in Spaces](making-tools-in-spaces.md) records the goal of personal software creation and the option of adapting Centaur for small apps and Home widgets. Reuse remains an open question.
 
 **P-004:** Do not modify the Linux kernel or implement a new compositor for Milestone 1.
 
