@@ -7,8 +7,15 @@ import numpy as np
 from PIL import Image
 
 root = Path(sys.argv[1])
-board = Image.new('RGB', (6*104, 8*104))
-for k, (name, count, sizes) in enumerate([('arlo-04', 30, [60, 72]), ('settings-02', 11, [54, 72])]):
+cases = [('arlo-04', 30, [60, 72], [0, 5, 10, 17, 23, 29]),
+         ('settings-02', 11, [54, 72], [0, 2, 4, 6, 8, 10])]
+if (root / 'tools-04').is_dir():
+    cases.append(('tools-04', 25, [60, 72], [0, 7, 12, 14, 18, 24]))
+if len(sys.argv) > 3:
+    cases = [case for case in cases if case[0] == sys.argv[3]]
+    assert cases, 'Missing export or unknown asset'
+board = Image.new('RGB', (6*104, 4*104*len(cases)))
+for k, (name, count, sizes, idx) in enumerate(cases):
     d = root / name
     m = json.loads((d / 'map.json').read_text())
     sheet = Image.open(d / 'sheet.png')
@@ -37,7 +44,6 @@ for k, (name, count, sizes) in enumerate([('arlo-04', 30, [60, 72]), ('settings-
                 one = im.resize((s, s), Image.Resampling.BILINEAR)
                 peak = max(peak, abs(np.array(crop.convert('RGBa'), int)-np.array(one.convert('RGBa'), int)).max())
             for row, size in enumerate([96, *sizes, 96]):
-                idx = ([0, 5, 10, 17, 23, 29] if not k else [0, 2, 4, 6, 8, 10])
                 if i in idx:
                     pos = (104*idx.index(i), 104*(4*k+row))
                     tile = Image.new('RGB', (104,104), ['#202226','#fafafa','#202226','#6395bf'][row])

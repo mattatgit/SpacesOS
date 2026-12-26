@@ -1,0 +1,330 @@
+{
+  "asset": "tools-04",
+  "sourceCommit": "251d8c9e71ec805725e5f7ec91769ff51970a6ca",
+  "scene": "tools/Tools-04.blend",
+  "sceneSHA256": "0cacebaef25994cc0f0220f83e19c009bdfe8f3df5b71600b05f770b630ddede",
+  "inputPx": 480,
+  "cyclesSamples": 18,
+  "sheet": "sheet.png",
+  "sheetPx": [
+    480,
+    480
+  ],
+  "rest": 0,
+  "intentMs": 60,
+  "loop": false,
+  "timing": {
+    "enterMs": 400,
+    "enter": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24
+    ],
+    "hold": 24,
+    "fullExitMs": 316.6666666666667,
+    "reduced": [
+      0,
+      24
+    ]
+  },
+  "frames": [
+    {
+      "index": 0,
+      "pose": 1,
+      "file": "00.png",
+      "rect": [
+        0,
+        0,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 1,
+      "pose": 2,
+      "file": "01.png",
+      "rect": [
+        96,
+        0,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 2,
+      "pose": 3,
+      "file": "02.png",
+      "rect": [
+        192,
+        0,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 3,
+      "pose": 4,
+      "file": "03.png",
+      "rect": [
+        288,
+        0,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 4,
+      "pose": 5,
+      "file": "04.png",
+      "rect": [
+        384,
+        0,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 5,
+      "pose": 6,
+      "file": "05.png",
+      "rect": [
+        0,
+        96,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 6,
+      "pose": 7,
+      "file": "06.png",
+      "rect": [
+        96,
+        96,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 7,
+      "pose": 8,
+      "file": "07.png",
+      "rect": [
+        192,
+        96,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 8,
+      "pose": 9,
+      "file": "08.png",
+      "rect": [
+        288,
+        96,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 9,
+      "pose": 10,
+      "file": "09.png",
+      "rect": [
+        384,
+        96,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 10,
+      "pose": 11,
+      "file": "10.png",
+      "rect": [
+        0,
+        192,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 11,
+      "pose": 12,
+      "file": "11.png",
+      "rect": [
+        96,
+        192,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 12,
+      "pose": 13,
+      "file": "12.png",
+      "rect": [
+        192,
+        192,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 13,
+      "pose": 14,
+      "file": "13.png",
+      "rect": [
+        288,
+        192,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 14,
+      "pose": 15,
+      "file": "14.png",
+      "rect": [
+        384,
+        192,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 15,
+      "pose": 16,
+      "file": "15.png",
+      "rect": [
+        0,
+        288,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 16,
+      "pose": 17,
+      "file": "16.png",
+      "rect": [
+        96,
+        288,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 17,
+      "pose": 18,
+      "file": "17.png",
+      "rect": [
+        192,
+        288,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 18,
+      "pose": 19,
+      "file": "18.png",
+      "rect": [
+        288,
+        288,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 19,
+      "pose": 20,
+      "file": "19.png",
+      "rect": [
+        384,
+        288,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 20,
+      "pose": 21,
+      "file": "20.png",
+      "rect": [
+        0,
+        384,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 21,
+      "pose": 22,
+      "file": "21.png",
+      "rect": [
+        96,
+        384,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 22,
+      "pose": 23,
+      "file": "22.png",
+      "rect": [
+        192,
+        384,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 23,
+      "pose": 24,
+      "file": "23.png",
+      "rect": [
+        288,
+        384,
+        96,
+        96
+      ]
+    },
+    {
+      "index": 24,
+      "pose": 25,
+      "file": "24.png",
+      "rect": [
+        384,
+        384,
+        96,
+        96
+      ]
+    }
+  ],
+  "insetPx": 2
+}
