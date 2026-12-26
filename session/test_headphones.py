@@ -1,6 +1,7 @@
 """No host services. Verify connection intent separately from graph readiness."""
 
 import unittest
+from threading import Event
 from unittest.mock import Mock, patch
 import headphones as h
 
@@ -41,9 +42,53 @@ class TestHeadphones(unittest.TestCase):
         self.stop.is_set.side_effect = [False, True]
         self.assertFalse(self.route([[SINK], [SINK]]))
         self.run_command.assert_not_called()
+        self.stop.is_set.side_effect = None
         self.device.return_value = dict(DEVICE, Connected=False)
         self.assertFalse(self.route([]))
         self.profile.assert_not_called()
+
+    def test_cancel_during_last_device_read(self):
+        for reads, graphs in [(2, [[]]), (3, [[SINK], [SINK]])]:
+            self.stop.is_set.return_value = False
+
+            def read(path):
+                if self.device.call_count == reads:
+                    self.stop.is_set.return_value = True
+                return DEVICE
+
+            self.device.reset_mock()
+            self.device.side_effect = read
+            self.assertFalse(self.route(graphs))
+            self.profile.assert_not_called()
+            self.run_command.assert_not_called()
+
+    def test_manual_wins_over_inflight_write(self):
+        monitor = h.Monitor.__new__(h.Monitor)
+        monitor.cancelled = Event()
+        entered, release = Event(), Event()
+        order = []
+
+        def write():
+            entered.set()
+            release.wait(2)
+            order.append("auto")
+
+        with (
+            h.ThreadPoolExecutor(1) as monitor.pool,
+            patch.object(h, "outputs", return_value=[SINK]),
+            patch.object(
+                h, "adjust", side_effect=lambda op, token, known: order.append(token)
+            ),
+            patch.object(h.GLib, "idle_add"),
+        ):
+            monitor.pending = monitor.pool.submit(write)
+            self.assertTrue(entered.wait(1))
+            monitor.manual("earlier")
+            monitor.manual("speaker")
+            self.assertTrue(monitor.cancelled.is_set())
+            release.set()
+            monitor.selection.result(2)
+        self.assertEqual(order, ["auto", "earlier", "speaker"])
 
     def test_stale_and_ambiguous(self):
         self.assertFalse(

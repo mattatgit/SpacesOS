@@ -3,6 +3,7 @@ import QtQuick.Controls.Basic
 
 Item {
     id: browser
+    signal blankTapped()
     required property LocalFolder files
     property real previewLeft: 0
     property real previewRight: 0
@@ -163,6 +164,7 @@ Item {
     }
     GridView {
         id: grid
+        GridBackground { view: grid; enabled: !browser.compact; onTapped: browser.blankTapped() }
         y: caption.y + caption.height + 6
         width: parent.width; height: Math.max(0,parent.height-y)
         enabled: !browser.files.preview
@@ -230,7 +232,7 @@ Item {
         active: browser.overview
         y: header.height + 28
         width: parent.width; height: parent.height - y
-        sourceComponent: FilesOverview { files: browser.files }
+        sourceComponent: FilesOverview { files: browser.files; onBlankTapped: browser.blankTapped() }
     }
     Loader {
         id: detailLoader

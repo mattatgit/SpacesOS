@@ -11,7 +11,7 @@ Rectangle {
     readonly property bool rotated: photo.implicitWidth && (photo.implicitWidth > photo.implicitHeight) !== (row?.width > row?.height)
     readonly property real naturalWidth: Math.max(1, (rotated ? row?.height : row?.width) || 1) / density
     readonly property real naturalHeight: Math.max(1, (rotated ? row?.width : row?.height) || 1) / density
-    readonly property real fit: Math.min(pan.width/naturalWidth, pan.height/naturalHeight)
+    readonly property real fit: Math.max(0.001, Math.min(pan.width/naturalWidth, pan.height/naturalHeight))
     property real manual: 0
     readonly property real zoom: manual || fit
     readonly property real maxZoom: Math.max(4, fit*2)
@@ -161,7 +161,7 @@ Rectangle {
     }
     Flickable {
         id: pan
-        anchors { top: toolbar.bottom; topMargin: 24; bottom: parent.bottom; left: parent.left; right: parent.right }
+        anchors { top: toolbar.bottom; bottom: parent.bottom; left: parent.left; right: parent.right; margins: 24 }
         clip: viewer.progress === 1; boundsBehavior: Flickable.StopAtBounds
         contentWidth: Math.max(width,viewer.naturalWidth * viewer.zoom)
         contentHeight: Math.max(height,viewer.naturalHeight * viewer.zoom)

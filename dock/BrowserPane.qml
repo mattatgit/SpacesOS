@@ -22,6 +22,7 @@ Item {
     readonly property int columns: list ? 1 : Math.max(1, Math.floor((width + 24) / (tile + 24)))
     readonly property real pitch: columns === 1 ? width : (width - tile) / (columns - 1)
     signal chosen(var row)
+    signal blankTapped()
     signal up()
     signal retry()
 
@@ -102,6 +103,7 @@ Item {
     }
     GridView {
         id: grid
+        GridBackground { view: grid; onTapped: pane.blankTapped() }
         objectName: pane.apps ? "installed-grid" : "folder-grid"
         y: Math.max(112, Math.round(144 * pane.factor))
         width: pane.list ? pane.width : pane.pitch * pane.columns + 0.5

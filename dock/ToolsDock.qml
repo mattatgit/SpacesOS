@@ -69,7 +69,28 @@ Item {
     readonly property int pinCount: dockState.applications.length
     implicitWidth: 2 * (inset + gap) + (slots + 2) * height * 0.8125
     implicitHeight: dockState.profile
-    function focusFirst(): void { buttons.itemAt(0)?.forceActiveFocus(Qt.OtherFocusReason); }
+    // Keep a stable delegate for Apps and each occupied slot while
+    // running marks and the catalogue refresh across the Wayland focus handoff.
+    property string keyboardItem: ""
+    function focusFirst(): void {
+        keyboardItem = "apps-grid";
+        buttons.itemAt(0)?.forceActiveFocus(Qt.TabFocusReason);
+    }
+    function restoreSelection(): void {
+        if (!visible || editing || !keyboardItem) return;
+        for (let i = 0; i < buttons.count; ++i) {
+            const item = buttons.itemAt(i);
+            if (item?.objectName === keyboardItem) {
+                item.forceActiveFocus(Qt.TabFocusReason);
+                return;
+            }
+        }
+        focusFirst();
+    }
+    readonly property var entries: [{name: qsTr("Apps"), icon: Qt.resolvedUrl("assets/manager/apps.png")}]
+        .concat(dockState.applications, [{name: qsTr("Bin"),
+            icon: Qt.resolvedUrl(dockState.binFull ? "assets/bin-full.png" : "assets/bin-empty.png")}])
+    onEntriesChanged: Qt.callLater(restoreSelection)
     // Slot geometry is independent of animated button positions.
     function pinBoundary(index: int): real { return inset + gap + (index + 1) * slotWidth; }
 
@@ -108,13 +129,15 @@ Item {
     }
     Repeater {
         id: buttons
-        model: [{name: qsTr("Apps"), icon: Qt.resolvedUrl("assets/manager/apps.png")}]
-            .concat(dock.dockState.applications, [{name: qsTr("Bin"),
-                icon: Qt.resolvedUrl(dock.dockState.binFull ? "assets/bin-full.png" : "assets/bin-empty.png")}])
+        model: dock.entries.length
         DockButton {
             id: button
             required property int index
-            required property var modelData
+            readonly property var modelData: dock.entries[index] ?? ({name:"", icon:""})
+            onVisualFocusChanged: if (visualFocus) dock.keyboardItem = objectName
+            HoverHandler {
+                onPointChanged: if (hovered && !dock.editing) dock.keyboardItem = ""
+            }
             readonly property bool bin: index === dock.pinCount + 1
             objectName: index === 0 ? "apps-grid" : bin ? "tools-bin" : "launch-" + modelData.id
             x: dock.position(index - 1)
@@ -142,7 +165,7 @@ Item {
             height: dock.hitHeight
             label: bin && dock.removing ? qsTr("Remove from Tools") : modelData.name
             notice: bin && dock.removing ? label : ""
-            tooltipVisible: dock.editing ? (bin && dock.removing) : !actions.visible && (hovered || visualFocus)
+            tooltipVisible: dock.editing ? (bin && dock.removing) : !actions.visible && (dock.keyboardItem ? activeFocus : hovered)
             tooltipFont: dock.tooltipFont
             tooltipLayer: tips
             onClicked: {
@@ -152,8 +175,11 @@ Item {
                     dock.dockState.runningRequested(modelData.id);
                 else dock.dockState.applicationRequested(modelData.id);
             }
-            onMoveFocus: step => buttons.itemAt((index + step + buttons.count) % buttons.count)
-                .forceActiveFocus(step > 0 ? Qt.TabFocusReason : Qt.BacktabFocusReason)
+            onMoveFocus: step => {
+                const next = buttons.itemAt((index + step + buttons.count) % buttons.count);
+                dock.keyboardItem = next.objectName;
+                next.forceActiveFocus(step > 0 ? Qt.TabFocusReason : Qt.BacktabFocusReason);
+            }
             background: Item {}
             contentItem: Item {
                 DockIndicator {
@@ -171,7 +197,7 @@ Item {
                         GradientStop { position: 0; color: button.bin ? "transparent" : "#4df3f3f3" }
                         GradientStop { position: 1; color: button.bin ? "transparent" : "#4dc1c1c1" }
                     }
-                    border.color: button.bin && dock.removing ? "#d44937" : button.visualFocus ? "white" : "transparent"
+                    border.color: button.bin && dock.removing ? "#d44937" : "transparent"
                     border.width: dock.removing ? 2 : 1
                     Image {
                         anchors.centerIn: parent

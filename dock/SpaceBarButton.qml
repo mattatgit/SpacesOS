@@ -42,7 +42,7 @@ Button {
     }
     background: Rectangle {
         radius: 4
-        color: button.hovered || button.down || button.checked ? "#33ffffff" : "transparent"
+        color: button.down ? "#55ffffff" : button.checked ? "#38ffffff" : button.hovered ? "#20ffffff" : "transparent"
         border.width: button.visualFocus ? 1 : 0; border.color: "white"
     }
 }

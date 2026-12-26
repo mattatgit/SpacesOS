@@ -3,6 +3,8 @@ import QtQuick.Controls.Basic
 
 Flickable {
     id: overview
+    signal blankTapped()
+    GridBackground { view: overview; onTapped: overview.blankTapped() }
     required property LocalFolder files
     readonly property string family: files.desktop.fontFamily
     readonly property int columns: Math.max(1, Math.floor(width/182))
