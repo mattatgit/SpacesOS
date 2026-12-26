@@ -221,7 +221,7 @@ ShellRoot {
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
         property Region quickGlass: Region { item: quickCard; radius: 8 }
         BackgroundEffect.blurRegion: desktop.materials?.live ? quickGlass : null
-        visible: desktop.quickOpen && desktop.controlsAvailable && desktop.controls.presentable
+        visible: desktop.quickOpen && desktop.controlsAvailable
         color: "transparent"
         MouseArea {
             anchors.fill: parent

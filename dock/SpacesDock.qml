@@ -107,7 +107,7 @@ Item {
                     anchors.verticalCenterOffset: (dock.implicitHeight - dock.hitHeight) / 2 - dock.itemLift
                     width: 56.873 * dock.sizeFactor
                     height: width
-                    source: createButton.hovered || createButton.visualFocus
+                    source: createButton.hovered
                         ? "assets/space-create-hover.svg" : "assets/space-create.svg"
                 }
             }
@@ -150,15 +150,7 @@ Item {
                         artwork: tile.modelData.thumbnail
                         restingCrop: tile.modelData.crop
                         hoverCrop: tile.modelData.hover
-                        highlighted: tile.hovered || tile.visualFocus
-                    }
-
-                    Rectangle {
-                        anchors.fill: thumbnail
-                        radius: 8 * dock.sizeFactor
-                        color: "transparent"
-                        border.color: "#eeffffff"
-                        visible: tile.visualFocus
+                        highlighted: tile.hovered
                     }
 
                     DockIndicator {

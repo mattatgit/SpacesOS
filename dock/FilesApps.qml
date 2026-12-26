@@ -153,6 +153,7 @@ Rectangle {
     }
     BrowserPane {
         id: installed
+        onBlankTapped: if (!targetDock.editing) manager.dismiss()
         pinTarget: targetDock
         desktop: manager.desktop; apps: true
         x: manager.contentLeft; y: manager.inset; width: manager.width - x - manager.rightGap; height: nav.height
@@ -167,6 +168,7 @@ Rectangle {
     }
     FileBrowser {
         id: files
+        onBlankTapped: if (!manager.folder.preview) manager.dismiss()
         files: manager.folder
         // Keep the source grid fixed while the preview covers the wider canvas.
         x: installed.x; y: installed.y; width: installed.width

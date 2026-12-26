@@ -760,6 +760,16 @@ class Fixture:
 def main():
     if os.getenv("SPACES_CONTROLS_FIXTURE") == "1":
         service = Fixture()
+        if os.getenv("SPACES_SLOW_CONTROL") == "1":
+            # A cold panel must remain dismissible before a slow device replies.
+            delayed = {k: service.data.pop(k) for k in ("displayState", "brightness")}
+
+            def ready():
+                service.data.update(delayed)
+                service.refresh()
+                return False
+
+            GLib.timeout_add(2500, ready)
     elif (
         os.getenv("SPACES_SESSION_MODE") == "login"
         and os.getenv("XDG_CURRENT_DESKTOP") == "Spaces"
