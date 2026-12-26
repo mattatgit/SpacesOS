@@ -3,7 +3,7 @@ pkgs.writeShellApplication {
   name = "spaces-kwin";
   runtimeInputs = with pkgs; [
     (python3.withPackages (p: [ p.pygobject3 ])) quickshell gjs glib gtk3 coreutils bash
-    sway wf-recorder libxkbcommon wayland-utils grim dbus adwaita-icon-theme librsvg
+    sway wf-recorder ffmpeg-headless libxkbcommon wayland-utils grim dbus adwaita-icon-theme librsvg
   ];
   text = ''
     export GI_TYPELIB_PATH="${import ../typelib-path.nix pkgs}:${pkgs.librsvg.out}/lib/girepository-1.0:${pkgs.vte.out}/lib/girepository-1.0"

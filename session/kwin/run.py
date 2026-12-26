@@ -319,6 +319,7 @@ if __name__ == "__main__":
         not in (
             "--check",
             "--check-shell",
+            "--check-arlo-panel",
             "--check-dock",
             "--check-corner",
             "--check-icons",

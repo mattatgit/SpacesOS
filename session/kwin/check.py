@@ -405,6 +405,41 @@ def exercise(out, env, outer, click, path):
         resting(False)
         print("PASS reduced motion and explicit Escape", flush=True)
         return
+    if env["SPACES_CHECK"] == "--check-arlo-panel":
+        from pointer import virtual_keyboard
+        from check_panel import record
+
+        key = virtual_keyboard(runtime.parent / "outer", outer["WAYLAND_DISPLAY"])
+        assert s["live"] and s["width"] == 1280
+        with record(out, outer):
+            for cycle in range(4):
+                press(466, 762)
+                until(lambda s: s["open"])
+                if cycle < 2:
+                    time.sleep(0.32)
+                if cycle % 2:
+                    key("Escape")
+                else:
+                    press(92, 610)
+                until(lambda s: not s["open"])
+                time.sleep(0.22)
+        call("launch", app=NOTES)
+        note = active()
+        counter = runtime / ("characters-" + str(note["pid"]))
+        for count in (1, 2):
+            press(466, 762)
+            until(lambda s: s["open"])
+            if count == 1:
+                press(92, 610)
+            else:
+                key("Escape")
+            until(lambda s: not s["open"])
+            assert active()["id"] == note["id"]
+            key("a")
+            wait(lambda: counter.exists() and counter.read_text() == str(count), 3)
+        print("PASS repeated Arlo dismissal and typing in the original editor")
+        return
+
     if env["SPACES_CHECK"] == "--check-shell":
         from pointer import virtual_keyboard
 

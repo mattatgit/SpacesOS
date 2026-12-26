@@ -86,6 +86,13 @@ ShellRoot {
             visible: !!checks.item && checks.item.backdrop !== ""
             color: checks.item?.backdrop || "transparent"
         }
+        // A uniform strip makes even one missing dock frame measurable.
+        Rectangle {
+            visible: !!checks.item && Quickshell.env("SPACES_CHECK") === "--check-arlo-panel"
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+            height: 112
+            color: "#dddddd"
+        }
         MouseArea {
             anchors.fill: parent
             enabled: desktop.kwin
@@ -122,10 +129,13 @@ ShellRoot {
         visible: layers.online && (!desktop.kwin || desktop.presented)
         // Allow the grabbed shortcut to follow the pointer outside the strip.
         // The mask and reserved work area remain dock-sized throughout the drag.
-        // Resizing the Wayland surface on entry leaves two empty frames in
-        // KWin. Keep the strip mapped at one size until a drag really starts.
-        implicitHeight: (desktop.kwin ? dock.editingTools : desktop.toolsOpen)
-            || desktop.arloOpen || dock.stepping ? wallpaper.height : dock.implicitHeight
+        // Keep a single bottom-anchored KWin buffer. A tall configure can
+        // otherwise place the last short buffer at the top for one frame.
+        // The mask below still exposes only active controls outside Arlo.
+        // A hidden wallpaper window temporarily reports one pixel during
+        // remapping. Use the approved screen before either surface maps.
+        implicitHeight: desktop.kwin ? (layers.target?.height ?? 1)
+            : desktop.toolsOpen || desktop.arloOpen || dock.stepping ? wallpaper.height : dock.implicitHeight
         exclusiveZone: dock.currentDock.height + dock.edgeInset
         WlrLayershell.namespace: "spaces-dock"
         // The composer owns a temporary keyboard seat, including during
@@ -137,7 +147,7 @@ ShellRoot {
         MouseArea {
             id: dismissArlo
             anchors.fill: parent
-            visible: (!desktop.kwin && desktop.arloOpen) || dock.stepping
+            visible: desktop.arloOpen || dock.stepping
             acceptedButtons: Qt.AllButtons
             onClicked: { if (dock.stepping) dock.finishStep(); else desktop.arlo.opened = false; }
         }
