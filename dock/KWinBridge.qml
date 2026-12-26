@@ -10,7 +10,7 @@ Process {
     // Layers temporarily replace the active client. Restore only the
     // original target, and never over another focused window or dialog.
     property bool traversing: false
-    readonly property bool holding: desktop.toolsOpen || desktop.spacesOpen || traversing
+    readonly property bool holding: desktop.toolsNavigating || desktop.spacesOpen || traversing
         || desktop.arloOpen || desktop.quickOpen || desktop.sidebarOpen || !!desktop.managerMode
     property string lastClient: ""
     property string lastDesktop: ""
@@ -53,7 +53,7 @@ Process {
             && w.desktop === snapshot.desktop);
         if (matches.length !== 1 || matches[0].ambiguous) { desktop.ambiguousQuit(); return; }
         dispatch({op:operation, id:matches[0].id});
-        desktop.toolsOpen = false;
+        desktop.yieldTools();
     }
     readonly property Connections tools: Connections {
         target: bridge.desktop

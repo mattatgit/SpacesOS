@@ -29,6 +29,8 @@ Item {
             case "name": m.preset = command.name; break;
             case "preset": m.request(command.action,command.name); break;
             case "status": break;
+            case "running": stateRef.runningRequested(command.app); break;
+            case "reduced": stateRef.reducedMotion = command.value; break;
             case "launch": b.launch(command.app,command.delay || 0); break;
             case "switch": stateRef.navigation.select(command.space); break;
             case "timestamp": menu.invoke("timestamp"); break;
@@ -45,6 +47,8 @@ Item {
                 recent:stateRef.files.snapshot.recent?.length ?? 0,
                 shared:stateRef.files.snapshot.shared?.length ?? 0,
                 places:stateRef.files.places.length,
+                navigating:stateRef.toolsNavigating, moving:viewRef.changing,
+                glass:viewRef.glassTarget.width, anchor:viewRef.height-viewRef.glassTarget.y-viewRef.glassTarget.height,
                 tools:stateRef.toolsOpen, pins:stateRef.applications.map(x => x.id), step:viewRef.stepId,
                 sidebar:stateRef.sidebarOpen, controls:stateRef.quickOpen,
                 reading:stateRef.controls.volume, marks:stateRef.homeWindowIds, editor:m.editorOpen, ready:!!m.draft, key:m.key,

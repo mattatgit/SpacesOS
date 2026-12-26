@@ -10,6 +10,24 @@ Item {
     readonly property var profile: DockProfiles.atHeight(dockState.profile)
     readonly property Item currentDock: dockState.arloOpen ? commandInput : dockState.spacesOpen ? spaces : dockState.toolsOpen ? tools : main
     readonly property alias returnTarget: returnArea
+    readonly property alias glassTarget: glass
+    readonly property bool editingTools: tools.editing
+    readonly property bool animateLevels: dockState.continuousDock && !dockState.reducedMotion && !dockState.arloOpen
+    // Incoming and outgoing rows share one glass surface. Only pixels move.
+    // Button geometry and the bottom return band stay fixed throughout.
+    property real toolsMix: dockState.toolsOpen ? 1 : 0
+    property real spacesMix: dockState.spacesOpen ? 1 : 0
+    readonly property real mainMix: Math.max(0, 1 - toolsMix - spacesMix)
+    readonly property bool changing: toolsMotion.running || spacesMotion.running
+    Behavior on toolsMix {
+        enabled: view.animateLevels
+        NumberAnimation { id: toolsMotion; duration: 200; easing.type: Easing.InOutCubic }
+    }
+    Behavior on spacesMix {
+        enabled: view.animateLevels
+        NumberAnimation { id: spacesMotion; duration: 200; easing.type: Easing.InOutCubic }
+    }
+    function strength(mix: real): real { return Math.min(1, Math.max(0, (mix - 0.32) / 0.58)); }
     // The resting artwork defines a fixed boundary. Hover lift must never
     // move the hit region or expose an application under the pointer.
     readonly property int returnHeight: dockState.subDockOpen
@@ -46,6 +64,11 @@ Item {
     }
     function focusMain(): void {
         if (tools.editing || !dockState.personalTools || dockState.managerMode || dockState.quickOpen) return;
+        if (dockState.continuousDock && dockState.toolsOpen) {
+            dockState.toolsNavigating = true;
+            tools.focusFirst();
+            return;
+        }
         finishStep();
         stepIndex = main.items.findIndex(item => item.id === "tools");
         Qt.callLater(() => { if (stepping) main.focusPrimary(stepIndex); });
@@ -65,6 +88,18 @@ Item {
     }
     Connections {
         target: view.dockState
+        function onToolsNavigatingChanged(): void {
+            if (view.dockState.continuousDock && !view.dockState.toolsNavigating) {
+                tools.keyboardItem = "";
+                if (view.stepId === "tools") view.stepIndex = -1;
+                if (view.dockState.toolsOpen) view.forceActiveFocus(Qt.OtherFocusReason);
+            }
+        }
+        function onToolsOpenChanged(): void {
+            if (view.dockState.toolsOpen) Qt.callLater(() => {
+                if (view.dockState.toolsNavigating) tools.focusFirst();
+            });
+        }
         function onArloOpenChanged(): void {
             if (view.stepId === "bot" && !view.dockState.arloOpen) view.stepIndex = -1;
         }
@@ -103,7 +138,14 @@ Item {
     }
 
     DockSurface {
-        anchors.fill: view.currentDock
+        id: glass
+        width: view.changing && !view.dockState.arloOpen
+            ? Math.round(main.width * view.mainMix + tools.width * view.toolsMix + spaces.width * view.spacesMix)
+            : view.currentDock.width
+        height: view.currentDock.height
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: view.edgeInset
         backdrop: view.backdrop
         bottomOffset: view.edgeInset
         material: view.dockState.materials?.paint(view.dockState.arloOpen ? "arlo" : "dock") ?? null
@@ -151,6 +193,7 @@ Item {
 
     MainDock {
         id: main
+        materialWidth: view.changing ? glass.width : width
 
         dockState: view.dockState
         profile: view.profile
@@ -158,10 +201,11 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: view.edgeInset
-        visible: !view.dockState.subDockOpen && (!view.dockState.arloOpen || opacity > 0)
-        enabled: !view.dockState.arloOpen
-        opacity: view.dockState.arloOpen ? 0 : 1
-        Behavior on opacity {
+        visible: enabled || opacity > 0
+        enabled: !view.dockState.arloOpen && !view.dockState.subDockOpen
+        property real arloFade: view.dockState.arloOpen ? 0 : 1
+        opacity: arloFade * view.strength(view.mainMix)
+        Behavior on arloFade {
             enabled: !view.dockState.reducedMotion
             NumberAnimation { duration: 125; easing.type: Easing.OutCubic }
         }
@@ -177,11 +221,14 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: view.edgeInset
-        visible: view.dockState.spacesOpen
+        enabled: view.dockState.spacesOpen
+        visible: enabled || opacity > 0
+        opacity: view.strength(view.spacesMix)
     }
 
     ToolsDock {
         id: tools
+        materialWidth: view.changing ? glass.width : width
         dockState: view.dockState
         tooltipFont: view.tooltipFont
         returnHovered: !editing && returnArea.containsMouse
@@ -189,13 +236,23 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: view.edgeInset
-        visible: view.dockState.toolsOpen
-        onVisibleChanged: if (visible) focusFirst()
+        enabled: view.dockState.toolsOpen
+        visible: enabled || opacity > 0
+        opacity: view.strength(view.toolsMix)
+    }
+
+    // Consume any secondary press while the old row is dominant. The explicit
+    // return band above this guard can reverse the motion on the very next frame.
+    MouseArea {
+        anchors.fill: glass
+        visible: pressed || (view.changing && view.currentDock.opacity < 0.5)
+        acceptedButtons: Qt.AllButtons
+        preventStealing: true
     }
 
     Shortcut {
         sequence: "Ctrl+Z"
-        enabled: tools.visible && tools.Window.active && !tools.editing
+        enabled: view.dockState.toolsOpen && tools.Window.active && !tools.editing
             && !!tools.editor && !!view.dockState.arlo?.pinUndo
         onActivated: tools.editor.undo()
     }

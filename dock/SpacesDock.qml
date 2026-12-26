@@ -19,6 +19,7 @@ Item {
     readonly property int hitHeight: Math.ceil(52 * sizeFactor)
 
     Behavior on itemLift {
+        enabled: !dockState.reducedMotion
         NumberAnimation { duration: 100; easing.type: Easing.OutQuad }
     }
 

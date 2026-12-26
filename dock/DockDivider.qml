@@ -7,6 +7,7 @@ MouseArea {
     required property DockState dockState
     required property real centerX
     required property url source
+    property real artOffset: 0
     property real length: 40.5
 
     property real pressSceneY
@@ -41,6 +42,7 @@ MouseArea {
 
     Image {
         anchors.centerIn: parent
+        anchors.horizontalCenterOffset: divider.artOffset
         // Figma exports the vertical line as a horizontal 40.5 × 0.5 SVG.
         width: divider.length
         height: 0.5

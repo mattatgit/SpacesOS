@@ -32,6 +32,35 @@ Item {
             mouseMove(view, 8, 8);
         }
 
+        function cleanup() {
+            state.reducedMotion = false;
+            state.continuousDock = false;
+        }
+
+        function test_reverseWithoutDispatch() {
+            state.continuousDock = true;
+            state.applications = [{id: "sample", name: "Sample", icon: Qt.resolvedUrl("../assets/tools.png")}];
+            launches.clear();
+            const initial = view.glassTarget.width;
+            const bottom = view.glassTarget.y + view.glassTarget.height;
+            state.activate("tools");
+            tryVerify(() => view.glassTarget.width < initial - 2 && view.changing);
+            compare(view.glassTarget.y + view.glassTarget.height, bottom);
+            const width = view.glassTarget.width;
+            mouseClick(view, 20, view.height - 2);
+            verify(!state.toolsOpen);
+            verify(Math.abs(width - view.glassTarget.width) < 1);
+            tryCompare(view, "changing", false);
+            compare(view.glassTarget.width, initial);
+            compare(launches.count, 0);
+            state.reducedMotion = true;
+            state.activate("spaces");
+            verify(!view.changing);
+            compare(view.glassTarget.width,view.currentDock.width);
+            view.closeSpaces(Qt.MouseFocusReason);
+            compare(view.glassTarget.width, initial);
+        }
+
         function test_leaveAndReenter() {
             verify(state.navigation.enter("ithos"));
             state.navigation.leave();
