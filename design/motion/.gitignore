@@ -1,4 +1,4 @@
-# Source only. Review generated files privately before changing this policy.
+# Only approved editable scenes and named Build exports belong in Git.
 *.blend*
 *.png
 *.jpg
@@ -12,3 +12,6 @@ __pycache__/
 Hover.html
 frames/
 renders/
+
+!/arlo/Arlo-04.blend
+!/settings/Settings-02.blend

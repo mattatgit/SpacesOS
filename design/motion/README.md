@@ -1,4 +1,4 @@
-# SpacesOS Motion · checkpoint 01
+# SpacesOS Motion · checkpoint 02
 
 26 December 2026 · Settings 02 and Arlo 04 are the current design references. The numbered generators preserve the earlier studies. This directory is independent of shell builds and desktop sessions.
 
@@ -34,7 +34,7 @@ blender -b renders/settings/Settings.blend -o //output/pose## -s 1 -e 11 -a
 | arlo-03 | First turn and illuminated rings | 1254 px, 42 samples |
 | arlo-04 | Permanent neutral mouth and subtle smile during turn | 1254 px, 42 samples |
 
-Each script is a standalone design snapshot. Settings saves Settings.blend and poseNN.png. Static Arlo saves Arlo.blend and Arlo.png. Animated Arlo saves Arlo-Hover.blend and frames/poseNN.png. The default animated exports are poses 01, 31 and 44. Settings defaults to 01 and 11. Sequence mode produces 11 Settings poses or 30 distinct Arlo review poses at 480 px and 24 samples for Arlo. The refined Settings comparison originally rendered only the endpoints. Generating all 11 is optional.
+Each script is a standalone design snapshot. Settings saves Settings.blend and poseNN.png. Static Arlo saves Arlo.blend and Arlo.png. Animated Arlo saves Arlo-Hover.blend and frames/poseNN.png. The default animated exports are poses 01, 31 and 44. Settings defaults to 01 and 11. Sequence mode produces 11 Settings poses or 30 distinct Arlo review poses at 480 px and 24 samples for Arlo. The refined Settings comparison originally rendered only the endpoints. The Build export requires all 11.
 
 The optional first Settings viewer uses Python with Pillow. Copy the original settings.png into a settings-01 sequence directory and run settings/preview_01.py from that output directory using the absolute script path. For the Arlo viewer timing test, run node test.cjs from shared. The test simulates timing and input rather than a live shell.
 
@@ -42,4 +42,4 @@ The optional first Settings viewer uses Python with Pillow. Copy the original se
 
 The reference PNGs came from dock/assets/settings.png and dock/assets/bot.png at mattatgit/SpacesOS commit a19a1fd2f898c2438cac0b18c0106fa9ce5cc57b. Their Git blob IDs are cb2d220914d1376b5209ce47f25e52886a251c60 and 6916396a49eca72abb582043c70220024eef0401 respectively. These files are for comparison only.
 
-See [motion notes](shared/motion.md). Checkpoint each approved revision with its generator, editable Blender scene, dependencies, recorded settings and review poses. Keep binary archives, videos, frame sets and generated viewers outside Git pending a storage decision. Verify the archive after upload and include its reference or commit in the handback. No runtime integration is part of this checkpoint.
+See [motion notes](shared/motion.md). Checkpoint each approved revision with its generator, editable Blender scene, dependencies, recorded settings and review poses. Track only approved editable scenes in ordinary Git alongside the generators. Keep intermediate scenes, backups, full render sets, videos and generated viewers outside Git. The complete checkpoint 01 archive remains in the Library. No runtime integration is part of this checkpoint.
