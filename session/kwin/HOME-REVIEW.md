@@ -13,13 +13,13 @@ Use the PR head above #85 (`7423977`) for a disposable review. No session select
 | `67c3c91` | Per-app menus, pin editing, activation and normal close. |
 | `7b2ba29` | Optional KWin shadow plugin, candidate wiring and visual study. |
 
-Revert a visual or interaction change by its commit. Keep the observer while either marks or window actions are needed. The access and Home checks exercise the integrated experience.
+Revert the window grouping follow-up before reverting the original window commands. Keep the observer while either marks or window actions are needed. The access and Home checks exercise the integrated experience.
 
 ## Window identity and commands
 
 The foreground label cannot describe open windows behind another app. The observer now follows startup, add, remove and identity changes on one approved output and one original Home desktop. It ignores captions. Minimise keeps membership. A catalogue ID or unique class maps a window to a tile. Conflicts are omitted. Only installed entries can become pins.
 
-Pin edits use the existing catalogue revision and Undo. A mark never selects a target. The menu retains an exact window ID, PID and compositor identities. A short-lived script rechecks the compositor, Home, panel, activity, target and dialog state. Bring to Front prefers a visible, uppermost eligible window and can restore a minimised one. Quit requests a normal close of a single closeable window. It never retries, kills a process or answers a prompt. Multiple windows omit Quit. Blocked groups, receiver-only state and Studio's shell UI have no generic window commands. Existing app-owned presentation stays in place for ChatGPT and Wormhole.
+Pin edits use the existing catalogue revision and Undo. A mark never selects a target. The menu and the compositor run the same window resolver against the catalogue IDs and class aliases. A short-lived script groups a fresh list of Home windows and checks the original window ID, PID, activity and raw identities again. It refuses a changed target or blocked group. A conflicting alias or an unidentified window in the same process also prevents Quit. Bring to Front prefers a visible, uppermost eligible window and can restore a minimised one. Quit requests a normal close of a single closeable window. It never retries, kills a process or answers a prompt. Multiple windows omit Quit. Blocked groups, receiver-only state and Studio's shell UI have no generic window commands. Existing app-owned presentation stays in place for ChatGPT and Wormhole.
 
 ## Shadow study
 

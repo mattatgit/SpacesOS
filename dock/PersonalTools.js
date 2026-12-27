@@ -1,9 +1,3 @@
-// Desktop IDs, per-person Home pins and observed window IDs are separate.
-// The packaged client may include its profile directory in its Wayland ID.
-function isClient(id, config) {
-    return id === "chatgpt" || id === "chatgpt (" + config + "/Codex)";
-}
-
 const categoryNames = {
     AudioVideo: "Media", Audio: "Audio", Video: "Video", Development: "Development",
     Education: "Education", Game: "Games", Graphics: "Graphics", Network: "Internet",
@@ -45,26 +39,6 @@ function filter(rows, query, category) {
     const key = query.trim().toLocaleLowerCase();
     return rows.filter(row => (!category || row.categories.includes(category))
         && row.name.toLocaleLowerCase().includes(key));
-}
-
-// Match only the two compositor identities. Conflicts and ambiguous
-// aliases are not evidence of ownership. Wormhole has its own receiver.
-function homeId(client, installed, config) {
-    const matches = new Set();
-    for (const raw of [client.desktop, client.app]) {
-        if (!raw) continue;
-        if (isClient(raw, config)) matches.add("chatgpt");
-        const key = raw.replace(/\.desktop$/i, "").toLowerCase();
-        if (!key) continue;
-        if (key === "org.spacesos.notes") matches.add("org.spacesos.Notes");
-        for (const entry of installed) {
-            if (entry.id.toLowerCase() === key || entry.wmClass?.toLowerCase() === key)
-                matches.add(entry.id);
-        }
-    }
-    if (matches.size !== 1 || matches.has("org.spacesos.filedrop")
-            || matches.has("org.spacesos.Materials")) return "";
-    return matches.values().next().value;
 }
 
 // Running entries are a projection. Only a deliberate placement edits pins.

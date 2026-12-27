@@ -2,7 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
-import "PersonalTools.js" as PersonalTools
+import "WindowIdentity.js" as Identity
 
 Process {
     id: client
@@ -11,7 +11,7 @@ Process {
     readonly property string config: Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config"
     // labwc masks non-Home clients and rechecks workspace on activation.
     readonly property var windows: ToplevelManager.toplevels.values.filter(
-        w => PersonalTools.isClient(w.appId, config))
+        w => Identity.isClient(w.appId, config))
     readonly property bool elsewhere: ToplevelManager.toplevels.values.some(
         w => w.appId === "org.spacesos.ChatElsewhere")
     readonly property bool available: !desktop.kwinLogin && windows.length > 0

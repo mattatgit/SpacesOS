@@ -1,5 +1,5 @@
 import QtQuick
-import "PersonalTools.js" as Tools
+import "WindowIdentity.js" as Identity
 import Quickshell
 import Quickshell.Io
 
@@ -11,24 +11,18 @@ Process {
     readonly property bool wormholeRunning: safe && desktop.kwinLogin && desktop.personal
         && desktop.oneOutput && ownsWormhole
     property var clients: []
-    readonly property var windows: safe && desktop.kwinLogin && desktop.personal && desktop.oneOutput
-        ? clients.map(w => ({client:w, app:Tools.homeId(w, desktop.catalogue.installed, desktop.chatClient.config)}))
-            .filter(w => !!w.app) : []
-    // Keep the exact frontmost Home target through the gesture. Only a
-    // single unblocked toplevel can offer a normal close.
-    function target(id: string): var {
-        const group = windows.filter(w => w.app === id);
-        if (!group.length || group.some(w => w.client.blocked)) return null;
-        const client = group[0].client;
-        return Object.assign({}, client, {closeable: group.length === 1 && client.closeable});
-    }
+    readonly property var catalogue: safe && desktop.kwinLogin && desktop.personal && desktop.oneOutput
+        ? Identity.catalogue(desktop.catalogue.installed, desktop.chatClient.config) : null
+    readonly property var identities: catalogue ? clients.map(w => Identity.identify(w, catalogue)) : []
+    readonly property var windows: identities.filter(w => !!w.app)
+    function target(id: string): var { return Identity.target(identities, id); }
     function perform(action: string, id: string, selected: var): void {
         if (!selected || operation.running || !["front", "quit"].includes(action)
                 || JSON.stringify(selected) !== JSON.stringify(target(id))) return;
         desktop.yieldTools();
         operation.command = ["python3", "-B", Quickshell.shellPath("../session/kwin/window_action.py"), action];
         operation.running = true;
-        operation.write(JSON.stringify(selected) + "\n");
+        operation.write(JSON.stringify({selected, catalogue: feed.catalogue}) + "\n");
     }
     readonly property Process operation: Process { stdinEnabled: true }
     property var ids: []

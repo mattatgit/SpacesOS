@@ -11,13 +11,15 @@ from focus import home_script
 from session_action import allowed, run_script
 
 
-def dispatch(action, target):
+def dispatch(action, request):
     root = Path(os.environ["SPACES_LOGIN_RUNTIME"])
     if action not in ("front", "quit") or not allowed(root):
         return False
     # Substitute the reply address before any client-supplied data.
     source = "const destination = REPORT_TO;\n" + home_script()
-    source += "\nconst request = " + json.dumps([action, target]) + ";\n"
+    identity = Path(__file__).resolve().parents[2] / "dock" / "WindowIdentity.js"
+    source += "\n" + identity.read_text()
+    source += "\nconst request = " + json.dumps([action, request]) + ";\n"
     source += Path(__file__).with_suffix(".js").read_text()
     return run_script(root, source, ("requested", "blocked")) == "requested"
 
