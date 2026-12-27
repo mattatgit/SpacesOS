@@ -69,10 +69,8 @@ QtObject {
     function activate(id: string): void {
         switch (id) {
         case "bot":
-            if (arlo?.personal && !arlo.opened) {
-                arlo.selectConversation(0);
-                arlo.opened = true;
-            }
+            // Dismissal releases the keyboard. Only New changes the selected thread.
+            if (arlo?.personal && !arlo.opened) arlo.opened = true;
             break;
         case "spaces":
             if (arlo) arlo.opened = false;

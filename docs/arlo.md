@@ -22,7 +22,7 @@ In an unlocked Home, open Arlo and ask **What can you change?** Availability com
 
 Open **Tools → Apps**. Drag an installed app from the grid or list towards the bottom of the screen. The Tools dock appears above Apps. Release in the gap to pin the app and return to Tools. Drag an existing pin horizontally to move it, or onto the highlighted Bin to remove just its shortcut. Press Escape or release outside a target to cancel. Ctrl+Z with Tools focused or “Undo Tools” in local Arlo restores the previous order. Removing a shortcut leaves open windows and their files alone.
 
-In Home, click Arlo to open a new local conversation. Try these requests one at a time.
+In Home, click Arlo. Use History → Local settings to return to local requests if you were chatting with ChatGPT. Try these requests one at a time.
 
 - “What’s in Tools?” or “Add Firefox to Tools.” Use **Show Tools** to inspect the result.
 - “Move Firefox before Console.” Reply with a number if Arlo asks which app you meant.
@@ -36,7 +36,7 @@ In the labwc login only, ask “How long before my screen locks?” or “Lock m
 
 ## Chat in Home
 
-Click Arlo to start with a blank local composer. Click the portrait or press Ctrl+H to see the choices. **Continue with ChatGPT** opens the browser for [OpenAI’s local app sign-in](https://developers.openai.com/siwc/token-sharing-open-source/sign-in). Your workspace must allow the connection. Choose **New ChatGPT chat** and check the ChatGPT label before pressing Enter. Connecting alone sends no messages. Local and ChatGPT conversations keep separate drafts. Changing modes starts a blank conversation. History → Conversations reopens a draft or an earlier exchange.
+Click Arlo to resume the current conversation. Click the stationary Arlo icon again or press Ctrl+H to see the choices. **Continue with ChatGPT** opens the browser for [OpenAI’s local app sign-in](https://developers.openai.com/siwc/token-sharing-open-source/sign-in). Your workspace must allow the connection. Choose **New ChatGPT chat** and check the ChatGPT label before pressing Enter. Connecting alone sends no messages. Local and ChatGPT conversations keep separate drafts. Changing modes starts a blank conversation. History → Conversations reopens a draft or an earlier exchange.
 
 Eligible requests use the selected ChatGPT plan. Arlo picks the first listed model in the account catalog. Each [streaming Responses request](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) sends the new text and at most four completed turns in this Home conversation, with storage disabled and no tools. Chat accepts up to 64,000 characters. Limits are checked on send. Cancel stops adding text and keeps the partial answer. An interrupted stream requires explicit Retry. Closing the composer leaves accepted work running. Disconnect cancels pending chat, removes local credentials and attempts remote revocation. Existing conversations remain readable. Reconnect the original registration to continue them.
 
@@ -54,9 +54,11 @@ python3 -B arlo/test_chat.py
 
 In Home, drag a dock divider up to 80 px. Click **Arlo**, the first dock item, type **Can you change the dock height to 64px?** and press Enter. The request moves up while Arlo works. The confirmed reply moves up as the composer returns. Ask **What size is it now?** and click **Undo** to restore 80 px. Shift+Enter adds a line.
 
-Press Escape with a draft, switch Spaces, then return to Home and click Arlo again. An ordinary click starts with a blank, focused input. The previous exchange stays in History and supplies no context to a new request. Keep the composer open to ask a follow-up in the same conversation. Switching away during a request hides the composer and keeps its result in Home.
+Each follow-up joins the same conversation. Use the trackpad, mouse wheel or Page Up and Page Down to read earlier messages, including long replies. Ctrl+Home and Ctrl+End jump to the beginning and end. Typing or receiving a reply while reading leaves the view in place. Return to the bottom or send a request to follow new messages again.
 
-Click your portrait or press Ctrl+H, then choose **Conversations** in History to resume an earlier chat or unsent draft. Arlo’s robot appears in place of the portrait when an account image is unavailable. A draft without a sent request appears with a **Draft** prefix. Empty inputs stay out of History. **New** or Ctrl+N starts another conversation. Working requests offer **Cancel** and failed, cancelled or interrupted requests offer **Retry**. Human messaging remains in the upper-right Sidebar. The main dock opens Files in the shared Files & Apps manager.
+Press Escape or click the wallpaper to return to your previous application. Reopen Arlo in Home to resume at the latest exchange with your draft intact. Use **New** or Ctrl+N for a fresh conversation with its own Undo context. Switching Spaces hides the conversation and its draft outside Home.
+
+Click the Arlo icon or press Ctrl+H, then choose **Conversations** in History to resume an earlier chat or unsent draft. Your messages use a local portrait or a neutral silhouette. A draft without a sent request appears with a **Draft** prefix. Empty inputs stay out of History. Working requests offer **Cancel** and failed, cancelled or interrupted requests offer **Retry**. Human messaging remains in the upper-right Sidebar. The main dock opens Files in the shared Files & Apps manager.
 
 A divider drag operates on the same setting. The authored sizes are 56, 64 and 80 logical pixels, with integer interpolation from 64 through 80. If you resize the dock after a change, that activity loses its Undo action. Returning to the same number by dragging also counts as a later edit.
 
@@ -74,7 +76,7 @@ Workspaces share a Unix user, filesystem and credentials today. Home-only contro
 
 The first adapter runs Qwen2.5-1.5B-Instruct Q4_K_M locally through llama.cpp. The Nix package pins the weights and checksum. The first build downloads about 1.1 GB of weights. Installed inference runs offline without credentials, a listening server or another app's login. Model input is passed through a private temporary file descriptor and its diagnostic output is discarded. Natural-language interpretation can be imperfect. The settings service generates every success message from its own committed result. [Model and licence](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF).
 
-The [2027 Home frame](https://www.figma.com/design/1NHgrkC2SAVS75XnPHl28N/SpacesOS-2027?node-id=1-160439) sets the 500 × 80 rows, 16 px gap and radius, 8 px inset and 13 px Inter Medium. Short exchanges use 424 × 64 and 384 × 56 in the compact profiles. Long messages wrap and scroll within the available height. The session bundles Inter and uses a local portrait with a packaged fallback. The dock samples the shell wallpaper for blur on an unobstructed desktop. With application windows it uses the translucent material alone. Motion timings are provisional and respect reduced motion.
+The [2027 Home frame](https://www.figma.com/design/1NHgrkC2SAVS75XnPHl28N/SpacesOS-2027?node-id=1-160439) sets the 500 × 80 rows, 16 px gap and radius, 8 px inset and 13 px Inter Medium. Short exchanges use 424 × 64 and 384 × 56 in the compact profiles. Messages wrap and scroll together. A short fade below the menu bar marks the top edge during scrollback. The session bundles Inter and uses a local portrait with a packaged fallback. The dock samples the shell wallpaper for blur on an unobstructed desktop. With application windows it uses the translucent material alone. Motion timings are provisional and respect reduced motion.
 
 ## Build and update
 

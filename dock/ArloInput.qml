@@ -11,21 +11,15 @@ Item {
     property real inset: 8
     readonly property var controller: dockState.arlo
     readonly property var latest: controller?.latest ?? null
-    readonly property var undoable: controller?.tasks.slice().reverse().find(task => task.canUndo && (!latest?.scope || latest.scope === task.scope)) ?? null
     readonly property bool busy: !!controller?.busy
-    readonly property bool retryable: ["failed", "cancelled", "interrupted"].includes(latest?.state)
     readonly property bool expanded: visible && !!latest && !historyOpen
-    readonly property int gap: 16
-    readonly property int rowLimit: Math.max(height, Math.floor((availableHeight - height - 62) / 2))
-    readonly property real stackHeight: height + (expanded ? request.height + reply.height + 2 * gap : 0)
-    readonly property Item requestTarget: expanded ? request : null
-    readonly property Item replyTarget: expanded ? reply : null
+    readonly property alias conversation: conversation
+    readonly property real stackHeight: height + (expanded ? Math.min(conversation.height, conversation.total) : 0)
+    readonly property bool waiting: expanded && latest?.state === "working" && !latest.result
+    readonly property Item requestTarget: expanded ? conversation.fromEnd(waiting ? 1 : 2) : null
+    readonly property Item replyTarget: expanded ? waiting ? status : conversation.fromEnd(1) : null
     property bool historyOpen: false
     property bool recovering: false
-    property real sent: 1
-    property real answered: 1
-    property int previousId: -1
-    property bool previousBusy: false
     implicitWidth: profile.width
     implicitHeight: dockState.profile
     objectName: "arlo-input"
@@ -44,24 +38,6 @@ Item {
         historyOpen = false;
         focusInput();
     }
-    function updateExchange(animate: bool): void {
-        const id = latest?.id ?? -1;
-        const working = latest?.state === "working" && !latest?.result;
-        const move = animate && visible && !historyOpen && !dockState.reducedMotion;
-        if (id !== previousId || !animate) {
-            sendTransition.stop();
-            replyTransition.stop();
-            sent = move && working ? 0 : 1;
-            answered = working ? 0 : 1;
-            if (!sent) sendTransition.start();
-        } else if (previousBusy && !working) {
-            if (move) replyTransition.start();
-            else answered = 1;
-        }
-        previousId = id;
-        previousBusy = working;
-    }
-    onLatestChanged: updateExchange(true)
     Connections {
         target: input.controller
         function onThreadIdChanged() {
@@ -71,6 +47,7 @@ Item {
         function onErrorChanged() {
             if (!input.visible) return;
             if (input.controller.error) {
+                conversation.pendingSend = false;
                 input.recovering = !input.controller.online;
                 input.historyOpen = true;
             } else if (input.recovering && input.controller.online) {
@@ -83,81 +60,84 @@ Item {
     onVisibleChanged: {
         recovering = visible && !!controller?.error && !controller?.online;
         historyOpen = visible && !!controller?.error;
-        updateExchange(false);
         if (visible) Qt.callLater(focusInput);
         else field.focus = false;
     }
-    NumberAnimation { id: sendTransition; target: input; property: "sent"; to: 1; duration: 235; easing.type: Easing.OutCubic }
-    NumberAnimation { id: replyTransition; target: input; property: "answered"; to: 1; duration: 250; easing.type: Easing.OutCubic }
     Shortcut { sequence: "Ctrl+H"; enabled: input.visible; onActivated: input.toggleHistory() }
     Shortcut { sequence: "Ctrl+N"; enabled: input.visible && !!input.controller?.threadId; onActivated: input.newConversation() }
 
-    ArloRow {
-        id: request
-        objectName: "arlo-request"
-        visible: input.expanded
-        width: parent.width
-        y: -(height + input.gap) * input.sent - (reply.height + input.gap) * input.answered
-        materialOpacity: input.sent
-        dockState: input.dockState; profile: input.profile; family: input.family
-        message: input.latest?.request ?? ""
-        maxHeight: input.rowLimit
-        backdrop: input.backdrop; inset: input.inset
+    ArloThread {
+        id: conversation
+        opened: input.visible && !input.historyOpen
+        anchors.bottom: parent.top
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: input.width + 2 * gutter
+        height: Math.max(0, input.availableHeight - input.inset - input.height - 8)
+        dockState: input.dockState
+        profile: input.profile
+        family: input.family
+        backdrop: input.backdrop
+        inset: input.inset
+        onReturnFocus: input.focusInput()
     }
     ArloRow {
-        id: reply
-        z: input.busy ? 1 : 0
-        objectName: "arlo-reply"
-        visible: input.expanded
+        id: status
+        visible: input.waiting
+        z: 1
         width: parent.width
-        y: -(height + input.gap) * input.answered
-        materialOpacity: input.answered
-        opacity: input.sent
-        dockState: input.dockState; profile: input.profile; family: input.family
+        inlineStatus: true
         assistant: true
-        message: {
-            const result = input.latest?.result || "";
-            if (input.busy) return result || qsTr("Thinking …");
-            if (input.latest?.scope === "chat" && input.retryable)
-                return result + (result ? "\n\n" : "") + ({cancelled: qsTr("Cancelled"), interrupted: qsTr("Interrupted"), failed: qsTr("Failed")})[input.latest.state];
-            return result;
-        }
-        maxHeight: input.rowLimit
-        backdrop: input.backdrop; inset: input.inset
-        readonly property bool confirm: !!input.controller?.confirming && !input.busy
-        secondary: confirm ? qsTr("Cancel") : input.latest?.scope === "home/tools" ? qsTr("Show Tools") : ""
-        onSecondaryActivated: {
-            if (confirm) input.controller.send("ask", {text: "Cancel"});
-            else {
-                input.controller.opened = false;
-                input.dockState.activate("tools");
-            }
-        }
-        action: confirm ? qsTr("Confirm") : input.busy ? qsTr("Cancel") : input.retryable ? qsTr("Retry") : input.undoable ? qsTr("Undo") : ""
+        taskId: input.latest?.id ?? -1
+        dockState: input.dockState; profile: input.profile; family: input.family
+        message: qsTr("Thinking …")
+        action: qsTr("Cancel")
         onActivated: {
-            if (confirm) input.controller.send("ask", {text: "Confirm"});
-            else if (input.busy) input.controller.send("cancel", {id: input.latest.id});
-            else if (input.retryable) input.controller.send("retry", {id: input.latest.id});
-            else if (input.undoable) input.controller.send("undo", {id: input.undoable.id});
+            if (input.waiting) input.controller.send("cancel", {id: taskId});
             input.focusInput();
         }
     }
 
-    ArloRow {
+    Item {
         id: composer
         objectName: "arlo-composer"
         anchors.fill: parent
-        composer: true
-        materialOpacity: 0
-        opacity: input.historyOpen ? 1 : input.answered
-        dockState: input.dockState; profile: input.profile; family: input.family
-        onHistoryRequested: input.toggleHistory()
+        readonly property var box: input.profile.icons[0]
+        readonly property real textX: input.profile.dividers[0] + 16
+
+        // Only the hit target lives on the keyboard surface. The pixels
+        // underneath belong to MainDock for the whole conversation.
+        ToolButton {
+            id: history
+            objectName: "arlo-history"
+            x: composer.box[0]; y: composer.box[1]
+            width: composer.box[2]; height: width
+            Accessible.name: qsTr("Arlo history and new conversation")
+            property bool deliberateHover: false
+            onHoveredChanged: if (!hovered && visible) deliberateHover = true
+            onVisibleChanged: if (!visible) deliberateHover = false
+            ToolTip.visible: (hovered && deliberateHover) || visualFocus
+            ToolTip.delay: 450
+            ToolTip.text: qsTr("History and new conversation · Ctrl+H")
+            onClicked: input.toggleHistory()
+            background: Rectangle {
+                color: "transparent"; radius: 10
+                border.width: history.visualFocus || (history.hovered && history.deliberateHover) ? 1 : 0
+                border.color: "#ddffffff"
+            }
+            contentItem: Item {}
+        }
+        DockDivider {
+            centerX: input.profile.dividers[0]
+            dockState: input.dockState
+            source: "assets/" + input.profile.divider
+            opacity: 0 // MainDock keeps the visible divider.
+        }
         Button {
             id: mode
             objectName: "arlo-mode"
             anchors.right: parent.right; anchors.rightMargin: 12
             anchors.verticalCenter: parent.verticalCenter
-            visible: !!input.controller?.cloud
+            visible: !!input.controller?.cloud && !input.waiting
             width: visible ? implicitWidth : 0
             text: qsTr("ChatGPT")
             font.family: input.family; font.pixelSize: 12
@@ -169,6 +149,7 @@ Item {
                 ? (mode.hovered ? "#99000000" : "#55000000") : (mode.hovered ? "#45ffffff" : "#25000000") }
         }
         ScrollView {
+            opacity: input.waiting ? 0 : 1
             padding: 0
             x: composer.textX; y: 8
             width: mode.x - x - 8
@@ -180,17 +161,19 @@ Item {
                 id: field
                 objectName: "arlo-field"
                 Accessible.name: qsTr("Ask Arlo")
+                readonly property bool localHint: !length && !preeditText && !readOnly && !input.controller?.cloud
                 placeholderText: input.busy ? "" : input.controller?.stopped ? qsTr("Arlo is offline")
                     : !input.controller?.online || !input.controller?.threadId
                     ? qsTr("Connecting to Arlo…") : input.controller.cloud
-                    ? (input.controller.matching ? qsTr("Ask Arlo") : qsTr("Reconnect to reply")) : qsTr("What can I change?")
-                placeholderTextColor: "#d9ffffff"
+                    ? (input.controller.matching ? qsTr("Ask Arlo") : qsTr("Reconnect to reply")) : qsTr("Can Arlo help you?")
+                placeholderTextColor: localHint ? "#99ffffff" : "#d9ffffff"
                 padding: 0
                 leftPadding: 0; rightPadding: 0
                 verticalAlignment: TextEdit.AlignVCenter
                 textFormat: TextEdit.PlainText
                 wrapMode: TextEdit.Wrap
-                font.family: input.family; font.pixelSize: 13; font.weight: Font.Medium
+                font.family: input.family; font.pixelSize: 13
+                font.weight: localHint ? Font.Normal : Font.Medium
                 color: "white"; selectionColor: "#476768"
                 background: null
                 text: input.controller?.draft ?? ""
@@ -203,10 +186,17 @@ Item {
                     if (event.key === Qt.Key_Escape) {
                         input.controller.opened = false;
                         event.accepted = true;
+                    } else if (input.expanded && event.modifiers === Qt.ControlModifier
+                               && (event.key === Qt.Key_Home || event.key === Qt.Key_End)) {
+                        // TextArea claims these editing shortcuts before Shortcut.
+                        conversation.seek(event.key === Qt.Key_Home ? 0 : conversation.endY);
+                        event.accepted = true;
                     } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
                                && !(event.modifiers & Qt.ShiftModifier)) {
                         if (!readOnly && text.trim()) {
                             input.historyOpen = false;
+                            conversation.pendingSend = true;
+                            conversation.toBottom();
                             input.controller.ask();
                         }
                         event.accepted = true;

@@ -130,6 +130,10 @@ ShellRoot {
         SpaceBar {
             id: bar
             anchors.fill: parent
+            // The bar receives the first click even while Arlo owns the
+            // keyboard. Release that seat when the menu takes over.
+            onShowingMenuChanged: if (showingMenu && desktop.arloOpen) desktop.arlo.opened = false
+            onShowingSettingsChanged: if (showingSettings && desktop.arloOpen) desktop.arlo.opened = false
             desktop: desktop; applicationMenu: appMenu
             notificationCount: sidebar.outstanding
             onFocusDock: dock.focusMain()
@@ -154,6 +158,30 @@ ShellRoot {
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
         mask: Region { width: 0; height: 0 }
         color: "transparent"
+    }
+    // Blur only the visible part of each painted row. A single rectangular
+    // blur would fill the gaps and obscure the menu during scrollback.
+    component ThreadGlass: Region {
+        id: regionsRoot
+        required property DockView view
+        required property bool active
+        readonly property Item thread: view.conversation
+        property Instantiator slots: Instantiator {
+            model: regionsRoot.active ? regionsRoot.thread.delegates.count : 0
+            onObjectAdded: (index, region) => regionsRoot.regions.push(region)
+            delegate: Region {
+                required property int index
+                readonly property Item row: regionsRoot.thread.delegates.itemAt(index)
+                readonly property real start: Math.max(row?.dockY ?? 0,
+                    -regionsRoot.thread.height + (regionsRoot.thread.fading ? regionsRoot.thread.fade * 0.5 : 0))
+                radius: row?.dockState.materials?.paint("arlo")?.radius ?? 16
+                x: Math.round(regionsRoot.view.currentDock.x)
+                y: Math.round(regionsRoot.view.currentDock.y + start)
+                width: height ? Math.round(row.width) : 0
+                height: row?.visible && regionsRoot.view.currentDock.opacity > 0 && row.materialOpacity >= 0.75
+                    ? Math.max(0, Math.round(Math.min(-regionsRoot.thread.gap, row.dockY + row.height) - start)) : 0
+            }
+        }
     }
     PanelWindow {
         id: strip
@@ -182,28 +210,15 @@ ShellRoot {
             acceptedButtons: Qt.AllButtons
             onClicked: { if (dock.stepping) dock.finishStep(); else desktop.arlo.opened = false; }
         }
-        // Moving rows are children of the composer. Track both translations
-        // explicitly when the panel also changes size during a stream.
-        component Glass: Region {
-            required property Item target
-            radius: desktop.materials?.paint("dock")?.radius ?? 16
-            x: target ? Math.round(target.x + (target.parent === dock ? 0 : dock.currentDock.x)) : 0
-            y: target ? Math.round(target.y + (target.parent === dock ? 0 : dock.currentDock.y)) : 0
-            width: target && target.visible && target.opacity > 0 ? Math.round(target.width) : 0
-            height: width ? Math.round(target.height) : 0
-        }
         property Region glass: Region {
-            Glass { target: dock.glassTarget }
-            Glass { target: dock.requestTarget?.materialOpacity > 0 ? dock.requestTarget : null }
-            Glass { target: dock.replyTarget?.materialOpacity > 0 ? dock.replyTarget : null }
+            Region { item: dock.glassTarget; radius: desktop.materials?.paint("dock")?.radius ?? 16 }
+            ThreadGlass { view: dock; active: !desktop.kwinLogin }
         }
         BackgroundEffect.blurRegion: desktop.materials?.live ? glass : null
         mask: Region {
             item: dock.glassTarget
             Region { item: dismissArlo.visible ? dismissArlo : null }
             Region { item: dock.activityTarget }
-            Region { item: dock.requestTarget }
-            Region { item: dock.replyTarget }
             Region {
                 // Include the whole bottom band, even beyond the sub-dock.
                 x: 0; y: dock.height - dock.returnHeight
@@ -251,6 +266,9 @@ ShellRoot {
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
         visible: layers.online && desktop.kwinLogin && desktop.arloOpen
         color: "transparent"
+        mask: Region { y: topBar.height; width: composerSurface.width; height: composerSurface.height - y }
+        property ThreadGlass messages: ThreadGlass { view: dock; active: desktop.kwinLogin }
+        BackgroundEffect.blurRegion: desktop.materials?.live && dock.conversation.visible ? messages : null
         Item {
             id: composerContent
             anchors.fill: parent

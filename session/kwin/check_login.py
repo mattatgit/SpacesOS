@@ -507,6 +507,9 @@ if __name__ == "__main__":
         "--ui",
         "--notices",
         "--arlo",
+        "--composer",
+        "--conversation",
+        "--composer-sizes",
         "--wormhole",
     ):
         check(ui=Path(sys.argv[2]), mode=sys.argv[1])

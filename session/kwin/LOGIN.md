@@ -36,6 +36,13 @@ checks=$(mktemp -d)
 "$login/libexec/check-kwin-login" --ui "$checks/bar"
 "$login/libexec/check-kwin-login" --notices "$checks/cards"
 "$login/libexec/check-kwin-login" --arlo "$checks/arlo"
+# Stationary Arlo at 150%. The second reply waits 1.8 s only in this test copy.
+SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --composer "$checks/conversation"
+# Six exchanges at 150%, including a sample long reply and delayed clock result.
+# Only the disposable service uses these fixtures and simulated device readings.
+SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --conversation "$checks/thread"
+# Native stills at 56, 64, 72 and 80 px with a sample portrait and neutral fallback.
+"$login/libexec/check-kwin-login" --composer-sizes "$checks/sizes"
 # Additional x86_64-linux NixOS VM test, requires a KVM-capable builder
 nix build --no-link --impure --expr 'import ./tests/kwin-lock { spaces = builtins.getFlake ("path:" + toString ./.); }'
 nix eval --impure --json --expr 'import ./session/kwin/module-check.nix { spaces = builtins.getFlake ("path:" + toString ./.); }'

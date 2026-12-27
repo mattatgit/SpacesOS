@@ -6,6 +6,14 @@ Item {
 
     required property DockState dockState
     required property string tooltipFont
+    // Arlo and the first divider never leave this surface. The keyboard
+    // overlay takes input, while the original player holds its exact pose.
+    property real composerMix: dockState.arloOpen ? 1 : 0
+    readonly property real otherOpacity: Math.max(0, 1 - 2 * composerMix)
+    Behavior on composerMix {
+        enabled: !dock.dockState.reducedMotion
+        NumberAnimation { duration: 175; easing.type: Easing.InOutSine }
+    }
     property real materialWidth: width
     function shift(center: real): real {
         return width > 0 ? (center / width - 0.5) * (materialWidth - width) : 0;
@@ -66,6 +74,7 @@ Item {
 
     Item {
         id: tooltips
+        visible: dock.enabled
         z: 1
         width: parent.width
         anchors.bottom: parent.top
@@ -80,6 +89,7 @@ Item {
             artOffset: dock.shift(divider.centerX)
             required property int index
             objectName: "main-divider-" + index
+            opacity: index === 0 ? 1 : dock.otherOpacity
             dockState: dock.dockState
             centerX: dock.profile.dividers[index]
             source: "assets/" + dock.profile.divider
@@ -115,6 +125,7 @@ Item {
             width: end - x
             height: dock.height
             objectName: modelData.id
+            opacity: index === 0 ? 1 : dock.otherOpacity
             readonly property string unavailable: {
                 const state = dock.dockState;
                 if (modelData.id === "bot" && state.arlo && !state.arlo.personal) return state.arloUnavailable;
@@ -184,7 +195,7 @@ Item {
                             && dock.cursor.y >= 0 && dock.cursor.y < button.height
                         presentation: !button.visible || !button.Window.window?.visible || button.blocked
                             ? MotionIcon.Hidden : dock.enabled ? MotionIcon.Interactive
-                            : dock.opacity > 0 ? MotionIcon.Outgoing : MotionIcon.Hidden
+                            : dock.opacity > 0 && button.opacity > 0 ? MotionIcon.Outgoing : MotionIcon.Hidden
                         reduced: dock.dockState.reducedMotion
                         Connections {
                             target: dock.dockState.navigation
