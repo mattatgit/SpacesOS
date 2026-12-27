@@ -235,7 +235,10 @@ Process {
             write(JSON.stringify({op:"saved", context, url}) + "\n");
     }
     Component.onCompleted: if (desktop.kwinLogin) running = true
+    signal screenshot(string result)
     function receive(data) {
+        if (data.capture && desktop.kwinLogin && context === "home") screenshot(data.capture);
+        if (data.capture && !data.downloadsChanged) return;
         if (data.downloadsChanged) {
             if (showing && context === "home" && !busy && !awaiting && !pointer && !offerToken)
                 request(searching ? "validate" : "refresh");

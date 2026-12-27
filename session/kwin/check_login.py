@@ -23,6 +23,16 @@ import rescue
 STUDIES = dict.fromkeys(("--media", "--look", "--scroll"), "check_media")
 
 
+CAPTURE = (
+    "--screenshots",
+    "--capture-lock",
+    "--capture-home",
+    "--capture-output",
+    "--receipts",
+)
+STUDIES.update(dict.fromkeys(CAPTURE, "check_screenshots"))
+
+
 class Virtual(login.Session):
     backend = ("--virtual", "--width", "1920", "--height", "1200")
 
@@ -452,10 +462,16 @@ def check(downloads=False, ui=None, mode="--ui"):
                 ui.mkdir(mode=0o700, parents=True, exist_ok=False)
                 env["SPACES_EVIDENCE"] = str(ui.resolve())
                 env["SPACES_UI_TEST"] = mode
-            if downloads:
+            if downloads or mode in CAPTURE:
                 from check_downloads import prepare
 
                 prepare(env)
+                if mode == "--receipts":
+                    config = Path(env["XDG_CONFIG_HOME"]) / "user-dirs.dirs"
+                    with config.open("a") as dirs:
+                        dirs.write(
+                            'XDG_DESKTOP_DIR="$HOME/"\nXDG_PICTURES_DIR="$HOME/Pictures"\n'
+                        )
             sp.run(
                 [
                     *(

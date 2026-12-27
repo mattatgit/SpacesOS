@@ -377,5 +377,43 @@ ShellRoot {
             bridge: desktop.kwin ? desktop.compositor : null
         }
     }
+    // #77 owns the passive slot. Only this shell's OSD is excluded from
+    // the next output frame. Ordinary alerts stay visible and interactive.
+    PanelWindow {
+        id: receipt
+        readonly property string result: sidebar.receipt
+        screen: wallpaper.screen
+        visible: layers.online && !!result
+        anchors { top: true; right: true }
+        margins {
+            top: 64 + (desktop.sidebarOpen ? 0 : sidebar.chatOffset)
+            right: desktop.sidebarOpen ? shelf.width - 8 : 16
+        }
+        WlrLayershell.namespace: "on-screen-display"
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+        mask: Region { width: 0; height: 0 }
+        exclusionMode: ExclusionMode.Ignore
+        color: "transparent"
+        implicitWidth: Math.max(244, Math.ceil(statusLabel.implicitWidth) + 40)
+        implicitHeight: 56
+        NoticeSurface {
+            id: statusSurface
+            dark: desktop.library.appearance === "dark"
+            urgent: receipt.result !== "" && receipt.result !== "saved"
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: statusLabel.text
+            Text {
+                id: statusLabel
+                anchors.centerIn: parent
+                font.family: desktop.fontFamily; font.pixelSize: 14; font.weight: Font.DemiBold
+                color: statusSurface.ink
+                text: receipt.result === "saved" ? qsTr("Screenshot saved to Pictures")
+                    : receipt.result === "unlisted" ? qsTr("Screenshot saved. Recents unavailable.")
+                    : receipt.result === "unavailable" ? qsTr("Screenshot no longer available")
+                    : qsTr("Couldn’t save screenshot")
+            }
+        }
+    }
     ManagerWindow { screen: wallpaper.screen; desktop: desktop; online: layers.online }
 }

@@ -9,8 +9,8 @@ FocusScope {
     required property Notification notice
     readonly property bool dark: stack.desktop.library.appearance === "dark"
     readonly property bool motion: !stack.desktop.reducedMotion
-    readonly property color ink: dark ? "#ffffff" : "#212521"
-    readonly property color secondary: dark ? "#a5aca7" : "#737b75"
+    readonly property color ink: surface.ink
+    readonly property color secondary: surface.secondary
     readonly property string title: notice?.summary || notice?.appName || qsTr("Notification")
     readonly property string body: notice?.body?.trim() || ""
     readonly property var commands: notice ? notice.actions.filter(a => a.identifier !== "default") : []
@@ -112,12 +112,11 @@ FocusScope {
     }
     property bool manual: false
     HoverHandler { id: hover }
-    Rectangle {
-        anchors.fill: parent
-        color: card.dark ? "#202420" : "#ffffff"
-        radius: 16
-        border.color: card.activeFocus ? "#9782ed" : card.urgent ? "#eb9237" : "transparent"
-        border.width: card.activeFocus || card.urgent ? 1.5 : 0
+    NoticeSurface {
+        id: surface
+        dark: card.dark
+        highlighted: card.activeFocus
+        urgent: card.urgent
     }
     TapHandler {
         gesturePolicy: TapHandler.ReleaseWithinBounds

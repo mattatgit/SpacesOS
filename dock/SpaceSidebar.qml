@@ -6,6 +6,7 @@ Item {
     required property DesktopState desktop
     readonly property bool alertsAllowed: desktop.kwinLogin && desktop.personal && desktop.loginFocus.safe
         && !!desktop.approvedScreen && desktop.presented
+    readonly property string receipt: alertsAllowed ? (alerts.item?.receipt ?? "") : ""
     readonly property int outstanding: alerts.item?.count ?? 0
     readonly property int alertHeight: alerts.item?.height ?? 0
     readonly property int chatOffset: alertHeight ? alertHeight + 8 : 0
