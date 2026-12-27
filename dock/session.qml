@@ -75,6 +75,46 @@ ShellRoot {
             if (desktop.kwinLogin) confirmation.request(action);
         }
     }
+    // The native OSD surface takes neither focus nor clicks. Only this
+    // shell's OSD is omitted by the F11 output renderer.
+    PanelWindow {
+        id: receipt
+        screen: wallpaper.screen
+        visible: layers.online && desktop.personal && desktop.kwinLogin && hideReceipt.running
+        anchors { top: true; right: true }
+        margins { top: 60; right: 16 }
+        WlrLayershell.namespace: "on-screen-display"
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+        mask: Region {}
+        exclusionMode: ExclusionMode.Ignore
+        color: "transparent"
+        implicitWidth: Math.ceil(statusLabel.implicitWidth) + 36
+        implicitHeight: 44
+        property string result: ""
+        Connections {
+            target: desktop.files
+            function onScreenshot(result: string): void {
+                receipt.result = result;
+                hideReceipt.restart();
+            }
+        }
+        Timer { id: hideReceipt; interval: receipt.result === "saved" ? 1650 : 3200 }
+        Rectangle {
+            anchors.fill: parent; radius: 14
+            color: "#ed252725"; border.color: "#34ffffff"
+            Text {
+                id: statusLabel
+                anchors.centerIn: parent
+                font.family: desktop.fontFamily; font.pixelSize: 14; font.weight: Font.Medium
+                color: "white"
+                text: receipt.result === "saved" ? qsTr("Screenshot saved to Pictures")
+                    : receipt.result === "unlisted" ? qsTr("Screenshot saved. Recents unavailable.")
+                    : receipt.result === "unavailable" ? qsTr("Screenshot no longer available")
+                    : qsTr("Couldn’t save screenshot")
+            }
+        }
+    }
     ApplicationMenu { id: appMenu; applications: desktop.catalogue.installed; compositor: desktop.kwin ? desktop.compositor : null }
 
     PanelWindow {
