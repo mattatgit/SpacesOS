@@ -101,3 +101,43 @@ assert.deepEqual(raised, ["original", "a"]);
 assert.equal(context.perform("quit", selectedA), true);
 assert.deepEqual(closed, ["a"]);
 console.log("PASS distinct desktop IDs sharing an unmapped class activate and close only the chosen app");
+
+// The packaged single-Home guard also sees unrelated applications. Only a
+// Notes client resize across the title-only boundary can re-anchor a frame.
+{
+    let attach;
+    const noop = {connect() {}};
+    vm.runInNewContext(source("home"), {workspace: {
+        screens:[panel], currentDesktop:home, desktops:[home], screensChanged:noop,
+        currentDesktopChanged:noop, desktopsChanged:noop,
+        windowAdded:{connect(cb) { attach = cb; }}
+    }});
+    const notes = {normalWindow:true, resourceClass:"org.spacesos.Notes",
+        x:60, y:130, width:480, height:360};
+    function watch(fields) {
+        const doc = {...notes, ...fields, frameGeometryChanged:{connect(cb) { doc.changed = cb; }}};
+        attach(doc);
+        return doc;
+    }
+    assert.equal(watch({resourceClass:"Other"}).changed, undefined);
+    assert.equal(watch({transient:true}).changed, undefined);
+    const doc = watch({});
+    doc.y = 290;
+    doc.height = 41;
+    doc.changed();
+    assert.equal(doc.frameGeometry.y, 130);
+    doc.y = 215;
+    doc.changed();
+    doc.y = 55;
+    doc.height = 360;
+    doc.changed();
+    assert.equal(doc.frameGeometry.y, 215);
+    for (const fields of [{resize:true}, {fullScreen:true}, {}]) {
+        const other = watch(fields);
+        other.height = 41;
+        if (!fields.resize && !fields.fullScreen) other.width = 390;
+        other.changed();
+        assert.equal(other.frameGeometry, undefined);
+    }
+    console.log("PASS only Notes Fold and Unfold retain the last top edge");
+}

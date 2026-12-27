@@ -12,7 +12,7 @@ import login
 
 
 class View:
-    def __init__(self, s, stack, wait):
+    def __init__(self, s, stack, wait, scale=1.5):
         assert Path.home().name.startswith("spaces-login-check-")
         assert s.env["DBUS_SYSTEM_BUS_ADDRESS"].endswith("/no-bus")
         self.s, self.wait = s, wait
@@ -21,7 +21,7 @@ class View:
         runtime.mkdir(mode=0o700)
         config = runtime / "sway.conf"
         config.write_text(
-            "output * mode 1920x1200 scale 1.5\nseat seat0 fallback true\ndefault_border none\n"
+            f"output * mode 1920x1200 scale {scale}\nseat seat0 fallback true\ndefault_border none\n"
         )
         self.outer = dict(
             os.environ,
@@ -47,21 +47,22 @@ class View:
 
         self.key = virtual_keyboard(runtime, display)
         self.click = virtual_pointer(runtime, display)
+        self.size = [round(1920 / scale), round(1200 / scale)]
         s.backend = (
             "--wayland-display",
             display,
             "--width",
-            "1280",
+            str(self.size[0]),
             "--height",
-            "800",
+            str(self.size[1]),
             "--scale",
-            "1.5",
+            str(scale),
         )
 
         def configure():
             time.sleep(1)
             login.run(
-                [os.environ["SPACES_KWIN_OUTPUTS"], "output.WL-0.scale.1.5"], s.env
+                [os.environ["SPACES_KWIN_OUTPUTS"], f"output.WL-0.scale.{scale}"], s.env
             )
             time.sleep(0.5)
             # The nested WL backend omits "enabled". Check the one actual
@@ -131,7 +132,7 @@ class View:
 
 class StudyView(View):
     def __init__(self, s, stack, wait, study):
-        super().__init__(s, stack, wait)
+        super().__init__(s, stack, wait, getattr(study, "scale", 1.5))
         self.study = study(self)
         s.env["SPACES_SESSION_QML"] = str(login.SHELL)
 
