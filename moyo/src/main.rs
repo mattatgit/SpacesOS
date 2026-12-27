@@ -1,10 +1,17 @@
 mod contour;
 mod player;
 mod renderer;
+mod ridgeline;
 
 use anyhow::{Context, Result};
 use clap::{CommandFactory, Parser, error::ErrorKind};
 use winit::event_loop::EventLoop;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+enum Artwork {
+    Contour,
+    Ridgeline,
+}
 
 #[derive(Parser)]
 #[command(version, about)]
@@ -25,8 +32,55 @@ struct Options {
     #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
     benchmark: Option<u32>,
 
+    /// Artwork to play.
+    #[arg(long, value_enum, default_value = "contour")]
+    artwork: Artwork,
+
+    /// Repeatable landscape. Defaults to the selected study's seed.
+    #[arg(long)]
+    seed: Option<u32>,
+
+    /// Freeze at a precise playing time in seconds for visual comparison.
+    #[arg(long, value_parser = parse_time, conflicts_with = "benchmark")]
+    hold: Option<std::time::Duration>,
+
+    /// Stroke width for Cartographic or Ridgeline.
+    #[arg(long, value_parser = contour::parse_weight)]
+    line_weight: Option<f32>,
+
+    /// Six-digit hex stroke color for Cartographic or Ridgeline.
+    #[arg(long, value_parser = contour::parse_hex_color)]
+    line_color: Option<u32>,
+
+    #[command(flatten)]
+    ridgeline: ridgeline::Options,
+
     #[command(flatten)]
     contour: contour::Options,
+}
+
+impl Options {
+    fn seed(&self) -> u32 {
+        self.seed.unwrap_or_else(|| match self.artwork {
+            Artwork::Contour => 17,
+            Artwork::Ridgeline => self.ridgeline.study.defaults().seed,
+        })
+    }
+
+    fn title(&self) -> String {
+        match self.artwork {
+            Artwork::Contour => format!("Contour {:?}", self.contour.treatment),
+            Artwork::Ridgeline => format!("Ridgeline {:?}", self.ridgeline.study),
+        }
+    }
+}
+
+fn parse_time(value: &str) -> Result<std::time::Duration, &'static str> {
+    value
+        .parse()
+        .ok()
+        .and_then(|s| std::time::Duration::try_from_secs_f64(s).ok())
+        .ok_or("choose a non-negative playing time in seconds")
 }
 
 fn parse_fps(value: &str) -> Result<u32, &'static str> {
@@ -40,7 +94,11 @@ fn parse_fps(value: &str) -> Result<u32, &'static str> {
 
 fn main() -> Result<()> {
     let options = Options::parse();
-    if let Err(message) = options.contour.validate() {
+    let validation = match options.artwork {
+        Artwork::Contour => options.contour.validate(),
+        Artwork::Ridgeline => options.ridgeline.validate(options.line_weight),
+    };
+    if let Err(message) = validation {
         Options::command()
             .error(ErrorKind::ArgumentConflict, message)
             .exit();

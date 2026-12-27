@@ -1,5 +1,7 @@
 mod cartographic;
 mod palette;
+pub use cartographic::parse_weight;
+pub use palette::parse_hex_color;
 
 use std::{borrow::Cow, time::Duration};
 
@@ -51,10 +53,6 @@ pub struct Options {
     /// Amount of open background space, as a percentage.
     #[arg(long, default_value_t = 35, value_parser = clap::value_parser!(u32).range(0..=100))]
     composition_bias: u32,
-
-    /// Seed for a repeatable landscape.
-    #[arg(long, default_value_t = 17)]
-    pub seed: u32,
 
     /// Palette for the selected treatment (default: mineral or rust-and-lime).
     #[arg(long, value_enum, conflicts_with = "colors")]
@@ -145,8 +143,9 @@ impl Contour {
         device: &wgpu::Device,
         format: wgpu::TextureFormat,
         size: PhysicalSize<u32>,
-        options: &Options,
+        app: &crate::Options,
     ) -> Self {
+        let options = &app.contour;
         let stops = options.colors.as_ref().map_or_else(
             || {
                 options
@@ -170,7 +169,7 @@ impl Contour {
             ]
             .map(percent),
             treatment: [
-                options.seed,
+                app.seed(),
                 options.band_count,
                 u32::from(!format.is_srgb()),
                 options.cartographic.major_contour_interval,
@@ -189,10 +188,10 @@ impl Contour {
                 0,
             ]
             .map(percent),
-            strokes: options.cartographic.strokes(),
+            strokes: options.cartographic.strokes(app.line_weight),
             colors: match options.treatment {
                 Treatment::Stratified => band_colors(stops, options.band_count),
-                Treatment::Cartographic => options.cartographic.colors(stops),
+                Treatment::Cartographic => options.cartographic.colors(stops, app.line_color),
             },
         };
         let evolution_rate = options.evolution_speed as f32 * 0.00032;

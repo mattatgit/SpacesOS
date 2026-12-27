@@ -2,6 +2,8 @@
 
 Moyo is a native Linux player for generative ambient artwork. Its first artwork, **Contour**, uses slowly changing elevations to draw softly lit bands in Stratified and fine isolines in Cartographic. [Stratified review](docs/stratified-refinement.md) · [Cartographic review](docs/cartographic.md)
 
+**[Ridgeline](docs/ridgeline/native/README.md)** adds three studies in acid yellow on black. Range draws a mountain landscape from the bottom edge, Pulse follows a narrow signal and Drift traces broad folds. Contour remains the default.
+
 ## Run on NixOS
 
 Use a Wayland desktop with a working Vulkan driver. On NixOS, enable `hardware.graphics.enable` if the driver is missing. If the `nix` command reports that flakes are disabled, add `--extra-experimental-features 'nix-command flakes'` immediately after `nix` in these commands.
@@ -10,6 +12,9 @@ Use a Wayland desktop with a working Vulkan driver. On NixOS, enable `hardware.g
 nix run .
 nix run . -- --fullscreen --fps 30
 nix run . -- --fullscreen --treatment cartographic
+nix run . -- --fullscreen --artwork ridgeline --study range --fps 30
+nix run . -- --fullscreen --artwork ridgeline --study pulse --fps 30
+nix run . -- --fullscreen --artwork ridgeline --study drift --fps 30
 nix run . -- --help
 ```
 

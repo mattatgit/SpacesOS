@@ -3,7 +3,12 @@ use std::{sync::Arc, time::Duration};
 use anyhow::{Context, Result, anyhow, bail};
 use winit::{dpi::PhysicalSize, window::Window};
 
-use crate::contour::{self, Contour};
+use crate::{Artwork, Options, contour::Contour, ridgeline::Ridgeline};
+
+enum Scene {
+    Contour(Box<Contour>),
+    Ridgeline(Box<Ridgeline>),
+}
 
 pub struct Renderer {
     surface: wgpu::Surface<'static>,
@@ -11,11 +16,11 @@ pub struct Renderer {
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
     size: PhysicalSize<u32>,
-    contour: Contour,
+    scene: Scene,
 }
 
 impl Renderer {
-    pub async fn new(window: Arc<Window>, options: &contour::Options) -> Result<Self> {
+    pub async fn new(window: Arc<Window>, options: &Options) -> Result<Self> {
         let size = window.inner_size();
         let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
             backends: wgpu::Backends::VULKAN,
@@ -59,7 +64,20 @@ impl Renderer {
             ..config
         };
 
-        let contour = Contour::new(&device, config.format, size, options);
+        let scene = match options.artwork {
+            Artwork::Contour => Scene::Contour(Box::new(Contour::new(
+                &device,
+                config.format,
+                size,
+                options,
+            ))),
+            Artwork::Ridgeline => Scene::Ridgeline(Box::new(Ridgeline::new(
+                &device,
+                config.format,
+                size,
+                options,
+            ))),
+        };
 
         if size.width > 0 && size.height > 0 {
             configure_surface(&surface, &device, &config)?;
@@ -72,7 +90,7 @@ impl Renderer {
             queue,
             config,
             size,
-            contour,
+            scene,
         })
     }
 
@@ -85,7 +103,10 @@ impl Renderer {
             self.config.width = size.width;
             self.config.height = size.height;
             configure_surface(&self.surface, &self.device, &self.config)?;
-            self.contour.resize(&self.device, size);
+            match &mut self.scene {
+                Scene::Contour(art) => art.resize(&self.device, size),
+                Scene::Ridgeline(art) => art.resize(&self.device, size),
+            }
             log_surface(size, &self.config);
         }
         Ok(())
@@ -107,8 +128,10 @@ impl Renderer {
         };
         let view = frame.texture.create_view(&Default::default());
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        self.contour
-            .encode(&self.queue, &mut encoder, &view, self.size, elapsed);
+        match &mut self.scene {
+            Scene::Contour(art) => art.encode(&self.queue, &mut encoder, &view, self.size, elapsed),
+            Scene::Ridgeline(art) => art.encode(&self.queue, &mut encoder, &view, elapsed),
+        }
         self.queue.submit([encoder.finish()]);
         window.pre_present_notify();
         frame.present();

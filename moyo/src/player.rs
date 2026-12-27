@@ -78,12 +78,14 @@ impl ApplicationHandler for App {
                     events.exit();
                     return;
                 }
+                player.needs_frame = true;
                 if !player.renderer.drawable() {
                     player.pause_stats();
                 }
             }
             WindowEvent::Occluded(occluded) => {
                 player.occluded = occluded;
+                player.needs_frame = true;
                 if occluded {
                     player.pause_stats();
                 }
@@ -139,7 +141,10 @@ impl ApplicationHandler for App {
         }
 
         let mut wake_at = player.stop_at;
-        if player.can_draw() && !player.redraw_pending {
+        if player.can_draw()
+            && !player.redraw_pending
+            && (player.hold.is_none() || player.needs_frame)
+        {
             if now >= player.next_frame {
                 player.window.request_redraw();
                 player.redraw_pending = true;
@@ -159,7 +164,11 @@ struct Player {
     cursor: Option<PhysicalPosition<f64>>,
     occluded: bool,
     redraw_pending: bool,
-    started: Instant,
+    hold: Option<Duration>,
+    needs_frame: bool,
+    played: Duration,
+    last_frame: Instant,
+    ridgeline: bool,
     stop_at: Option<Instant>,
     period: Duration,
     next_frame: Instant,
@@ -171,14 +180,14 @@ impl Player {
         let window = Arc::new(
             events.create_window(
                 Window::default_attributes()
-                    .with_title("Moyo — Contour")
+                    .with_title(format!("Moyo — {}", options.title()))
                     .with_inner_size(LogicalSize::new(960, 540))
                     .with_fullscreen(options.fullscreen.then_some(Fullscreen::Borderless(None))),
             )?,
         );
         window.set_cursor_visible(!options.fullscreen);
 
-        let renderer = pollster::block_on(Renderer::new(window.clone(), &options.contour))
+        let renderer = pollster::block_on(Renderer::new(window.clone(), options))
             .context("initialise the Moyo renderer")?;
         let started = Instant::now();
         let mode = if options.fullscreen {
@@ -187,8 +196,10 @@ impl Player {
             "windowed"
         };
         eprintln!(
-            "Moyo / Contour {:?}: Wayland, {mode}, {} fps limit, seed {}",
-            options.contour.treatment, options.fps, options.contour.seed
+            "Moyo / {}: Wayland, {mode}, {} fps limit, seed {}",
+            options.title(),
+            options.fps,
+            options.seed()
         );
         Ok(Self {
             window,
@@ -197,7 +208,11 @@ impl Player {
             cursor: None,
             occluded: false,
             redraw_pending: false,
-            started,
+            hold: options.hold,
+            needs_frame: true,
+            played: Duration::ZERO,
+            last_frame: started,
+            ridgeline: options.artwork == crate::Artwork::Ridgeline,
             stop_at: options
                 .benchmark
                 .map(|seconds| started + Duration::from_secs(seconds.into())),
@@ -226,10 +241,22 @@ impl Player {
         } else {
             now + self.period
         };
-        if self.renderer.draw(&self.window, now - self.started)?
-            && let Some(stats) = &mut self.stats
+        let delta = now - self.last_frame;
+        self.last_frame = now;
+        // The prototype limits time jumps after a stalled or hidden frame.
+        self.played += if self.ridgeline {
+            delta.min(Duration::from_millis(120))
+        } else {
+            delta
+        };
+        if self
+            .renderer
+            .draw(&self.window, self.hold.unwrap_or(self.played))?
         {
-            stats.record(Instant::now());
+            self.needs_frame = false;
+            if let Some(stats) = &mut self.stats {
+                stats.record(Instant::now());
+            }
         }
         Ok(())
     }
