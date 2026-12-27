@@ -1,11 +1,13 @@
 """Disposable local clips and a private audio sink. No personal media or hardware."""
 
 from pathlib import Path
+import os
 import subprocess as sp
 import time
 
 from check_downloads import instrument
 import login
+import guard
 
 
 class Study:
@@ -117,6 +119,26 @@ class Study:
                 desktop.managerMode = "";
                 desktop.files.select("Recent");
             }
+            function studyAction(action: string): void {
+                const f = desktop.files;
+                const w = f.temporary ?? f.viewers[0];
+                if (action === "play") w.content.toggle();
+                if (action === "keep") w.keep();
+                if (action === "zoom") w.content.magnify(1.25);
+                if (action === "star") w.request("star", w.preview);
+                if (action === "leave") desktop.workspaceConfirmed = false;
+                if (action === "select") {
+                    function select(item) {
+                        if (!item?.visible) return;
+                        if (item instanceof FileTile && item.row.name === "Blue hour.mp4") {
+                            f.selected = item.row.key;
+                            item.forceActiveFocus();
+                        }
+                        for (const child of item.children) select(child);
+                    }
+                    select(sidebar);
+                }
+            }
             function inspectStudy(): string {
                 const f = desktop.files;
                 const result = {preview:f.preview?.name, selected:f.selected, rows:[],recent:f.rows("Recent").map(r=>r.name)};
@@ -138,6 +160,12 @@ class Study:
                     for (const child of item.children) visit(child);
                 }
                 visit(desktop.managerMode ? testManager.contentItem : sidebar);
+                result.windows = f.viewers.map(w => ({title:w.title,width:w.width,active:w.active,kept:w.kept,
+                    starred:w.starred(w.preview),zoom:w.content?.zoom,position:w.content?.player?.position,
+                    playing:w.content?.playing,token:w.token,visible:w.visible}));
+                result.query = f.query;
+                result.manager = desktop.managerMode;
+                result.shelf = desktop.sidebarOpen;
                 return JSON.stringify(result);
             }
         """)
@@ -146,6 +174,9 @@ class Study:
         v = self.view
         v.s.shell_call("mediaFiles")
         time.sleep(1.2)
+        if os.environ["SPACES_STUDY"] == "--look":
+            self.look()
+            return
         print("GRID", [(r[0], r[1]) for r in v.state()["rows"]], flush=True)
         v.capture("grid")
 
@@ -233,3 +264,153 @@ class Study:
         v.wait(lambda: not v.state().get("video"), 3)
         assert not audio()
         print("PASS Sidebar Recents playback and dismissal", flush=True)
+        v.s.shell_call("mediaFiles")
+        time.sleep(1)
+        self.look()
+
+    def look(self):
+        v = self.view
+
+        def windows():
+            return v.state()["windows"]
+
+        def action(op):
+            login.run(
+                [
+                    "quickshell",
+                    "ipc",
+                    "-p",
+                    str(login.SHELL),
+                    "call",
+                    "loginHealth",
+                    "studyAction",
+                    op,
+                ],
+                v.s.env,
+            )
+
+        def opened(title):
+            v.wait(
+                lambda: any(
+                    w["title"] == title and w["active"] and not w["kept"]
+                    for w in windows()
+                ),
+                4,
+            )
+
+        v.key("a")
+        v.key("Space")
+        assert v.state()["query"] == "a " and not windows()
+        v.key("Escape")
+        time.sleep(0.5)
+        v.key("Down")
+        selected = v.state()["selected"]
+        v.key("Space")
+        time.sleep(0.7)
+        print("LOOK", windows(), flush=True)
+        opened("Blue hour.mp4")
+        v.capture("window")
+        v.key("Right")
+        opened("Broken.mp4")
+        v.key("Right")
+        opened("Silent.mp4")
+        v.key("Right")
+        opened("Still.png")
+        action("zoom")
+        action("star")
+        v.wait(lambda: windows()[0]["starred"], 4)
+        assert windows()[0]["zoom"] == 1.25
+        v.capture("still")
+        v.key("Space")
+        v.wait(lambda: not windows(), 4)
+        assert selected and v.state()["selected"] == selected
+        v.key("Space")
+        opened("Blue hour.mp4")
+        action("play")
+        v.wait(lambda: (windows()[0].get("position") or 0) > 650, 4)
+        before = windows()[0]
+        v.press(1042, 123)
+        time.sleep(0.6)
+        (kept,) = windows()
+        assert (
+            kept["playing"]
+            and kept["position"] > before["position"]
+            and kept["kept"]
+            and not v.state()["manager"]
+        )
+        v.capture("kept")
+        # A resize observed back in Qt proves the compositor saw a normal
+        # movable client on just this desktop with a switcher entry.
+        probe = Path.home() / "viewer-check.js"
+        probe.write_text("""
+            for (const w of workspace.windowList()) {
+                if (!w.normalWindow || !w.caption.startsWith("Blue hour.mp4") ||
+                        !w.moveable || !w.resizeable || w.skipSwitcher || w.desktops.length !== 1 ||
+                        w.desktops[0] !== workspace.currentDesktop) continue;
+                w.frameGeometry = {x:w.x+50,y:w.y,width:w.width-110,height:w.height};
+            }
+        """)
+        bus = v.s.bus
+        number = guard.call(
+            bus,
+            guard.KWIN,
+            "/Scripting",
+            "org.kde.kwin.Scripting",
+            "loadScript",
+            "(ss)",
+            str(probe),
+            "viewer-check",
+        )[0]
+        assert number >= 0
+        guard.call(
+            bus, guard.KWIN, f"/Scripting/Script{number}", "org.kde.kwin.Script", "run"
+        )
+        v.wait(lambda: windows()[0]["width"] < kept["width"] - 60, 4)
+        print(
+            "PASS movable, resizable KWin client eligible for switching on Home",
+            flush=True,
+        )
+        v.s.shell_call("mediaShelf")
+        time.sleep(0.7)
+        action("select")
+        v.key("Space")
+        print("SECOND", windows(), flush=True)
+        opened("Blue hour.mp4")
+        assert (
+            len(windows()) == 2
+            and windows()[0]["playing"]
+            and not windows()[1]["playing"]
+        )
+        v.key("Right")
+        opened("Still.png")
+        v.key("Right")
+        opened("Silent.mp4")
+        v.key("Left")
+        opened("Still.png")
+        v.key("Escape")
+        v.wait(lambda: len(windows()) == 1, 3)
+        v.key("Space")
+        opened("Blue hour.mp4")
+        # This is a new snapshot. Browsing the previous sequence moved
+        # Still and Silent ahead of the original selection in Recents.
+        v.key("Left")
+        opened("Silent.mp4")
+        v.key("Left")
+        opened("Still.png")
+        action("zoom")
+        action("keep")
+        assert (
+            len(windows()) == 2
+            and windows()[1]["zoom"] == 1.25
+            and windows()[1]["starred"]
+        )
+        v.capture("two")
+        (Path.home() / "Samples/Still.png").unlink()
+        v.wait(lambda: len(windows()) == 1, 4)
+        action("leave")
+        v.wait(lambda: not windows(), 3)
+        print("PASS removal and loss of confirmed Home close kept viewers", flush=True)
+        print(
+            "PASS temporary navigation, Space restore, zoom, favourite, promotion, second preview",
+            flush=True,
+        )

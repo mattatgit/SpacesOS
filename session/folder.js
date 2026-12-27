@@ -383,6 +383,26 @@ function serve() {
             let q;
             try {
                 q = JSON.parse(line);
+                // A kept viewer outlives the browser. Its replies must neither
+                // supersede a search nor reuse the browser's preview slot.
+                if (q.viewer) {
+                    try {
+                        if (!login || q.context !== 'home' || q.ref.space !== 'home')
+                            throw Error('Inactive viewer');
+                        const row = checked(q.ref);
+                        if (!(row.image || row.video)) throw Error('Unsupported preview');
+                        if (q.op === 'watch') {
+                            if (row.modified !== q.ref.modified || row.poster !== q.ref.poster)
+                                throw Error('Replaced file');
+                        } else {
+                            if (!['preview','star'].includes(q.op) || !inHome()) throw Error('Inactive Home');
+                            const data = library(q);
+                            const result = action(q, data);
+                            print(JSON.stringify({...result, viewer:q.viewer, favourites:validRefs(data.favourites)}));
+                        }
+                    } catch (_) { print(JSON.stringify({viewer:q.viewer, failed:true})); }
+                    read(); return;
+                }
                 if (q.op === 'destination') {
                     let url = '';
                     try { if (login && q.context === 'home') url = destination(q.name); } catch (_) {}

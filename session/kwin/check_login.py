@@ -457,7 +457,7 @@ def check(downloads=False, study=None):
 if __name__ == "__main__":
     if len(sys.argv) == 1:
         check()
-    elif len(sys.argv) == 3 and sys.argv[1] == "--media":
+    elif len(sys.argv) == 3 and sys.argv[1] in ("--media", "--look"):
         check(study=sys.argv[1])
     elif sys.argv[1:] == ["--downloads"]:
         check(downloads=True)
