@@ -60,6 +60,7 @@ checks=$(mktemp -d)
 "$login/libexec/check-kwin-login" --arlo "$checks/arlo"
 # Stationary Arlo at 150%. The second reply waits 1.8 s only in this test copy.
 SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --composer "$checks/conversation"
+"$login/libexec/check-kwin-login" --bar-type "$checks/bar-type"
 # Six exchanges at 150%, including a sample long reply and delayed clock result.
 # Only the disposable service uses these fixtures and simulated device readings.
 SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --conversation "$checks/thread"

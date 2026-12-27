@@ -64,6 +64,7 @@ CAPTURE = (
     "--receipts",
 )
 STUDIES.update(dict.fromkeys(CAPTURE, "check_screenshots"))
+STUDIES["--bar-type"] = "check_bar_type"
 
 
 class Virtual(login.Session):
@@ -518,7 +519,7 @@ def check(downloads=False, ui=None, mode="--ui"):
                 [
                     *(
                         ["unshare", "--user", "--map-current-user", "--net", "--"]
-                        if mode in ("--wormhole", "--home", *SHADOWS)
+                        if mode in ("--wormhole", "--home", "--bar-type", *SHADOWS)
                         else []
                     ),
                     "dbus-run-session",
