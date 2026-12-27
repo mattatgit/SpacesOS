@@ -170,7 +170,8 @@ ShellRoot {
         // The composer owns a temporary keyboard seat, including during
         // asynchronous replies. Release it on close and let labwc choose the
         // current topmost client. No stored window or global Escape binding.
-        WlrLayershell.keyboardFocus: desktop.kwinLogin && desktop.arloOpen ? WlrKeyboardFocus.None
+        WlrLayershell.keyboardFocus: desktop.kwinLogin
+            ? (desktop.spacesOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None)
             : desktop.arloOpen || dock.stepping || (desktop.kwin && (desktop.spacesOpen || desktop.toolsNavigating || dock.editingTools))
             ? WlrKeyboardFocus.Exclusive : desktop.kwin ? WlrKeyboardFocus.None : WlrKeyboardFocus.OnDemand
         color: "transparent"
@@ -218,6 +219,26 @@ ShellRoot {
             dockState: desktop
             tooltipFont: desktop.fontFamily
             unobstructed: !desktop.kwin && ToplevelManager.toplevels.values.length === 0
+        }
+    }
+    // KWin keeps an already focused layer active when its keyboard mode
+    // becomes None. Unmap only the keyboard surface, never the dock glass.
+    PanelWindow {
+        id: toolKeys
+        screen: wallpaper.screen
+        visible: layers.online && desktop.kwinLogin && !desktop.spacesOpen && !desktop.arloOpen
+            && (dock.stepping || (desktop.toolsOpen && (desktop.toolsNavigating || dock.editingTools)))
+        implicitWidth: 1; implicitHeight: 1
+        exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.namespace: "spaces-tools-keys"
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+        mask: Region { width: 0; height: 0 }
+        color: "transparent"
+        Item {
+            anchors.fill: parent
+            focus: true
+            Keys.onPressed: event => dock.toolsKey(event)
         }
     }
     PanelWindow {

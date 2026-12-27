@@ -16,6 +16,9 @@ class View(check_interactions.View):
         super().__init__(s, stack, wait)
         instrument("""
             function inspectUi(): string { return JSON.stringify({
+                stripActive:strip.contentItem.Window.active, dockKeyCount:desktop.dockKeyCount,
+                navigating:desktop.toolsNavigating, editing:dock.editingTools, step:dock.stepping,
+                keyboardItem:dock.currentDock.keyboardItem ?? "",
                 heading:bar.appHeading, menu:bar.showingMenu, managing:bar.managing,
                 safe:desktop.loginFocus.safe, ids:desktop.loginFocus.ids,
                 picker:desktop.spacesOpen, arlo:desktop.arloOpen, tools:desktop.toolsOpen, live:desktop.library.live,
@@ -53,6 +56,12 @@ class View(check_interactions.View):
             }
             function conceal(): void { desktop.loginFocus.safe=false; }
             function reveal(): void { desktop.loginFocus.safe=true; }
+            function focusDock(): void { bar.focusDock(); }
+            function firstPin(): string {
+                const row = dock.currentDock;
+                const p = row.mapToItem(null,row.pinBoundary(0)+row.slotWidth/2,row.height/2);
+                return JSON.stringify([p.x,p.y]);
+            }
             function day(): void { desktop.library.appearance="light"; }
             function reduce(): void { desktop.reducedMotion=true; }
             function reverseSidebar(): void {
@@ -84,7 +93,13 @@ class View(check_interactions.View):
         login.SHELL.write_text(
             login.SHELL.read_text().replace(
                 "DesktopState { id: desktop; independent: true }",
-                'DesktopState { id: desktop; independent: true; portrait: ""; property var poses: [] }',
+                'DesktopState { id: desktop; independent: true; portrait: ""; property var poses: []; property int dockKeyCount: 0 }',
+            )
+        )
+        login.SHELL.write_text(
+            login.SHELL.read_text().replace(
+                "id: dock\n",
+                "id: dock\n            Keys.onPressed: event => { desktop.dockKeyCount++; event.accepted = false; }\n",
             )
         )
         # Never wire any power operation in this test copy.
@@ -120,6 +135,100 @@ class View(check_interactions.View):
     def type_text(self, text):
         for c in text:
             self.key("Space" if c == " " else c, 0.005, 0.019)
+
+    def check_tools(self):
+        self.key("Left")
+        self.key("Left")
+        prefix = "hel"
+        for how, marker in [
+            ("pointer", "abc"),
+            ("keyboard", "def"),
+            ("editing", "ghi"),
+        ]:
+            if how == "keyboard":
+                self.click.position(240, 700)
+                self.s.shell_call("focusDock")
+                self.wait(lambda: self.state()["step"], 3)
+                self.key("Return")
+            else:
+                self.press(644, 762)
+            self.wait(lambda: self.state()["navigating"], 3)
+            time.sleep(0.32)
+            if how == "keyboard":
+                self.key("Right")
+                self.wait(lambda: self.state()["keyboardItem"].startswith("launch-"), 2)
+                self.key("Left")
+                assert self.state()["keyboardItem"] == "apps-grid"
+            if how == "editing":
+                pins = self.state()["pins"]
+                x, y = json.loads(self.s.shell_call("firstPin"))
+                self.click.position(round(x * 1.5), round(y * 1.5))
+                time.sleep(0.1)
+                self.click.state(1)
+                time.sleep(0.1)
+                self.click.position(round(x * 1.5) + 42, round(y * 1.5))
+                self.wait(lambda: self.state()["editing"], 3)
+                self.key("Escape")
+                self.click.state(0)
+                state = self.state()
+                assert state["tools"] and not state["editing"] and state["pins"] == pins
+            before = self.state()["dockKeyCount"]
+            # No click, IPC or settle between the escape and the marker.
+            self.key("Escape", 0, 0.033)
+            self.type_text(marker)
+            prefix += marker
+            time.sleep(0.2)
+            state = self.state()
+            print(
+                "TOOLS return",
+                how,
+                self.proof.read_text(),
+                state["stripActive"],
+                state["dockKeyCount"],
+                state["heading"],
+                state["ids"],
+                state["tools"],
+                state["step"],
+                state["navigating"],
+                flush=True,
+            )
+            assert (
+                not state["tools"]
+                and not state["step"]
+                and self.proof.read_text() == prefix + "lo"
+            )
+            assert not state["stripActive"] and state["dockKeyCount"] == before
+        self.capture("tools-return")
+        self.press(644, 762)
+        self.wait(lambda: self.state()["navigating"], 3)
+        self.press(80, 510)
+        self.key("Escape", 0, 0.033)
+        self.wait(lambda: not self.state()["heading"], 3)
+        self.type_text("abc")
+        time.sleep(0.2)
+        assert self.proof.read_text() == prefix + "lo"
+        if self.state()["tools"]:
+            self.s.shell_call("focusDock")
+        else:
+            self.press(644, 762)
+        self.wait(lambda: self.state()["navigating"], 3)
+        other = Path.home() / "other.js"
+        other.write_text(
+            self.notes.read_text()
+            .replace("org.spacesos.Notes", "org.spacesos.Other")
+            .replace('"/text"', '"/other-text"')
+        )
+        self.s.start(["gjs", other])
+        time.sleep(0.8)
+        self.key("Escape", 0, 0.033)
+        self.type_text("xyz")
+        time.sleep(0.2)
+        assert self.proof.read_text() == prefix + "lo"
+        assert (Path.home() / "other-text").read_text() == "xyz", self.state()
+        print(
+            "PASS Tools pointer, keyboard, editing, immediate mid-line typing and newer choices",
+            flush=True,
+        )
 
     def check_poses(self):
         # Only the disposable shell records opacity changes. Sample the
@@ -162,8 +271,7 @@ class View(check_interactions.View):
                 time.sleep(0.52)
                 returned = self.state()
                 assert returned["icons"][index] == rest, returned
-                if target == "arlo":
-                    assert returned["heading"] == "Notes", returned
+                assert returned["heading"] == "Notes", returned
         print(
             "PASS first to last visible pose, hidden reset and stationary return",
             flush=True,
@@ -181,6 +289,9 @@ class View(check_interactions.View):
         self.type_text("hello")
         self.wait(lambda: self.proof.exists() and self.proof.read_text() == "hello", 3)
         self.capture("notes")
+        if os.getenv("SPACES_UI_TEST") == "--tools":
+            self.check_tools()
+            return
         if os.getenv("SPACES_UI_TEST") == "--arlo":
             from check_arlo import exercise
 

@@ -123,11 +123,27 @@ Item {
     }
     function focusSpaces(reason: int): void { main.focusSpaces(reason); }
 
+    function toolsKey(event): void {
+        if (!dockState.toolsOpen) {
+            if (stepping) {
+                if (event.key === Qt.Key_Escape) finishStep();
+                else main.navigate(event);
+            }
+            return;
+        }
+        if (event.key === Qt.Key_Escape) {
+            if (tools.editing) tools.cancel();
+            else closeSpaces(Qt.BacktabFocusReason);
+        } else if (!tools.editing && event.matches(StandardKey.Undo)) {
+            if (tools.editor && dockState.arlo?.pinUndo) tools.editor.undo();
+        } else if (!tools.editing) tools.navigate(event);
+    }
+
     function closeSpaces(reason: int): void {
         if (stepping) { finishStep(); return; }
         if (dockState.toolsOpen) {
             dockState.toolsOpen = false;
-            main.focusTools(reason);
+            if (!composerLayer) main.focusTools(reason);
             return;
         }
         if (!dockState.spacesOpen)
@@ -211,6 +227,8 @@ Item {
 
     MainDock {
         id: main
+        keyboardIndex: view.composerLayer && enabled ? view.stepIndex : -1
+        onKeyboardMoved: index => view.stepIndex = index
         cursor: pointer.hovered ? Qt.point(pointer.point.position.x - x, pointer.point.position.y - y)
             : Qt.point(-1, -1)
         materialWidth: view.changing ? glass.width : width
