@@ -7,19 +7,31 @@ import subprocess
 import tempfile
 import time
 
-SYSTEM = """Translate the last user message into one dock-height operation.
-Use unsupported for other topics, applications, commands or ambiguous requests.
-Use read only for a question about the dock height. Use set with the exact requested
-height for a resize or correction. Use undo for reversing the last change.
-Reply only with the JSON operation. Never claim a change has been made."""
+SYSTEM = """Translate only the last message into one local settings operation.
+No commands, multiple requests, guesses or negations. Use unsupported when unsure.
+set and read are ONLY for dock height. Home dock pins mean Tools. Copy app names
+exactly. For volume and brightness use the exact integer or up/down. Never change
+radios. Navigation is page only. Reply with just the JSON proposal."""
 
 EXAMPLES = [
     ("Open a terminal", {"op": "unsupported"}),
     ("Make the dock 80 pixels high", {"op": "set", "height": 80}),
     ("Actually, use 64", {"op": "set", "height": 64}),
     ("What size is it now?", {"op": "read"}),
-    ("Undo that", {"op": "undo"}),
-    ("Show my files", {"op": "unsupported"}),
+    ("Reverse my last change", {"op": "undo"}),
+    ("Put Notes on the Home dock", {"op": "add", "app": "Notes"}),
+    ("Take Mail off my Tools", {"op": "remove", "app": "Mail"}),
+    ("Move Maps ahead of Notes", {"op": "move", "app": "Maps", "before": "Notes"}),
+    ("Take me to wireless settings", {"op": "page", "value": "wifi"}),
+    ("Show me sound settings", {"op": "page", "value": "audio"}),
+    ("Set the sound to 40 percent", {"op": "volume", "value": 40}),
+    ("Make it quieter", {"op": "volume", "value": "down"}),
+    ("Brighten the screen a bit", {"op": "brightness", "value": "up"}),
+    ("Dim the display", {"op": "brightness", "value": "down"}),
+    ("Switch to 24 hour time", {"op": "clock", "value": 24}),
+    ("Use less animation", {"op": "motion", "value": True}),
+    ("What can you do here?", {"op": "help"}),
+    ("Don't raise the volume", {"op": "unsupported"}),
 ]
 
 
@@ -33,17 +45,27 @@ def local_operation(request):
         return ("motion", True)
     if text in ("turn off reduce motion", "disable reduce motion", "restore motion"):
         return ("motion", False)
-    if text in ("what can i change", "help", "show settings"):
+    if text in ("what can i change", "what can you change", "help", "show settings"):
         return ("help",)
     if text in ("what is in tools", "list tools", "show tools"):
         return ("list",)
     for pattern, action in [
-        (r"(?:add|pin) (.+) to (?:my |home )?tools", "add"),
-        (r"(?:remove|unpin) (.+) from (?:my |home )?tools", "remove"),
-        (r"move (.+?) before (.+?)(?: in tools)?", "move"),
+        (r"(?:add|pin) (.+) to (?:my |the )?(?:home )?(?:tools|dock)", "add"),
+        (r"(?:remove|unpin) (.+) from (?:my |the )?(?:home )?(?:tools|dock)", "remove"),
+        (r"(?:move|put) (.+?) before (.+?)(?: in tools)?", "move"),
     ]:
         if match := re.fullmatch(pattern, text):
             return (action, *match.groups())
+    if m := re.fullmatch(r"open (wi-?fi|bluetooth|sound|audio|quick) settings", text):
+        return ("page", {"wi-fi": "wifi", "sound": "audio"}.get(m[1], m[1]))
+    if m := re.fullmatch(
+        r"set (?:the )?(volume|brightness) to ([0-9]{1,3})(?:%| percent)?", text
+    ):
+        return (m[1], int(m[2]))
+    if m := re.fullmatch(
+        r"make (?:the |my )?(?:display|screen) (?:a little )?(brighter|dimmer)", text
+    ):
+        return ("brightness", "up" if m[1] == "brighter" else "down")
     if text in (
         "undo",
         "undo that",
@@ -54,7 +76,11 @@ def local_operation(request):
     ):
         return (
             "undo",
-            "tools" if "tools" in text or "move" in text or "reorder" in text else "",
+            "tools"
+            if text == "undo tools"
+            else "move"
+            if text.startswith("undo the ")
+            else "",
         )
     if text in ("confirm", "cancel") or re.fullmatch(r"[1-9][0-9]?", text):
         return ("answer", text)
@@ -96,7 +122,7 @@ def local_operation(request):
             count * (3600 if match[3].startswith("hour") else 60),
         )
     if re.search(
-        r"\b(?:tools|move|pin|unpin|add|remove|clock|motion|lock|unlock|screen|awake|timeout|password|idle)\b",
+        r"\b(?:lock|unlock|awake|timeout|password|idle|reboot|restart|pair|disconnect|delete|credentials)\b",
         text,
     ):
         return ("clarify",)
@@ -108,12 +134,33 @@ def propose(request, height, history, cancelled):
     def turn(role, content):
         return f"<|im_start|>{role}\n" + content.replace("<|", "‹|") + "<|im_end|>\n"
 
-    context = json.dumps(history, ensure_ascii=False)
+    context = json.dumps(history[-1:], ensure_ascii=False)
     prompt = turn(
         "system",
         f"{SYSTEM}\nCurrent dock height: {height} px. Prior activity: {context}",
     )
+    # Keep the cold-start prompt small on the laptop. Examples guide the
+    # proposal only. The validator still checks every slot independently.
+    topics = {"unsupported"}
+    for pattern, ops in (
+        (
+            r"add|take|pin|put|place|move|tools|before|ahead|remove",
+            ("add", "move", "remove", "list"),
+        ),
+        (r"settings|wi-?fi|wireless|bluetooth|panel|preferences", ("page",)),
+        (r"sound|audio|volume|quiet|loud|soft", ("volume",)),
+        (r"screen|dim|bright|display", ("brightness",)),
+        (r"clock|hour|motion|animation", ("clock", "motion")),
+        (r"undo|reverse|revert|back", ("undo",)),
+        (r"what|options|help", ("help", "read")),
+    ):
+        if re.search(pattern, request, re.I):
+            topics.update(ops)
+    if len(topics) == 1 or re.search(r"dock|height|tall|size|px|pixel", request, re.I):
+        topics.update(("read", "set"))
     for example, operation in EXAMPLES:
+        if operation["op"] not in topics:
+            continue
         prompt += turn("user", example) + turn("assistant", json.dumps(operation))
     prompt += turn("user", request) + "<|im_start|>assistant\n"
     with tempfile.TemporaryFile() as input_file:

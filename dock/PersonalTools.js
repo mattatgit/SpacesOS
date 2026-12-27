@@ -18,7 +18,7 @@ function installed(entries, login) {
         const inkpad = /^Inkpad$/i.test(entry.name)
             || (/^org\.centaur\.App[0-9a-f]{32}$/.test(entry.id) && /^Inkpad[ -].+/i.test(entry.name));
         const categories = (entry.categories || []).map(key => categoryNames[key]).filter(Boolean);
-        return { id: entry.id, name: inkpad ? "Inkpad" : entry.name, inkpad,
+        return { id: entry.id, wmClass: entry.wmClass, name: inkpad ? "Inkpad" : entry.name, inkpad,
             icon: entry.icon || "application-x-executable", categories: categories.length ? categories : ["Other"] };
     });
     if (login) rows.push({ id: "org.spacesos.Materials", name: "Materials Studio", categories: ["Graphics"] });

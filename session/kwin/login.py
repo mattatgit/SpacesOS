@@ -91,6 +91,21 @@ def environment(source, runtime):
     return env
 
 
+def presentation(source):
+    # Only the shell gets these two accessibility overrides. Never inherit
+    # arbitrary SPACES_* variables into clients or the login policy.
+    values = {}
+    if source.get("SPACES_REDUCED_TRANSPARENCY") == "1":
+        values["SPACES_REDUCED_TRANSPARENCY"] = "1"
+    try:
+        scale = float(source.get("SPACES_TEXT_SCALE", ""))
+        if 1 <= scale <= 2:
+            values["SPACES_TEXT_SCALE"] = str(scale)
+    except ValueError:
+        pass
+    return values
+
+
 def lock_background(settings):
     # Only a name crosses into the greeter. Never pass a user-supplied URL.
     parser = configparser.ConfigParser(interpolation=None)
@@ -403,7 +418,7 @@ class Session:
             self.env,
         )
         self.start([self.env["SPACES_POLKIT_AGENT"]])
-        self.start(["mako"])
+        # The login shell owns the notification bus name. No second renderer.
 
     def run(self):
         cfg = Path(self.env.get("XDG_CONFIG_HOME") or Path.home() / ".config")
@@ -455,7 +470,9 @@ class Session:
         )
         self.sleep = self.sleep_guard()
         self.integrate()
-        self.shell = self.start(["quickshell", "-p", str(SHELL)])
+        self.shell = self.start(
+            ["quickshell", "-p", str(SHELL)], self.env | presentation(os.environ)
+        )
         # On failure, remove scanout before dismantling the shell, policy
         # agent or sleep inhibitor. The earlier cleanup covers startup errors.
         self.stack.callback(stop, self.kwin)

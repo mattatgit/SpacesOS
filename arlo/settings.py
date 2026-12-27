@@ -4,15 +4,16 @@ from datetime import datetime, timedelta
 import os
 import subprocess
 
+from native import LEVELS, PAGES
 from store import CLOCK, IDLE, MOTION, SCOPE, TOOLS
 
 DISPLAY = "home/display"
 HELP = "home/help"
 CONTROLS = {
     SCOPE: "Dock height · 56 or 64–80 px",
-    TOOLS: "Home → Tools · list, add, move or remove installed apps",
-    MOTION: "Shell animations · reduce motion or restore motion",
-    CLOCK: "Clock · use a 12-hour or 24-hour clock",
+    TOOLS: "Home → Tools · list, pin, move or unpin apps",
+    MOTION: "Reduce Motion · on or off",
+    CLOCK: "Clock · 12 or 24 hours",
     IDLE: "Idle lock · 1–60 minutes",
     DISPLAY: "Lock my screen now or keep my screen awake for up to 4 hours",
 }
@@ -70,8 +71,10 @@ class Settings:
         self.catalogue = None
         self.pending = None
         self.allow_display = False
+        self.native = None
+        self.navigation = None
 
-    def dispatch(self, task, thread, operation):
+    def dispatch(self, task, thread, operation, *, inferred=False):
         # A pending answer is single-use and never survives a conversation or Space change.
         pending, self.pending = self.pending, None
         try:
@@ -95,17 +98,41 @@ class Settings:
             "UPDATE tasks SET state='completed',scope=?,result=? WHERE id=? AND state='working'",
             (scope, reply, task),
         )
-        self.store.db.execute("UPDATE messages SET model=NULL WHERE task=?", (task,))
+        if not inferred:
+            self.store.db.execute(
+                "UPDATE messages SET model=NULL WHERE task=?", (task,)
+            )
 
     def apply(self, task, thread, op, *args):
         if op == "help":
-            return HELP, "\n".join(
+            labels = [
                 label
                 for key, label in CONTROLS.items()
                 if ((self.allow_display and login()) or key not in (IDLE, DISPLAY))
                 and (key != MOTION or "SPACES_REDUCED_MOTION" not in os.environ)
                 and (self.catalogue or key != TOOLS)
-            )
+            ]
+            if self.native:
+                self.native.check()
+                levels = []
+                for key, label in LEVELS.items():
+                    try:
+                        self.native.read(key)
+                        levels.append(label)
+                    except ValueError:
+                        continue
+                if levels:
+                    labels.append(" and ".join(levels) + " · set a % or adjust by 5")
+                labels.append("Open Quick Settings · Wi-Fi, Bluetooth or Sound")
+            return HELP, "\n".join(labels)
+        if op == "page":
+            if not self.native or args[0] not in PAGES:
+                raise ValueError("That page requires Home in the KWin login.")
+            self.native.check()
+            self.navigation = (task, args[0])
+            return HELP, f"Opening {PAGES[args[0]]}…"
+        if op in LEVELS:
+            return self.level(task, op, *args)
         if op == "clarify":
             return (
                 HELP,
@@ -148,6 +175,22 @@ class Settings:
         if op == "idle":
             return self.idle(task, thread, *args)
         raise ValueError("Ask “What can I change?” for local settings.")
+
+    def level(self, task, name, value, expected=None, undo=None):
+        if not self.native:
+            raise ValueError("This control is unavailable here.")
+        scope = "home/" + name
+        before, after = self.native.change(name, value, expected)
+        if undo is not None:
+            if after[0] != value:
+                raise ValueError(
+                    f"{LEVELS[name]} is at {after[0]}%. Check Quick Settings."
+                )
+            self.store.restore(scope, undo)
+        elif before != after:
+            self.store.change(scope, after, before, task)
+        muted = " (muted)" if after[2] else ""
+        return scope, f"{LEVELS[name]} is at {after[0]}%{muted}."
 
     def tools(self, task, thread, op, *args):
         cat = self.catalogue
@@ -205,13 +248,15 @@ class Settings:
             (
                 r
                 for r in reversed(available)
-                if r["canUndo"] and (target is None or r["id"] == target)
+                if r["canUndo"]
+                and (target is None or r["id"] == target)
+                and (which != "move" or r["scope"] == TOOLS)
             ),
             None,
         )
         if not row:
-            if target is None and self.store.snapshot(thread)["pinUndo"]:
-                return self.undo(thread, "tools")
+            if target is None:
+                raise ValueError("There’s nothing to undo in this conversation.")
             raise ValueError(
                 "The setting has changed since that activity or there is nothing to undo."
             )
@@ -220,7 +265,11 @@ class Settings:
             raise ValueError("Wait for Apps to load in Home.")
         if scope == SCOPE:
             return scope, self.store.undo(row["id"], thread)
-        _, revision, _ = self.store.control(scope)
+        saved, revision, _ = self.store.control(scope)
+        name = scope.removeprefix("home/")
+        if name in LEVELS:
+            previous = self.store.previous(scope, revision)
+            return self.level(None, name, previous[0], saved, undo=revision)
         if scope == IDLE:
             return self.idle(None, thread, undo=revision)
         value = self.store.restore(scope, revision)

@@ -32,7 +32,7 @@ function refresh() {
         const icon = app.get_icon();
         apps.set(id, app);
         entries.push({
-            id, name: app.get_name(),
+            id, name: app.get_name(), wmClass: app.get_startup_wm_class() || "",
             icon: icon instanceof Gio.FileIcon ? icon.get_file().get_path()
                 : icon instanceof Gio.ThemedIcon ? icon.get_names()[0] : '',
             categories: (app.get_categories() || '').split(';').filter(Boolean)

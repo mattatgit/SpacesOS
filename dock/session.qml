@@ -85,6 +85,7 @@ ShellRoot {
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.namespace: "spaces-wallpaper"
         WlrLayershell.layer: WlrLayer.Background
+        WlrLayershell.keyboardFocus: desktop.kwinLogin ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
         // Pass only the bare wallpaper through to labwc's Desktop context.
         mask: Region { width: desktop.kwin ? wallpaper.width : 0; height: wallpaper.height }
         color: "#242725"
@@ -108,7 +109,10 @@ ShellRoot {
         MouseArea {
             anchors.fill: parent
             enabled: desktop.kwin
-            onClicked: desktop.compositor.dispatch({op:"background"})
+            onClicked: {
+                if (desktop.kwinLogin) desktop.loginFocus.background = true;
+                else desktop.compositor.dispatch({op:"background"});
+            }
         }
     }
     PanelWindow {
@@ -127,6 +131,7 @@ ShellRoot {
             id: bar
             anchors.fill: parent
             desktop: desktop; applicationMenu: appMenu
+            notificationCount: sidebar.outstanding
             onFocusDock: dock.focusMain()
             onShowOverview: desktop.showOverview()
             onConfirmSession: command => confirmation.request(command)
@@ -135,32 +140,44 @@ ShellRoot {
             onLaunchViewer: desktop.kwin ? desktop.compositor.launch("colour") : Quickshell.execDetached(["gtk3-icon-browser"])
         }
     }
+    // KWin sizes a four-edge surface on every output configure. An explicit
+    // bottom-only height can remain at the previous scale after a resize.
+    // Keep the work-area reservation independent, with no paint or input.
+    PanelWindow {
+        screen: wallpaper.screen
+        visible: desktop.kwinLogin && strip.visible
+        anchors { bottom: true; left: true; right: true }
+        implicitHeight: 1
+        exclusiveZone: dock.currentDock.height + dock.edgeInset
+        WlrLayershell.namespace: "spaces-work-area"
+        WlrLayershell.layer: WlrLayer.Bottom
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+        mask: Region { width: 0; height: 0 }
+        color: "transparent"
+    }
     PanelWindow {
         id: strip
         screen: wallpaper.screen
-        anchors { bottom: true; left: true; right: true }
+        anchors { top: desktop.kwinLogin; bottom: true; left: true; right: true }
         visible: layers.online && (!desktop.kwin || desktop.presented)
-        // Allow the grabbed shortcut to follow the pointer outside the strip.
-        // The mask and reserved work area remain dock-sized throughout the drag.
-        // Keep a single bottom-anchored KWin buffer. A tall configure can
-        // otherwise place the last short buffer at the top for one frame.
-        // The mask below still exposes only active controls outside Arlo.
-        // A hidden wallpaper window temporarily reports one pixel during
-        // remapping. Use the approved screen before either surface maps.
+        // Preserve the stable glass buffer while changing rows or dragging.
+        // Only the active controls and bottom return band take pointer input.
         implicitHeight: desktop.kwin ? (layers.target?.height ?? 1)
             : desktop.toolsOpen || desktop.arloOpen || dock.stepping ? wallpaper.height : dock.implicitHeight
-        exclusiveZone: dock.currentDock.height + dock.edgeInset
+        exclusiveZone: desktop.kwinLogin ? 0 : dock.currentDock.height + dock.edgeInset
+        exclusionMode: desktop.kwinLogin ? ExclusionMode.Ignore : ExclusionMode.Normal
         WlrLayershell.namespace: "spaces-dock"
         // The composer owns a temporary keyboard seat, including during
         // asynchronous replies. Release it on close and let labwc choose the
         // current topmost client. No stored window or global Escape binding.
-        WlrLayershell.keyboardFocus: desktop.arloOpen || dock.stepping || (desktop.kwin && (desktop.spacesOpen || desktop.toolsNavigating || dock.editingTools))
+        WlrLayershell.keyboardFocus: desktop.kwinLogin && desktop.arloOpen ? WlrKeyboardFocus.None
+            : desktop.arloOpen || dock.stepping || (desktop.kwin && (desktop.spacesOpen || desktop.toolsNavigating || dock.editingTools))
             ? WlrKeyboardFocus.Exclusive : desktop.kwin ? WlrKeyboardFocus.None : WlrKeyboardFocus.OnDemand
         color: "transparent"
         MouseArea {
             id: dismissArlo
             anchors.fill: parent
-            visible: desktop.arloOpen || dock.stepping
+            visible: (desktop.arloOpen && !desktop.kwinLogin) || dock.stepping
             acceptedButtons: Qt.AllButtons
             onClicked: { if (dock.stepping) dock.finishStep(); else desktop.arlo.opened = false; }
         }
@@ -168,7 +185,7 @@ ShellRoot {
         // explicitly when the panel also changes size during a stream.
         component Glass: Region {
             required property Item target
-            radius: desktop.materials?.paint(desktop.arloOpen ? "arlo" : "dock")?.radius ?? 16
+            radius: desktop.materials?.paint("dock")?.radius ?? 16
             x: target ? Math.round(target.x + (target.parent === dock ? 0 : dock.currentDock.x)) : 0
             y: target ? Math.round(target.y + (target.parent === dock ? 0 : dock.currentDock.y)) : 0
             width: target && target.visible && target.opacity > 0 ? Math.round(target.width) : 0
@@ -194,6 +211,7 @@ ShellRoot {
         }
         DockView {
             id: dock
+            composerLayer: desktop.kwinLogin ? composerContent : null
             onSteppingChanged: if (desktop.kwin) desktop.compositor.traversing = stepping
             anchors.fill: parent
             availableHeight: wallpaper.height - 48
@@ -203,31 +221,68 @@ ShellRoot {
         }
     }
     PanelWindow {
+        id: composerSurface
+        screen: wallpaper.screen
+        anchors { top: true; right: true; bottom: true; left: true }
+        exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.namespace: "spaces-arlo"
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+        visible: layers.online && desktop.kwinLogin && desktop.arloOpen
+        color: "transparent"
+        Item {
+            id: composerContent
+            anchors.fill: parent
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.AllButtons
+                onClicked: desktop.arlo.opened = false
+            }
+            Shortcut {
+                sequence: "Escape"
+                enabled: composerSurface.visible
+                onActivated: desktop.arlo.opened = false
+            }
+        }
+    }
+    PanelWindow {
         screen: wallpaper.screen
         anchors { top: true; right: true }
-        margins { top: 64; right: 16 }
+        margins { top: 48; right: 0 }
         id: shelf
         readonly property bool sample: desktop.kwin && !desktop.kwinLogin && desktop.personal && desktop.library.editorOpen && desktop.library.role.startsWith("panel.")
-        implicitWidth: sample ? Math.min(408,wallpaper.width - 32) : desktop.arloOpen
+        implicitWidth: 32 + (sample ? Math.min(408,wallpaper.width - 32) : desktop.arloOpen
             ? Math.min(408, Math.max(300, (wallpaper.width - dock.currentDock.width) / 2 - 32))
-            : Math.min(408, wallpaper.width - 32)
-        implicitHeight: Math.min(1128, Math.max(1, wallpaper.height - 80 - desktop.profile))
+            : Math.min(408, wallpaper.width - 32))
+        implicitHeight: 32 + Math.min(1128, Math.max(1, wallpaper.height - 80 - desktop.profile))
+        // Include the shadow gutter in the window, never in its input region.
+        // Follow the common ancestor translation explicitly on every frame.
+        component PanelRegion: Region {
+            required property Item target
+            property bool input: false
+            x: 16 + Math.round(shelf.sample ? 0 : sidebar.slide)
+            y: 16 + Math.round(target?.y ?? 0)
+            width: target && (!input || desktop.sidebarOpen) ? Math.round(target.width) : 0
+            height: width ? Math.round(target.height) : 0
+            radius: (shelf.sample ? target?.paint : sidebar.surface)?.radius ?? 16
+        }
         property Region panelGlass: Region {
-            Region { item: shelf.sample ? samples.chat : sidebar.chatTarget; radius: shelf.sample ? samples.chat.paint?.radius ?? 16 : 16 }
-            Region { item: shelf.sample ? samples.files : sidebar.filesTarget; radius: shelf.sample ? samples.files.paint?.radius ?? 16 : sidebar.surface?.radius ?? 16 }
+            PanelRegion { target: shelf.sample ? samples.chat : sidebar.chatTarget }
+            PanelRegion { target: shelf.sample ? samples.files : sidebar.filesTarget }
         }
         BackgroundEffect.blurRegion: desktop.materials?.live ? panelGlass : null
         mask: Region {
-            Region { item: shelf.sample ? samples.chat : sidebar.chatTarget }
-            Region { item: shelf.sample ? samples.files : sidebar.filesTarget }
+            Region { x: 16; y: 16; width: shelf.sample ? 0 : sidebar.width; height: sidebar.alertHeight }
+            PanelRegion { target: shelf.sample ? samples.chat : sidebar.chatTarget; input: true }
+            PanelRegion { target: shelf.sample ? samples.files : sidebar.filesTarget; input: true }
         }
         exclusionMode: ExclusionMode.Ignore
         visible: layers.online && (desktop.sidebarOpen || (!sample && sidebar.showing))
         WlrLayershell.namespace: "spaces-sidebar"
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+        WlrLayershell.keyboardFocus: desktop.sidebarOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
         color: "transparent"
-        SpaceSidebar { id: sidebar; visible: !shelf.sample; anchors.fill: parent; desktop: desktop }
-        MaterialPanels { id: samples; visible: shelf.sample; anchors.fill: parent; studio: desktop.library }
+        SpaceSidebar { id: sidebar; visible: !shelf.sample; anchors.fill: parent; anchors.margins: 16; desktop: desktop }
+        MaterialPanels { id: samples; visible: shelf.sample; anchors.fill: parent; anchors.margins: 16; studio: desktop.library }
     }
     PanelWindow {
         visible: layers.online && desktop.kwin && desktop.personal && desktop.library.widget
@@ -286,6 +341,12 @@ ShellRoot {
             anchors.top: parent.top; anchors.topMargin: 64
             anchors.right: parent.right; anchors.rightMargin: 16
             sourceComponent: QuickSettings { desktop: quick.owner }
+            onLoaded: {
+                if (!desktop.requestedPage || !desktop.quickOpen) return;
+                item.openFromArlo(desktop.requestedPage.page);
+                desktop.finishPage(item.visible && desktop.quickOpen);
+            }
+            onStatusChanged: if (status === Loader.Error) desktop.finishPage(false)
         }
     }
     Variants {

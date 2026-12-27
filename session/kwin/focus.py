@@ -1,0 +1,77 @@
+"""Display-only KWin identities and fail-closed Home visibility for the login."""
+
+import json
+import os
+from pathlib import Path
+
+from gi.repository import GLib, Gio
+
+import guard
+
+
+def main():
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    owner = guard.call(
+        bus,
+        "org.freedesktop.DBus",
+        "/org/freedesktop/DBus",
+        "org.freedesktop.DBus",
+        "GetNameOwner",
+        "(s)",
+        guard.KWIN,
+    )[0]
+    pid = int(os.environ["SPACES_KWIN_PID"])
+    if guard.owner(bus, owner) != pid or guard.owner(bus, guard.LOCKER) != pid:
+        raise RuntimeError("Unexpected compositor")
+    state = [False, "", ""]
+
+    def publish(*_args):
+        safe = state[0] and guard.home_available()
+        print(json.dumps({"safe": safe, "ids": state[1:] if safe else []}), flush=True)
+
+    def observe(_bus, sender, _path, _interface, _method, args, invocation):
+        if sender == owner:
+            state[:] = args.unpack()
+            publish()
+        invocation.return_value(None)
+
+    info = Gio.DBusNodeInfo.new_for_xml(
+        '<node><interface name="org.spacesos.Focus"><method name="Observe">'
+        '<arg type="b" direction="in"/><arg type="s" direction="in"/>'
+        '<arg type="s" direction="in"/></method></interface></node>'
+    )
+    bus.register_object("/Focus", info.interfaces[0], observe, None, None)
+    bus.signal_subscribe(
+        guard.LOCKER,
+        guard.LOCKER,
+        "ActiveChanged",
+        "/ScreenSaver",
+        None,
+        Gio.DBusSignalFlags.NONE,
+        publish,
+    )
+    path = Path(os.environ["SPACES_LOGIN_RUNTIME"]) / "focus.js"
+    path.write_text(
+        Path(__file__)
+        .with_suffix(".js")
+        .read_text()
+        .replace("FOCUS_DESTINATION", json.dumps(bus.get_unique_name()))
+    )
+    number = guard.call(
+        bus,
+        owner,
+        "/Scripting",
+        "org.kde.kwin.Scripting",
+        "loadScript",
+        "(ss)",
+        str(path),
+        "spaces-display-focus",
+    )[0]
+    if number < 0:
+        raise RuntimeError("Missing focus observer")
+    guard.call(bus, owner, f"/Scripting/Script{number}", "org.kde.kwin.Script", "run")
+    GLib.MainLoop().run()
+
+
+if __name__ == "__main__":
+    main()

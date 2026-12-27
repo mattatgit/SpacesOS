@@ -474,9 +474,10 @@ def exercise(out, env, outer, click, path):
                 press(92, 610)
             else:
                 key("Escape")
+            # Inject before asking the shell or the compositor who has focus.
+            key("a", 0, 0.03)
             until(lambda s: not s["open"])
             assert active()["id"] == note["id"]
-            key("a")
             wait(lambda: counter.exists() and counter.read_text() == str(count), 3)
         print("PASS repeated Arlo dismissal and typing in the original editor")
         return

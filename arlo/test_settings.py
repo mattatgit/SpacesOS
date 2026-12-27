@@ -107,6 +107,60 @@ class LocalSettings(unittest.TestCase):
         self.ask("Undo tools")
         self.assertEqual(self.state()["pins"], ["firefox", "console", "hidden"])
 
+    def tools_state(self):
+        return (
+            self.service.settings.catalogue.order(self.store),
+            self.state()["pinRevision"],
+        )
+
+    def inferred_undo(self):
+        with patch("service.threading.Thread"):
+            self.send("ask", text="Reverse my last change")
+        task = self.state()["tasks"][-1]
+        self.assertEqual(task["state"], "working")
+        self.service.finish(task["id"], {"op": "undo"}, "")
+        return self.state()["tasks"][-1]
+
+    def test_undo_stays_in_this_conversation(self):
+        self.send(
+            "catalogue",
+            generation="two",
+            defaults=["ink"],
+            entries=[dict(id="ink", name="Inkpad"), dict(id="firefox", name="Firefox")],
+        )
+        original = self.service.thread
+        self.ask("Add Firefox to my Home dock")
+        before = self.tools_state()
+        self.assertEqual(before, (["ink", "firefox"], 1))
+        self.send("new")
+        self.assertFalse(self.state()["tasks"])
+        for request in ("Undo that", "Undo the reorder", "Undo the move"):
+            self.ask(request)
+            self.assertEqual(self.tools_state(), before)
+        self.inferred_undo()
+        self.assertEqual(self.tools_state(), before)
+        self.service.handle(dict(action="open", thread=original, epoch=1))
+        self.inferred_undo()
+        self.assertEqual(self.tools_state(), (["ink"], 2))
+        self.ask("Add Firefox to my Home dock")
+        self.ask("Undo that")
+        self.assertEqual(self.tools_state(), (["ink"], 4))
+        self.ask("Add Firefox to my Home dock")
+        self.send("new")
+        self.ask("Undo Tools")
+        self.assertEqual(self.tools_state(), (["ink"], 6))
+
+    def test_generic_undo_never_rewinds_newer_manual_layout(self):
+        self.ask("Add Firefox to Tools")
+        self.send("pin", generation="one", revision=1, edit="place", app="chatgpt")
+        before = self.tools_state()
+        self.ask("Undo that")
+        self.assertEqual(self.tools_state(), before)
+        self.inferred_undo()
+        self.assertEqual(self.tools_state(), before)
+        self.send("undoPin", generation="one", revision=before[1])
+        self.assertEqual(self.tools_state(), (["console", "hidden", "firefox"], 3))
+
     def test_empty_is_not_unset_and_old_targets_fail(self):
         self.send(
             "catalogue",
@@ -128,6 +182,8 @@ class LocalSettings(unittest.TestCase):
                 )
         self.send("pin", generation="one", revision=1, edit="place", app="b")
         self.ask("Undo")
+        self.assertEqual(self.tools_state(), (["b"], 2))
+        self.ask("Undo Tools")
         self.assertEqual(self.state()["pins"], [])
         self.send("context", space="ithos")
         with self.assertRaises(ValueError):

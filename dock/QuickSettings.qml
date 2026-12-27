@@ -40,8 +40,18 @@ Rectangle {
         if (wifi) service.scan();
         else service.discover(true);
     }
+    // Landing here from a conversation is read-only. Discovery and other
+    // radio actions still require a direct interaction in this panel.
+    property bool landed: false
+    function openFromArlo(name: string): void {
+        landed = true;
+        requested = true;
+        page = name === "quick" ? "" : name;
+        forceActiveFocus(Qt.OtherFocusReason);
+    }
     function navigate(name: string): void {
-        if (page === "bluetooth") service.discover(false);
+        if (!landed && page === "bluetooth") service.discover(false);
+        landed = false;
         service.status = "";
         page = name;
         requested = false;
@@ -87,6 +97,19 @@ Rectangle {
             Behavior on color { ColorAnimation { duration: panel.motion ? 50 : 0 } }
         }
     }
+    // The main controls have pale tiles. The detail page sits directly on
+    // the selected Quick Settings material, including its dark variant.
+    readonly property color pageInk: surface?.ink ?? "#171717"
+    component PageChoice: Choice {
+        ink: panel.pageInk
+        background: Rectangle {
+            radius: 8
+            color: parent.hovered || parent.visualFocus ? Qt.alpha(panel.pageInk, 0.12) : "transparent"
+            border.width: parent.visualFocus ? 1 : 0
+            border.color: panel.pageInk
+        }
+    }
+    component PageLabel: LabelText { color: panel.pageInk }
     component RadioRow: Choice {
         id: radio
         required property string title
@@ -217,9 +240,9 @@ Rectangle {
         }
         Item {
             x: 232; width: 232; height: 264; enabled: !!panel.page
-            Choice { x: 8; y: 4; width: 32; centred: true; text: "←"; Accessible.name: qsTr("Back"); onClicked: panel.navigate("") }
-            LabelText { x: 48; height: 40; text: panel.wifi ? qsTr("Wi-Fi") : panel.audio ? qsTr("Sound output") : qsTr("Bluetooth") }
-            Choice {
+            PageChoice { x: 8; y: 4; width: 32; centred: true; text: "←"; Accessible.name: qsTr("Back"); onClicked: panel.navigate("") }
+            PageLabel { x: 48; height: 40; text: panel.wifi ? qsTr("Wi-Fi") : panel.audio ? qsTr("Sound output") : qsTr("Bluetooth") }
+            PageChoice {
                 id: toggle
                 visible: !panel.audio; enabled: panel.fresh && panel.available
                 x: 184; y: 4; width: 40
@@ -236,14 +259,14 @@ Rectangle {
                     }
                 }
             }
-            Rectangle { x: 16; y: 39; width: 200; height: 1; color: "#ebebeb" }
+            Rectangle { x: 16; y: 39; width: 200; height: 1; color: Qt.alpha(panel.pageInk,0.18) }
             ListView {
                 id: directory
                 x: 8; y: 48; width: 216; height: 168; clip: true
                 model: !panel.fresh && !panel.cached ? [] : panel.wifi ? service.networks : panel.audio ? service.outputs : service.devices
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar { width: 3 }
-                delegate: Choice {
+                delegate: PageChoice {
                     id: entry
                     required property var modelData
                     readonly property var item: modelData
@@ -257,22 +280,24 @@ Rectangle {
                         }
                         Column {
                             x: 40; anchors.verticalCenter: parent.verticalCenter; width: 114
-                            LabelText { width: parent.width; text: entry.item.name; height: 15 }
-                            LabelText {
+                            PageLabel { width: parent.width; text: entry.item.name; height: 15 }
+                            PageLabel {
                                 id: subtitle
-                                width: parent.width; height: 15; font.weight: Font.Medium; color: "#757d78"
+                                width: parent.width; height: 15; font.weight: Font.Medium; color: Qt.alpha(panel.pageInk,0.74)
                                 text: entry.item.active ? (panel.audio ? qsTr("Selected") : entry.hovered ? qsTr("Disconnect") : qsTr("Connected"))
                                     : panel.wifi ? entry.item.known ? qsTr("Known") : qsTr("Other")
                                     : panel.audio ? qsTr("Select") : entry.item.paired ? qsTr("Paired") : qsTr("Pair")
                             }
                         }
-                        LabelText {
-                            anchors.right: parent.right; anchors.rightMargin: 8; height: 40; color: "#757d78"
+                        PageLabel {
+                            anchors.right: parent.right; anchors.rightMargin: 8; height: 40; color: Qt.alpha(panel.pageInk,0.74)
                             text: panel.page === "bluetooth" && entry.item.battery >= 0 ? entry.item.battery + "%" : ""
                         }
                         Image {
                             x: 159; y: 14; width: 12; height: 12; opacity: 0.6
                             visible: panel.wifi && !!entry.item.secured
+                            layer.enabled: panel.pageInk.r > 0.6
+                            layer.effect: MultiEffect { brightness: 1 }
                             source: "file://" + Quickshell.env("SPACES_CURSOR_PATH") + "/Adwaita/symbolic/status/system-lock-screen-symbolic.svg"
                         }
                     }
@@ -286,21 +311,21 @@ Rectangle {
                     }
                 }
             }
-            LabelText {
+            PageLabel {
                 visible: !directory.count; x: 16; y: 92; width: 200; horizontalAlignment: Text.AlignHCenter
                 text: !panel.fresh ? service.caption(panel.page, "") : !panel.available ? qsTr("Unavailable") : !panel.powered ? qsTr("Off") : panel.wifi ? qsTr("No networks found")
                     : panel.audio ? qsTr("No outputs found") : service.discovering ? qsTr("Looking for devices…") : qsTr("No devices found")
             }
-            Rectangle { x: 16; y: 223; width: 200; height: 1; color: "#ebebeb" }
-            Choice {
+            Rectangle { x: 16; y: 223; width: 200; height: 1; color: Qt.alpha(panel.pageInk,0.18) }
+            PageChoice {
                 x: 8; y: 228; width: 148
                 text: panel.wifi ? qsTr("Wi-Fi settings ↗") : panel.audio ? qsTr("Sound settings ↗") : qsTr("Bluetooth settings ↗")
                 onClicked: panel.advanced(panel.page)
             }
-            Choice {
+            PageChoice {
                 visible: panel.fresh && !panel.audio && panel.powered; x: 152; y: 228; width: 72; centred: true
                 text: panel.wifi ? qsTr("Refresh") : service.discovering ? qsTr("Stop") : qsTr("Find")
-                onClicked: panel.wifi ? service.scan() : service.discover(!service.discovering)
+                onClicked: { panel.landed = false; panel.wifi ? service.scan() : service.discover(!service.discovering); }
             }
         }
     }

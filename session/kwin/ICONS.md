@@ -6,6 +6,7 @@ This candidate combines #63 at `61d0ea1` with #64 at `8814068` and the rendered 
 
 - Sweep across the row, then pause on Arlo, Tools and Settings in turn. Names appear immediately. Only a deliberate pause starts playback. Escape followed by a pointer move should show a single name.
 - Click Tools before the animation starts or while it reverses. Apps receives keyboard focus immediately. Right and Return launch the next pin. Tools stays visible and releases the keyboard to the app. Click the bottom band to return, or use Escape while navigating. Returning beneath a stationary pointer should leave the icons at rest.
+- Click Arlo or Tools during the dwell, partway through a roll or after the hold. The outgoing row freezes at the visible pose through its last visible frame. It resets only when invisible. Reverse before then to see it return smoothly from the interrupted pose. Settings stays on Main and unwinds when the menu opens.
 - Main, Tools and Spaces share a 200 ms width transition with one blur region. The login still supports real Home only. The disposable desktop uses studies and sample Spaces.
 - At 150%, Tools and Settings occupy 54 physical pixels at 56 and 64, and 72 at 80. Arlo uses 60, 60 and 72. Review the claw at the midpoint of the roll and the fine detail on the Settings switches at the smaller size.
 

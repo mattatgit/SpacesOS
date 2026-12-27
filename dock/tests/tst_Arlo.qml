@@ -94,7 +94,11 @@ Item {
             mouseMove(bot, 10, 10);
             tryVerify(() => icon.frame > 0 && icon.moving);
             mouseClick(bot, 10, 10);
-            verify(service.opened && !icon.moving && !icon.frame);
+            verify(service.opened && !icon.moving && icon.frame > 0);
+            const pose = icon.frame;
+            wait(60);
+            compare(icon.frame, pose);
+            tryCompare(icon, "frame", 0);
             tryVerify(() => findChild(view, "arlo-field").activeFocus);
             keyClick(Qt.Key_Escape);
             service.personal = false;
@@ -106,6 +110,35 @@ Item {
             verify(!service.opened);
         }
 
+        function test_arloOutgoingPose() {
+            keyClick(Qt.Key_Escape);
+            state.continuousDock = true;
+            state.reducedMotion = false;
+            const bot = findChild(view, "bot");
+            const main = findChild(view, "mainDock");
+            const icon = view.arloMotion;
+            tryCompare(icon, "ready", true);
+            mouseMove(view, 5, 5);
+            mouseMove(bot, 10, 10);
+            tryVerify(() => icon.frame === 17 && !icon.moving);
+            bot.forceActiveFocus(Qt.TabFocusReason);
+            keyClick(Qt.Key_Return);
+            verify(service.opened && !icon.moving && icon.frame === 17);
+            tryVerify(() => main.opacity > 0 && main.opacity < 1);
+            service.opened = false;
+            compare(icon.frame, 17);
+            tryVerify(() => icon.frame > 0 && icon.frame < 17);
+            tryCompare(icon, "frame", 0);
+            wait(240);
+            verify(!icon.pending && !icon.moving && !icon.frame);
+            mouseMove(view, 5, 5);
+            mouseMove(bot, 10, 10);
+            verify(icon.pending);
+            mouseClick(bot, 10, 10);
+            verify(service.opened && !icon.frame && !icon.pending);
+            tryCompare(main, "opacity", 0);
+            compare(icon.frame, 0);
+        }
         function test_realClickAndHomeBoundary() {
             const fallback = findChild(view.currentDock, "arlo-fallback");
             verify(fallback.visible);

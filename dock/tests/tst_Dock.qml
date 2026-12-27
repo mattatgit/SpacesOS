@@ -33,6 +33,9 @@ Item {
         }
 
         function cleanup() {
+            state.reducedMotion = true;
+            state.toolsOpen = state.spacesOpen = false;
+            mouseMove(view, 8, 8);
             state.reducedMotion = false;
             state.continuousDock = false;
             view.visible = true;
@@ -119,7 +122,13 @@ Item {
             button.forceActiveFocus(Qt.TabFocusReason);
             keyClick(Qt.Key_Return);
             compare(settings.count, 1);
-            verify(!switches.moving && !switches.frame);
+            tryCompare(switches, "frame", 0);
+            mouseMove(button, 8, 8);
+            tryCompare(switches, "frame", 10);
+            mouseClick(button, 8, 8);
+            verify(switches.moving && switches.frame > 0);
+            tryCompare(switches, "frame", 0);
+            mouseMove(view, 5, 5);
             state.reducedMotion = true;
             mouseMove(button, 8, 8);
             tryCompare(switches, "frame", 10);
@@ -139,7 +148,7 @@ Item {
                 mouseMove(button, 8, 8);
                 tryVerify(() => bot.frame > 0);
                 action();
-                compare(bot.frame, 0);
+                tryCompare(bot, "frame", 0);
                 verify(!bot.moving && !bot.pending);
                 mouseMove(view, 5, 5);
                 state.spacesOpen = false;
@@ -196,7 +205,8 @@ Item {
             mouseMove(button, 10, 10);
             verify(!icon.pending && icon.moving);
             mouseClick(button, 10, 10);
-            verify(state.toolsOpen && !icon.pending && !icon.moving && !icon.frame);
+            verify(state.toolsOpen && !icon.pending && !icon.moving && icon.frame > 0);
+            tryCompare(icon, "frame", 0);
         }
 
         function test_motionWhileReturningToMain() {
@@ -214,7 +224,43 @@ Item {
             mouseMove(button, 10, 10);
             tryCompare(icon, "frame", 24);
             state.activate("spaces");
-            verify(!icon.moving && !icon.frame);
+            compare(icon.frame, 24);
+            tryCompare(icon, "frame", 0);
+        }
+
+        function test_toolsHoldAndReverse() {
+            state.continuousDock = true;
+            const icon = view.toolsMotionIcon;
+            const main = findChild(view, "mainDock");
+            const button = findChild(view, "tools");
+            tryCompare(icon, "ready", true);
+            mouseMove(button, 10, 10);
+            tryCompare(icon, "frame", 24);
+            mouseClick(button, 10, 10);
+            tryVerify(() => main.opacity > 0 && main.opacity < 1);
+            compare(icon.frame, 24);
+            state.toolsOpen = false;
+            compare(icon.frame, 24);
+            tryVerify(() => icon.frame > 0 && icon.frame < 24 && icon.moving);
+            tryCompare(icon, "frame", 0);
+            wait(250);
+            verify(!icon.pending && !icon.moving && !icon.frame);
+            mouseMove(view, 5, 5);
+            mouseMove(button, 10, 10);
+            tryCompare(icon, "frame", 24);
+            button.forceActiveFocus(Qt.TabFocusReason);
+            keyClick(Qt.Key_Return);
+            verify(state.toolsOpen && !icon.moving && icon.frame === 24);
+            tryCompare(main, "opacity", 0);
+            compare(icon.frame, 0);
+            state.reducedMotion = true;
+            state.toolsOpen = false;
+            mouseMove(view, 5, 5);
+            mouseMove(button, 10, 10);
+            tryCompare(icon, "frame", 24);
+            mouseClick(button, 10, 10);
+            compare(main.opacity, 0);
+            compare(icon.frame, 0);
         }
 
         function test_reverseWithoutDispatch() {

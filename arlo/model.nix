@@ -8,5 +8,5 @@ let
 in pkgs.writeShellScriptBin "spaces-arlo-infer" ''
   exec ${pkgs.llama-cpp}/bin/llama-completion -m ${model} -f /dev/stdin \
     --grammar-file ${./operations.gbnf} --no-conversation --no-display-prompt \
-    --simple-io --no-warmup --temp 0 -t 4 -c 4096 -n 48
+    --simple-io --no-warmup --temp 0 -t 4 -c 4096 -n 96
 ''

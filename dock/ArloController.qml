@@ -6,6 +6,9 @@ QtObject {
     id: arlo
     required property bool personal
     property bool loginSession: false
+    property bool kwinHome: false
+    signal openPage(string page, int task)
+    onOpenedChanged: if (!opened && online && personal && kwinHome) send("dismiss", {})
     property var pins: null
     property int pinRevision: -1
     property bool reduceMotion: false
@@ -55,7 +58,7 @@ QtObject {
         pendingNew = false;
         tasks = []; threads = []; draft = ""; threadId = 0;
         error = personal && stopped ? offlineMessage : "";
-        send("context", {space: personal ? "home" : "unavailable", login: loginSession});
+        send("context", {space: personal ? "home" : "unavailable", login: loginSession, kwin: kwinHome});
         if (personal && online) contextReady();
     }
     onPersonalChanged: changeContext()
@@ -97,7 +100,7 @@ QtObject {
         reduceMotion = data.reduceMotion;
         if (!online) {
             online = true;
-            send("context", {space: personal ? "home" : "unavailable", login: loginSession});
+            send("context", {space: personal ? "home" : "unavailable", login: loginSession, kwin: kwinHome});
             if (personal) contextReady();
             if (pendingNew) selectConversation(0);
             return;
@@ -120,6 +123,10 @@ QtObject {
         if (JSON.stringify(tasks) !== JSON.stringify(data.tasks)) tasks = data.tasks;
         if (JSON.stringify(threads) !== JSON.stringify(data.threads)) threads = data.threads;
         error = data.error;
+        if (data.navigate && kwinHome && latest?.id === data.navigationTask && !cloud) {
+            if (opened) openPage(data.navigate, data.navigationTask);
+            else send("navigated", {id:data.navigationTask, page:data.navigate, shown:false});
+        }
     }
     readonly property Process process: Process {
         command: ["python3", "-B", Quickshell.shellPath("../arlo/service.py")]

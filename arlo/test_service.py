@@ -25,8 +25,9 @@ class ActivityTests(unittest.TestCase):
         self.service.handle({"action": "context", "space": space, "epoch": epoch})
 
     def ask(self, request):
-        with self.store.transaction():
-            return self.store.begin(self.thread, request)[0]
+        with patch("service.threading.Thread"):
+            self.send("ask", text=request)
+        return self.store.snapshot(self.thread)["tasks"][-1]["id"]
 
     def send(self, action, **kwargs):
         self.service.handle(
@@ -34,7 +35,7 @@ class ActivityTests(unittest.TestCase):
         )
 
     def test_undo_after_read_but_never_over_a_newer_direct_resize(self):
-        first = self.ask("80 please")
+        first = self.ask("Set the dock to 80")
         self.service.finish(first, {"op": "set", "height": 80}, "")
         read = self.ask("What size?")
         self.service.finish(read, {"op": "read"}, "")
@@ -46,7 +47,7 @@ class ActivityTests(unittest.TestCase):
         self.assertEqual(snapshot["tasks"][-1]["result"], "Restored the dock to 64 px.")
         self.assertFalse(snapshot["tasks"][-1]["canUndo"])
         self.assertEqual(self.store.preference()["height"], 64)
-        second = self.ask("80 again")
+        second = self.ask("set the dock to 80")
         self.service.finish(second, {"op": "set", "height": 80}, "")
         self.send("resize", height=72)
         self.send("resize", height=80)
@@ -65,10 +66,11 @@ class ActivityTests(unittest.TestCase):
             self.service.emit()
         self.assertNotIn("tasks", output.call_args.args[0])
         self.assertNotIn("set 80", output.call_args.args[0])
+        self.assertEqual(self.store.preference()["height"], 64)
         self.context("home", 3)
         row = self.store.snapshot(self.thread)["tasks"][0]
         self.assertEqual(
-            (row["context"], row["scope"], row["state"]), ("home", SCOPE, "completed")
+            (row["context"], row["scope"], row["state"]), ("home", SCOPE, "cancelled")
         )
         with self.assertRaisesRegex(ValueError, "Home"):
             self.service.handle(
@@ -92,7 +94,7 @@ class ActivityTests(unittest.TestCase):
                 self.store.snapshot(self.thread)["tasks"][-1]["state"], "failed"
             )
             self.assertEqual(self.store.preference()["height"], 64)
-        task = self.ask("stale")
+        task = self.ask("Set the dock to 72")
         self.send("resize", height=56)
         self.service.finish(task, {"op": "set", "height": 72}, "")
         self.assertEqual(self.store.preference()["height"], 56)

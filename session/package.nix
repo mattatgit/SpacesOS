@@ -11,8 +11,8 @@ let
   paths = with pkgs; [ bash coreutils dbus gjs glib gtk3 gtk3.dev
     (import ./compositor.nix { inherit pkgs; }) nautilus quickshell nix util-linux
     python (import ../arlo/model.nix { inherit pkgs; })
-    brightnessctl gnome-console kanshi libsecret mako networkmanager pipewire pavucontrol swayidle wlopm
-    systemd upower wdisplays wireplumber grim slurp wlr-randr xdg-user-dirs libnotify wl-clipboard xdg-utils zenity gawk ] ++ pkgs.lib.optional realKwin pkgs.wayland-utils;
+    brightnessctl gnome-console kanshi libsecret networkmanager pipewire pavucontrol swayidle wlopm
+    systemd upower wdisplays wireplumber grim slurp wlr-randr xdg-user-dirs libnotify wl-clipboard xdg-utils zenity gawk ] ++ pkgs.lib.optional realKwin pkgs.wayland-utils ++ pkgs.lib.optional (!realKwin) pkgs.mako;
 in
 assert !(realKwin && simulated);
 pkgs.runCommand (if realKwin then "spaces-kwin-login" else "spaces-wayland-session") {
@@ -83,6 +83,8 @@ ENTRY
     mkdir -p $out/libexec
     wrapSpacesSession ${python}/bin/python3 $out/libexec/check-kwin-login \
       --add-flags "-B $out/lib/spaces/session/kwin/check_login.py" \
+      --set SPACES_POINTER "${src}/experiments/blur" \
+      --prefix PATH : "${pkgs.lib.makeBinPath (with pkgs; [ sway libxkbcommon wf-recorder ])}" \
       --prefix PATH : "$out/lib/spaces/scripts"
   ''}
   makeWrapper $out/lib/spaces/scripts/chat $out/bin/spaces-chat \

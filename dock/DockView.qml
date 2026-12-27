@@ -5,6 +5,9 @@ Item {
     id: view
 
     required property DockState dockState
+    // The login maps a temporary keyboard surface. Unmapping it restores
+    // the previous KWin client without moving or remapping the dock.
+    property Item composerLayer: null
     property string tooltipFont: "Inter Tight"
     property int edgeInset: 8
     readonly property var profile: DockProfiles.atHeight(dockState.profile)
@@ -151,7 +154,7 @@ Item {
         anchors.bottomMargin: view.edgeInset
         backdrop: view.backdrop
         bottomOffset: view.edgeInset
-        material: view.dockState.materials?.paint(view.dockState.arloOpen ? "arlo" : "dock") ?? null
+        material: view.dockState.materials?.paint("dock") ?? null
         tint: view.dockState.materials ? "#323232" : view.profile.tint
         outline: view.profile.outline
         shadowColor: view.profile.shadow
@@ -159,6 +162,8 @@ Item {
 
     ArloInput {
         id: commandInput
+        parent: view.composerLayer ?? view
+        z: view.composerLayer ? 1 : 0
         dockState: view.dockState
         profile: view.profile
         family: dockState.arloFamily
@@ -175,13 +180,15 @@ Item {
     }
     ArloActivity {
         id: activity
+        parent: view.composerLayer ?? view
+        z: view.composerLayer ? 1 : 0
         controller: view.dockState.arlo
         family: commandInput.family
         maximumListHeight: Math.max(42, Math.min(250, view.availableHeight - view.currentDock.height - 168))
         visible: commandInput.visible && commandInput.historyOpen
         width: commandInput.width
-        anchors.horizontalCenter: view.currentDock.horizontalCenter
-        anchors.bottom: view.currentDock.top
+        anchors.horizontalCenter: commandInput.horizontalCenter
+        anchors.bottom: commandInput.top
         anchors.bottomMargin: 12
         onClosed: {
             commandInput.historyOpen = false;
@@ -190,7 +197,7 @@ Item {
     }
     Shortcut {
         sequence: "Escape"
-        enabled: view.dockState.arloOpen && !view.stepping
+        enabled: !view.composerLayer && view.dockState.arloOpen && !view.stepping
         onActivated: view.dockState.arlo.opened = false
     }
 
@@ -220,7 +227,7 @@ Item {
         opacity: arloFade * view.strength(view.mainMix)
         Behavior on arloFade {
             enabled: !view.dockState.reducedMotion
-            NumberAnimation { duration: 125; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: 175; easing.type: Easing.InOutSine }
         }
     }
 

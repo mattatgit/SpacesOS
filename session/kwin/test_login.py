@@ -33,6 +33,20 @@ class Policy(unittest.TestCase):
         self.assertEqual(env["SPACES_SESSION_MODE"], "login")
         self.assertFalse(set(list(source)[4:]).intersection(env))
 
+    def test_shell_presentation_filter(self):
+        self.assertEqual(
+            login.presentation(
+                {
+                    "SPACES_TEXT_SCALE": "1.5",
+                    "SPACES_REDUCED_TRANSPARENCY": "1",
+                    "SPACES_CHECK": "unsafe",
+                }
+            ),
+            {"SPACES_TEXT_SCALE": "1.5", "SPACES_REDUCED_TRANSPARENCY": "1"},
+        )
+        for bad in ("NaN", "3", "0", "abc", "inf"):
+            self.assertEqual(login.presentation({"SPACES_TEXT_SCALE": bad}), {})
+
     def test_private_lock_background(self):
         with (
             tempfile.TemporaryDirectory() as temp,
