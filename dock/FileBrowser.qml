@@ -8,6 +8,8 @@ Item {
     property real previewLeft: 0
     property real previewRight: 0
     property bool compact: false
+    property var inset: null
+    property bool dark: false
     property color shelfInk: "#171717"
     property bool collapsed: false
     property bool searchOpen: false
@@ -47,12 +49,18 @@ Item {
     onVisibleChanged: if (visible) Qt.callLater(restore)
     onRowsChanged: Qt.callLater(restore)
     onPositionKeyChanged: Qt.callLater(restore)
-    component Action: ManagerButton { family: browser.family; centred: true; height: 32 }
-    Rectangle {
+    component Action: ManagerButton { dark: browser.dark; family: browser.family; centred: true; height: 32 }
+    Item {
         id: header
         enabled: !browser.files.preview
         width: parent.width; height: browser.compact ? 40 : 48
-        radius: 12; color: browser.compact ? "#f9ffffff" : "transparent"
+        Loader {
+            anchors.fill: parent; active: browser.compact
+            sourceComponent: DockSurface {
+                material: browser.inset
+                tint: "#e6ffffff"
+            }
+        }
         Row {
             id: tabs
             visible: browser.compact && !browser.searchOpen && !browser.files.searching
@@ -64,10 +72,11 @@ Item {
                     width: modelData === "Favourites" ? 84 : 60
                     pixels: 13; text: modelData === "Recent" ? qsTr("Recents") : modelData
                     selected: browser.section === modelData
-                    ink: selected || hovered ? "#171717" : "#858d87"
+                    ink: browser.shelfInk
+                    opacity: selected || hovered ? 1 : 0.64
                     background: Rectangle {
                         anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter
-                        width: 16; height: 2; color: parent.selected ? "#171717" : "transparent"
+                        width: 16; height: 2; color: parent.selected ? browser.shelfInk : "transparent"
                     }
                     onClicked: { browser.collapsed = false; browser.files.select(modelData); }
                 }
@@ -75,7 +84,16 @@ Item {
         }
         Action {
             visible: tabs.visible && !browser.collapsed
-            x: tabs.x + tabs.width; y: 4; width: 30; glyph: "search"
+            x: tabs.x + tabs.width; y: 4; width: 30
+            // The manager bitmap has an opaque light background.
+            contentItem: Item {
+                Rectangle {
+                    anchors.centerIn: parent; anchors.horizontalCenterOffset: -1; anchors.verticalCenterOffset: -1
+                    width: 11; height: 11; radius: 6; color: "transparent"
+                    border.width: 1.5; border.color: browser.shelfInk
+                    Rectangle { x: 8; y: 10; width: 6; height: 1.5; rotation: 45; radius: 1; color: browser.shelfInk }
+                }
+            }
             Accessible.name: qsTr("Search files")
             onClicked: browser.focusSearch()
         }
@@ -88,6 +106,7 @@ Item {
         }
         Rectangle {
             id: field
+            // This inset is always a light text-entry surface.
             visible: !tabs.visible
             x: history.visible ? 76 : 0; width: views.x - 10 - x; height: parent.height
             color: "#ededed"; radius: 12
@@ -108,7 +127,7 @@ Item {
                 }
             }
             Action {
-                id: scope; y: (parent.height - height)/2
+                id: scope; dark: false; y: (parent.height - height)/2
                 x: parent.width - width - 33; width: 90; pixels: 12
                 selected: browser.files.here
                 text: qsTr("In this Space"); fill: selected ? "#cbd5cd" : hovered ? "white" : "transparent"
@@ -117,7 +136,7 @@ Item {
             Action {
                 x: parent.width - width; y: (parent.height-height)/2; width: 32
                 visible: browser.compact || browser.files.searching
-                text: "×"; pixels: 18; Accessible.name: qsTr("Clear search")
+                dark: false; text: "×"; pixels: 18; Accessible.name: qsTr("Clear search")
                 onClicked: browser.backOut()
             }
         }
@@ -258,7 +277,7 @@ Item {
     Action {
         anchors.right: parent.right; anchors.bottom: parent.bottom
         visible: browser.compact && !browser.collapsed && !browser.files.preview
-        width: 32; height: 32; fill: "#171717"
+        width: 32; height: 32; dark: false; fill: "#171717"
         Accessible.name: qsTr("Expand into Files")
         Image { anchors.centerIn: parent; source: "assets/manager/expand.svg" }
         onClicked: browser.files.desktop.expandFiles(browser.section)

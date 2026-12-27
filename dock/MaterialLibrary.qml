@@ -58,11 +58,13 @@ QtObject {
     readonly property var selected: displayed?.roles[key] ?? null
     readonly property int strength: displayed?.effect.strength ?? 6
     readonly property int saturation: displayed?.effect.saturation ?? 114
-    readonly property var roles: ["dock", "arlo", "bar", "menu", "panel.chat", "panel.files", "panel.header", "widget", "quick"]
-    readonly property var labels: ["Dock", "Arlo", "Menu bar", "Menus", "Chat panel", "Files panel", "Inset headers", "Widget", "Quick Settings"]
-    readonly property var optical: [50, 50, 68, appearance === "dark" ? 20 : 30, 30, 25, 30, 25, 25]
+    readonly property var roles: ["dock", "arlo", "bar", "menu", "panel.files", "panel.header", "widget", "quick"]
+    readonly property var labels: ["Dock", "Arlo", "Menu bar", "Menus", "Sidebar panels", "Inset headers", "Widget", "Quick Settings"]
+    readonly property var optical: [50, 50, 68, appearance === "dark" ? 20 : 30, 25, 30, 25, 25]
     function resolve(name: string): string {
         if (name === "dock" || name === "arlo") return name + ".live";
+        // Keep version-one presets readable. Files was the live surface before unification.
+        if (name === "panel.chat") name = "panel.files";
         if (name === "widget") return "widget.small";
         return name + "." + appearance;
     }
@@ -83,7 +85,7 @@ QtObject {
     }
     function choose(name: string): void {
         if (preview === "Olive" && name !== "dock" && name !== "arlo") preview = "Live";
-        role = name;
+        role = name === "panel.chat" ? "panel.files" : name;
         widget = role === "widget";
         desktop.sidebarOpen = role.startsWith("panel.");
         if (name === "arlo") {

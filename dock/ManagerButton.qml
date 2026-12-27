@@ -3,6 +3,7 @@ import QtQuick.Controls.Basic
 
 AbstractButton {
     id: control
+    property bool dark: false
     property bool selected: false
     property bool centred: false
     property real artworkOpacity: selected || hovered ? 1 : 0.68
@@ -11,7 +12,7 @@ AbstractButton {
     property string glyph: ""
     property string family
     property int pixels: 14
-    property color ink: selected || hovered ? "#171717" : "#626662"
+    property color ink: dark ? "#ffffff" : selected || hovered ? "#171717" : "#626662"
     property color fill: selected ? "#ebebeb" : "transparent"
     implicitHeight: 32
     implicitWidth: title.implicitWidth + (glyph ? 52 : 24)
@@ -21,7 +22,8 @@ AbstractButton {
     Keys.onEnterPressed: click()
     background: Rectangle {
         radius: 8
-        color: control.down ? "#dedede" : control.hovered ? "#e5e6e5" : control.fill
+        color: control.dark ? (control.down ? "#36ffffff" : control.hovered ? "#20ffffff" : "transparent")
+                 : control.down ? "#dedede" : control.hovered ? "#e5e6e5" : control.fill
         border.color: control.visualFocus ? "#686d69" : "transparent"
     }
     contentItem: Item {

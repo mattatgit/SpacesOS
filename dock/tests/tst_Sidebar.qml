@@ -11,7 +11,6 @@ Item {
         anchors.fill: parent
         opened: false
         personal: true
-        reducedMotion: true
         personalContent: Item {
             id: conversation
             objectName: "personalPage"
@@ -24,6 +23,57 @@ Item {
             }
         }
         sharedContent: Item { objectName: "sharedPage" }
+    }
+    SidebarReveal {
+        id: panels
+        opened: false
+        permitted: true
+        reducedMotion: false
+    }
+    TestCase {
+        name: "SidebarReveal"
+        when: windowShown
+        function init() {
+            panels.permitted = false;
+            panels.opened = false;
+            panels.reducedMotion = false;
+            panels.permitted = true;
+        }
+        function test_reverseFromVisiblePosition() {
+            compare(panels.x, 36);
+            compare(panels.opacity, 0);
+            panels.opened = true;
+            tryCompare(panels, "progress", 1);
+            panels.opened = false;
+            verify(panels.visible && !panels.enabled);
+            tryVerify(() => panels.progress > 0 && panels.progress < 1);
+            const offset = panels.x;
+            fuzzyCompare(offset, 36 * (1 - panels.opacity), 0.001);
+            panels.opened = true;
+            compare(panels.x, offset);
+            tryCompare(panels, "progress", 1);
+            compare(panels.x, 0);
+            panels.opened = false;
+            tryCompare(panels, "visible", false);
+            compare(panels.x, 36);
+        }
+        function test_immediateConcealmentAndReducedMotion() {
+            panels.opened = true;
+            tryCompare(panels, "progress", 1);
+            panels.opened = false;
+            panels.permitted = false;
+            verify(!panels.visible && !panels.enabled);
+            compare(panels.progress, 0);
+            panels.permitted = true;
+            panels.opened = true;
+            panels.reducedMotion = true;
+            compare(panels.progress, 1);
+            panels.opened = false;
+            compare(panels.progress, 0);
+            panels.opened = true;
+            panels.permitted = false;
+            verify(!panels.visible);
+        }
     }
     TestCase {
         name: "ContextSidebar"

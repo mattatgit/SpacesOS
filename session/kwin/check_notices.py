@@ -26,7 +26,7 @@ def exercise(view):
     )
     s.stack.callback(s.bus.signal_unsubscribe, sub)
 
-    def notify(title, previous=0, expiry=-1, actions=None, urgent=False):
+    def notify(title, previous=0, expiry=-1, actions=None, urgent=False, body=""):
         return guard.call(
             s.bus,
             NAME,
@@ -38,7 +38,7 @@ def exercise(view):
             previous,
             "accessories-text-editor",
             title,
-            "",
+            body,
             actions or [],
             {"urgency": GLib.Variant("y", 2 if urgent else 1)},
             expiry,
@@ -91,6 +91,37 @@ def exercise(view):
     count(0)
     view.wait(lambda: ("NotificationClosed", timed, 1) in signals, 2)
     print("PASS explicit expiry, hover pause and resume", flush=True)
+
+    def toggle(opened):
+        view.press(1257, 22)
+        view.wait(lambda: view.state()["slide"] == (0 if opened else 36), 3)
+        assert view.state()["sidebar"] is opened
+
+    def reverse():
+        s.shell_call("reverseSidebar")
+        time.sleep(0.32)
+        assert view.state()["sidebar"] and view.state()["slide"] == 0
+
+    def type_draft():
+        view.press(1010, 64 + view.state()["draftY"])
+        view.type_text("hello")
+        view.wait(lambda: view.state()["draft"] == "hello", 3)
+
+    toggle(True)
+    type_draft()
+    view.capture("panels-dark")
+    reverse()
+    toggle(False)
+    started = time.monotonic()
+    transient = notify("Sync complete", expiry=3400)
+    count(1)
+    toggle(True)
+    reverse()
+    toggle(False)
+    count(0)
+    assert time.monotonic() - started < 4.25
+    view.wait(lambda: ("NotificationClosed", transient, 1) in signals, 2)
+    print("PASS reversal, independent timer and draft", flush=True)
     critical = notify("Review required", urgent=True)
     burst = [notify("Transfer " + str(i), expiry=0) for i in range(6)]
     invitation = notify(
@@ -118,15 +149,55 @@ def exercise(view):
         ]
 
     assert pixels("burst") == pixels("idle")
-    view.press(1257, 22)
-    view.wait(lambda: view.state()["sidebar"], 3)
+    toggle(True)
     count(8)
     view.wait(lambda: 275 <= view.state()["cardHeight"] <= 312, 2)
+
+    def panels(appearance):
+        state = view.state()
+        print(
+            "STACK",
+            appearance,
+            state["cardHeight"],
+            state["chatHeight"],
+            state["filesHeight"],
+            flush=True,
+        )
+        assert state["draft"] == "hello"
+        assert state["filesY"] == state["cardHeight"] + state["chatHeight"] + 16
+        assert state["filesHeight"] >= 140
+        # Switch real Files tabs and exercise both collapse buttons.
+        view.press(1032, 64 + state["filesY"] + 28)
+        view.wait(lambda: view.state()["tab"] == "Favourites", 2)
+        view.capture("stack-" + appearance)
+        view.press(1238, 64 + state["cardHeight"] + 36)
+        view.wait(lambda: view.state()["chatHeight"] == 56, 2)
+        view.capture("collapsed-" + appearance)
+        toggle(False)
+        toggle(True)
+        assert view.state()["chatHeight"] == 56
+        view.press(1238, 64 + state["cardHeight"] + 36)
+        view.wait(lambda: view.state()["chatHeight"] > 56, 2)
+        view.press(896, 64 + state["filesY"] + 28)
+        view.wait(lambda: view.state()["tab"] == "Recent", 2)
+        reverse()
+        assert view.state()["draft"] == "hello"
+        view.press(1238, 64 + state["filesY"] + 28)
+        view.wait(lambda: view.state()["filesHeight"] == 56, 2)
+        view.press(1238, 64 + view.state()["filesY"] + 28)
+        view.wait(lambda: view.state()["filesHeight"] > 56, 2)
+
+    panels("dark")
     view.capture("stack")
     view.click.position(1570, 136)
     time.sleep(0.12)
     view.click.position(1574, 136)
     view.capture("actions")
+    view.click.position(410, 860)
+    s.shell_call("day")
+    toggle(False)
+    toggle(True)
+    panels("light")
     view.press(1189, 91)
     view.wait(lambda: ("ActionInvoked", invitation, "join") in signals, 3)
     count(7)
@@ -135,11 +206,10 @@ def exercise(view):
     count(1)
     print("PASS burst, bounded stack, Join signal and critical retention", flush=True)
     view.click.position(430, 610)
-    s.shell_call("day")
-    view.press(1010, 398)
-    s.shell_call("startTyping")
-    view.type_text("hello")
-    view.wait(lambda: view.state()["draft"] == "hello", 3)
+    s.shell_call("reduce")
+    toggle(False)
+    toggle(True)
+    view.press(1060, 64 + view.state()["draftY"])
     final = notify("Joining", expiry=0)
     count(2)
     view.type_text("world")
@@ -162,11 +232,15 @@ def exercise(view):
     assert view.state()["notices"] == 1
     count(0)
     view.wait(lambda: ("NotificationClosed", timed, 1) in signals, 2)
-    shortcut = notify("Confirm preview", actions=["ok", "OK"])
+    shortcut = notify(
+        "Confirm preview", actions=["ok", "OK"], body="The document is ready to review."
+    )
     count(1)
-    s.shell_call("focusAlert")
-    view.capture("keyboard")
+    assert not view.state()["engaged"]
+    view.key("F6")
+    view.wait(lambda: view.state()["cardHeight"] > 56, 2)
     view.key("Tab")
+    view.capture("keyboard")
     view.key("Space")
     view.wait(lambda: ("ActionInvoked", shortcut, "ok") in signals, 3)
     count(0)

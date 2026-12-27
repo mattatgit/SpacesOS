@@ -10,7 +10,7 @@ Use **Scene…** to open Colour study, a white Notes document or a scrolling ter
 
 Choose **Dock** or **Menu bar** and press **Lighter**. The draft changes the dock and both bar appearances together. It preserves the outline, corners, shadow and all other roles. Use **View saved** to compare, **Revert** to return, or save a named copy. Loading an older collection adds the Quick Settings roles in memory and leaves the source file alone.
 
-**Quick Settings** edits the rounded panel behind the controls. Changes to **Files panel** also apply to the interactive Files shelf. The nested editor can show examples. The [opt-in login](LOGIN.md) uses live Home data, omits sample prompts and fixes global blur strength and saturation for the session.
+**Quick Settings** edits the rounded panel behind the controls. **Sidebar panels** edits both Chat and Files, including the interactive Home shelf. **Inset headers** edits both header surfaces. Version-one collections retain their original fields. The shared surface uses the existing Files role so opening a collection never overwrites it. The nested editor can show examples. The [opt-in login](LOGIN.md) uses live Home data, omits sample prompts and fixes global blur strength and saturation for the session.
 
 ## A review pass
 
@@ -18,7 +18,7 @@ Choose **Dock** or **Menu bar** and press **Lighter**. The draft changes the doc
 2. Choose **View saved** and **View edits** to compare on the same scene. **Revert** discards all changes since the last save or load. **Reset role** restores just the selected variant and leaves the compositor settings alone.
 3. Choose Arlo. Compare black at 56% on moving text and white paper with **Opaque** and the temporary **Olive** view. Live, opaque, olive, current role, appearance, review windows and conversation state are never saved in presets.
 4. Use a name such as Workshop, then **Save**. **Export** writes the current editable collection for review. Reusing a name replaces that file. **Load…** validates the requested collection first. With unsaved edits, **Save** writes the current draft before switching, **Discard** switches without writing and **Cancel** stays in the current collection. An invalid file leaves the name, destination, baseline, edits and comparison unchanged. A failed save leaves the decision open so you can correct the name or cancel. Start the candidate again to check that shipped defaults return until a preset is loaded.
-5. Select Chat panel, Files panel or Inset headers to see the paired samples. Light and Dark change the paired roles together. Open the Spaces menu to check its backing. Widget shows a single light sample. These are synthetic design examples without a directory, chat connection or task service.
+5. Select Sidebar panels or Inset headers to see the paired samples. Light and Dark change the paired roles together. Open the Spaces menu to check its backing. Widget shows a single light sample. These are synthetic design examples without a directory, chat connection or task service.
 
 ## State and promotion
 

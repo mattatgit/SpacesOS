@@ -80,12 +80,16 @@ class View:
                 safe:desktop.loginFocus.safe, ids:desktop.loginFocus.ids,
                 picker:desktop.spacesOpen, arlo:desktop.arloOpen, live:desktop.library.live,
                 sidebar:desktop.sidebarOpen, prompt:confirmation.opened, notices:sidebar.outstanding,
-                draft:composer(false), cardHeight:sidebar.alertHeight, engaged:alertEngaged(false),
+                draft:composer()?.text ?? "", draftY:composer()?.mapToItem(sidebar,0,20).y ?? 0,
+                cardHeight:sidebar.alertHeight, engaged:alertEngaged(), slide:sidebar.slide,
+                chatHeight:sidebar.chatTarget?.height, filesY:sidebar.filesTarget?.y,
+                filesHeight:sidebar.filesTarget?.height, section:desktop.files.section,
+                tab:desktop.files.lastTab, list:desktop.files.list,
                 quick:desktop.quickOpen, page:quickCard.item?.page, wifi:desktop.controls.wifi,
                 focused:quickCard.item?.activeFocus, task:desktop.arlo.latest,
                 pins:desktop.arlo.pins, error:desktop.arlo.error
             }); }
-            function composer(focusIt: bool): string {
+            function composer(): var {
                 function findDraft(root) {
                     if (root.placeholderText === "Message My Devices") return root;
                     for (const item of root.children) {
@@ -94,14 +98,11 @@ class View:
                     }
                     return null;
                 }
-                const draft = findDraft(sidebar);
-                if (focusIt && draft) draft.forceActiveFocus();
-                return draft?.text ?? "";
+                return findDraft(sidebar);
             }
-            function alertEngaged(focusIt: bool): bool {
+            function alertEngaged(): bool {
                 function visit(root) {
                     if (root instanceof NoticeCard && root.visible && root.y === 0) {
-                        if (focusIt) root.forceActiveFocus(Qt.TabFocusReason);
                         return root.engaged;
                     }
                     for (const item of root.children) if (visit(item)) return true;
@@ -109,11 +110,19 @@ class View:
                 }
                 return visit(sidebar);
             }
-            function focusAlert(): void { alertEngaged(true); }
-            function startTyping(): void { composer(true); }
             function conceal(): void { desktop.loginFocus.safe=false; }
             function reveal(): void { desktop.loginFocus.safe=true; }
-            function day(): void { desktop.library.appearance="light"; desktop.reducedMotion=true; }
+            function day(): void { desktop.library.appearance="light"; }
+            function reduce(): void { desktop.reducedMotion=true; }
+            function reverseSidebar(): void {
+                function reverse() {
+                    if (sidebar.slide < 12 || sidebar.slide >= 36) return;
+                    sidebar.slideChanged.disconnect(reverse);
+                    desktop.sidebarOpen = true;
+                }
+                sidebar.slideChanged.connect(reverse);
+                desktop.sidebarOpen = false;
+            }
             function restartCard(): void { confirmation.request("reboot"); }
         """)
         # Keep real account artwork out of disposable recordings.

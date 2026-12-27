@@ -9,7 +9,8 @@ Process {
     id: files
     required property DesktopState desktop
     readonly property string context: desktop.filesAvailable ? desktop.navigation.activeSpace.id : ""
-    readonly property bool showing: !!context && (desktop.sidebarOpen || desktop.managerMode === "files")
+    property bool sidebarShowing: false
+    readonly property bool showing: !!context && (sidebarShowing || desktop.managerMode === "files")
     property string section: "Overview"
     property string lastTab: "Recent"
     readonly property var collections: ["Recent", "Shared", "Favourites"]

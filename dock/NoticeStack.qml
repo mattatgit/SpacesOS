@@ -7,7 +7,10 @@ Flickable {
     required property DesktopState desktop
     required property bool permitted
     required property int limit
-    readonly property bool expanded: desktop.sidebarOpen
+    required property bool expanded
+    function focusNewest(): void {
+        if (count && expanded) cards[0].forceActiveFocus(Qt.TabFocusReason);
+    }
     property var cards: []
     readonly property int count: permitted ? cards.length : 0
     readonly property real total: cards.reduce((sum, card) => sum + card.height + 8, 0)

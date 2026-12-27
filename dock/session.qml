@@ -248,30 +248,41 @@ ShellRoot {
     PanelWindow {
         screen: wallpaper.screen
         anchors { top: true; right: true }
-        margins { top: 64; right: 16 }
+        margins { top: 48; right: 0 }
         id: shelf
         readonly property bool sample: desktop.kwin && !desktop.kwinLogin && desktop.personal && desktop.library.editorOpen && desktop.library.role.startsWith("panel.")
-        implicitWidth: sample ? Math.min(408,wallpaper.width - 32) : desktop.arloOpen
+        implicitWidth: 32 + (sample ? Math.min(408,wallpaper.width - 32) : desktop.arloOpen
             ? Math.min(408, Math.max(300, (wallpaper.width - dock.currentDock.width) / 2 - 32))
-            : Math.min(408, wallpaper.width - 32)
-        implicitHeight: Math.min(1128, Math.max(1, wallpaper.height - 80 - desktop.profile))
+            : Math.min(408, wallpaper.width - 32))
+        implicitHeight: 32 + Math.min(1128, Math.max(1, wallpaper.height - 80 - desktop.profile))
+        // Include the shadow gutter in the window, never in its input region.
+        // Follow the common ancestor translation explicitly on every frame.
+        component PanelRegion: Region {
+            required property Item target
+            property bool input: false
+            x: 16 + Math.round(shelf.sample ? 0 : sidebar.slide)
+            y: 16 + Math.round(target?.y ?? 0)
+            width: target && (!input || desktop.sidebarOpen) ? Math.round(target.width) : 0
+            height: width ? Math.round(target.height) : 0
+            radius: (shelf.sample ? target?.paint : sidebar.surface)?.radius ?? 16
+        }
         property Region panelGlass: Region {
-            Region { item: shelf.sample ? samples.chat : sidebar.chatTarget; radius: shelf.sample ? samples.chat.paint?.radius ?? 16 : 16 }
-            Region { item: shelf.sample ? samples.files : sidebar.filesTarget; radius: shelf.sample ? samples.files.paint?.radius ?? 16 : sidebar.surface?.radius ?? 16 }
+            PanelRegion { target: shelf.sample ? samples.chat : sidebar.chatTarget }
+            PanelRegion { target: shelf.sample ? samples.files : sidebar.filesTarget }
         }
         BackgroundEffect.blurRegion: desktop.materials?.live ? panelGlass : null
         mask: Region {
-            Region { width: shelf.sample ? 0 : shelf.width; height: sidebar.alertHeight }
-            Region { item: shelf.sample ? samples.chat : sidebar.chatTarget }
-            Region { item: shelf.sample ? samples.files : sidebar.filesTarget }
+            Region { x: 16; y: 16; width: shelf.sample ? 0 : sidebar.width; height: sidebar.alertHeight }
+            PanelRegion { target: shelf.sample ? samples.chat : sidebar.chatTarget; input: true }
+            PanelRegion { target: shelf.sample ? samples.files : sidebar.filesTarget; input: true }
         }
         exclusionMode: ExclusionMode.Ignore
         visible: layers.online && (desktop.sidebarOpen || (!sample && sidebar.showing))
         WlrLayershell.namespace: "spaces-sidebar"
         WlrLayershell.keyboardFocus: desktop.sidebarOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
         color: "transparent"
-        SpaceSidebar { id: sidebar; visible: !shelf.sample; anchors.fill: parent; desktop: desktop }
-        MaterialPanels { id: samples; visible: shelf.sample; anchors.fill: parent; studio: desktop.library }
+        SpaceSidebar { id: sidebar; visible: !shelf.sample; anchors.fill: parent; anchors.margins: 16; desktop: desktop }
+        MaterialPanels { id: samples; visible: shelf.sample; anchors.fill: parent; anchors.margins: 16; studio: desktop.library }
     }
     PanelWindow {
         visible: layers.online && desktop.kwin && desktop.personal && desktop.library.widget
