@@ -28,6 +28,7 @@ DockState {
     }
     navigation.homeOnly: kwinLogin
     continuousDock: kwin
+    windowController: kwinLogin ? loginFocus : null
     readonly property LoginFocus loginFocus: LoginFocus { desktop: desktop }
     readonly property KWinBridge compositor: KWinBridge { desktop: desktop }
     readonly property MaterialLibrary library: MaterialLibrary { desktop: desktop }
@@ -116,6 +117,8 @@ DockState {
         if (kwinLogin) {
             if (desktopId === "org.spacesos.Materials") library.showEditor();
             else if (desktopId === "chatgpt") chatClient.present();
+            else if (loginFocus.windows.some(w => w.app === desktopId))
+                loginFocus.perform("front", desktopId, loginFocus.target(desktopId));
             else catalogue.launch(desktopId);
         } else if (kwin) compositor.launch(desktopId);
         else if (desktopId === "org.spacesos.Materials") {

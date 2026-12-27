@@ -4,6 +4,7 @@ import "DockProfiles.js" as DockProfiles
 QtObject {
     id: state
 
+    property var windowController: null
     property var arlo: null
     property var materials: null
     property string arloUnavailable: qsTr("Switch to Home to use Arlo")

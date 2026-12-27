@@ -37,6 +37,17 @@ def allowed(root):
 
 def windows(root, close):
     """Ask this compositor only. A lost reply must never mean an empty desktop."""
+    source = (
+        Path(__file__)
+        .with_suffix(".js")
+        .read_text()
+        .replace("REQUEST_CLOSE", json.dumps(close))
+    )
+    return run_script(root, source, ("empty", "closing", "blocked"))
+
+
+def run_script(root, source, replies):
+    """Run once with a compositor-specific reply address and bounded lifetime."""
     bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
     owner = guard.call(
         bus,
@@ -59,13 +70,8 @@ def windows(root, close):
     with tempfile.TemporaryDirectory(dir=root) as folder:
         plugin = Path(folder).name
         path = Path(folder) / "check.js"
-        # No titles, paths or application identifiers cross the bus.
         path.write_text(
-            Path(__file__)
-            .with_name("session_action.js")
-            .read_text()
-            .replace("REPORT_TO", json.dumps(bus.get_unique_name()))
-            .replace("REQUEST_CLOSE", json.dumps(close))
+            source.replace("REPORT_TO", json.dumps(bus.get_unique_name()), 1)
         )
         api = (bus, owner, "/Scripting", "org.kde.kwin.Scripting")
         handle = bus.register_object(
@@ -92,7 +98,7 @@ def windows(root, close):
                 guard.call(*api, "unloadScript", "(s)", plugin)
         finally:
             bus.unregister_object(handle)
-    if len(result) != 1 or result[0] not in ("empty", "closing", "blocked"):
+    if len(result) != 1 or result[0] not in replies:
         raise RuntimeError("Missing window check")
     return result[0]
 
