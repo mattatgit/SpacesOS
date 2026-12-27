@@ -78,7 +78,8 @@ class View:
             function inspectUi(): string { return JSON.stringify({
                 heading:bar.appHeading, menu:bar.showingMenu, managing:bar.managing,
                 safe:desktop.loginFocus.safe, ids:desktop.loginFocus.ids,
-                picker:desktop.spacesOpen, arlo:desktop.arloOpen, live:desktop.library.live,
+                picker:desktop.spacesOpen, arlo:desktop.arloOpen, tools:desktop.toolsOpen, live:desktop.library.live,
+                icons:[dock.arloMotion, dock.toolsMotionIcon].map(i => [i?.frame, i?.moving, i?.pending]),
                 sidebar:desktop.sidebarOpen, prompt:confirmation.opened, notices:sidebar.outstanding,
                 draft:composer()?.text ?? "", draftY:composer()?.mapToItem(sidebar,0,20).y ?? 0,
                 cardHeight:sidebar.alertHeight, engaged:alertEngaged(), slide:sidebar.slide,
@@ -123,13 +124,27 @@ class View:
                 sidebar.slideChanged.connect(reverse);
                 desktop.sidebarOpen = false;
             }
+            function watchMain(): void {
+                const main = dock.currentDock;
+                function sample() {
+                    if (main.enabled) return;
+                    desktop.poses.push([main.opacity, dock.arloMotion.frame, dock.toolsMotionIcon.frame]);
+                }
+                main.enabledChanged.connect(sample);
+                main.opacityChanged.connect(sample);
+            }
+            function takePoses(): string {
+                const result = JSON.stringify(desktop.poses);
+                desktop.poses = [];
+                return result;
+            }
             function restartCard(): void { confirmation.request("reboot"); }
         """)
         # Keep real account artwork out of disposable recordings.
         login.SHELL.write_text(
             login.SHELL.read_text().replace(
                 "DesktopState { id: desktop; independent: true }",
-                'DesktopState { id: desktop; independent: true; portrait: "" }',
+                'DesktopState { id: desktop; independent: true; portrait: ""; property var poses: [] }',
             )
         )
         # Never wire any power operation in this test copy.
@@ -176,6 +191,55 @@ class View:
     def type_text(self, text):
         for c in text:
             self.key("Space" if c == " " else c, 0.005, 0.019)
+
+    def check_poses(self):
+        # Only the disposable shell records opacity changes. Sample the
+        # outgoing row there, since IPC round trips can miss an entire fade.
+        self.s.shell_call("watchMain")
+        rest = [0, False, False]
+        for index, (target, x, hold) in enumerate(
+            (("arlo", 466, 17), ("tools", 644, 24))
+        ):
+            for stage in ("held", "early", "dwell"):
+                self.click.position(220, 700)
+                time.sleep(0.36)
+                self.click.position(round(1.5 * x) + 3, 1140)
+                time.sleep(0.026)
+                self.click.position(round(1.5 * x), 1140)
+                if stage == "held":
+                    self.wait(
+                        lambda: self.state()["icons"][index] == [hold, False, False], 4
+                    )
+                    time.sleep(0.25)
+                else:
+                    time.sleep(0.29 if stage == "early" else 0.024)
+                self.click.state(1)
+                time.sleep(0.025)
+                self.click.state(0)
+                self.wait(lambda: self.state()[target], 2)
+                time.sleep(0.34)
+                samples = json.loads(self.s.shell_call("takePoses"))
+                poses = [row[index + 1] for row in samples if row[0] > 0]
+                print("POSE", target, stage, poses, flush=True)
+                assert len(poses) > 1 and samples[-1][0] == 0, samples
+                assert len(set(poses)) == 1, samples
+                if stage == "early":
+                    assert 0 < poses[0] < hold, samples
+                else:
+                    assert poses[0] == (hold if stage == "held" else 0), samples
+                assert self.state()["icons"][index] == rest
+                self.key("Escape")
+                self.wait(lambda: not self.state()[target], 3)
+                time.sleep(0.52)
+                returned = self.state()
+                assert returned["icons"][index] == rest, returned
+                if target == "arlo":
+                    assert returned["heading"] == "Notes", returned
+        print(
+            "PASS first to last visible pose, hidden reset and stationary return",
+            flush=True,
+        )
+        self.click.position(220, 700)
 
     def exercise(self):
         s = self.s
@@ -273,6 +337,16 @@ class View:
         self.wait(lambda: not self.state()["picker"], 3)
         self.press(640, 420)
         self.wait(lambda: self.state()["heading"] == "Notes", 3)
+        # Make a newer focus choice immediately after dismissing Arlo.
+        self.press(466, 762)
+        self.wait(lambda: self.state()["arlo"], 3)
+        self.key("Escape", 0, 0.033)
+        self.press(80, 510)
+        self.wait(lambda: not self.state()["heading"], 3)
+        time.sleep(0.3)
+        assert not self.state()["heading"]
+        self.press(640, 420)
+        self.wait(lambda: self.state()["heading"] == "Notes", 3)
         profile = Path.home() / "firefox-test"
         profile.mkdir()
         (profile / "user.js").write_text(
@@ -299,3 +373,4 @@ class View:
             "PASS wallpaper reset, refocus, display-only application switch and close",
             flush=True,
         )
+        self.check_poses()

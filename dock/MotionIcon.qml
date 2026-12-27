@@ -5,7 +5,9 @@ Item {
     id: icon
     required property var spec
     required property bool hovered
-    required property bool eligible
+    enum Presentation { Hidden, Outgoing, Interactive }
+    required property int presentation
+    readonly property bool eligible: presentation === MotionIcon.Interactive
     required property bool reduced
     // The generated map stays untouched. KWin sets its agreed timing here.
     property int dwellMs: spec.intentMs
@@ -28,11 +30,18 @@ Item {
     enabled: false
     clip: true
 
-    function cancel(): void {
+    function freeze(): void {
         intent.stop();
         play.stop();
-        phase = 0;
         suppressed = hovered;
+    }
+    function cancel(): void {
+        freeze();
+        phase = 0;
+    }
+    function release(): void {
+        freeze();
+        if (phase > 0) seek(false);
     }
     function seek(forward: bool): void {
         play.stop();
@@ -56,7 +65,13 @@ Item {
         else seek(hovered);
     }
     onHoveredChanged: updateHover()
-    onEligibleChanged: if (!eligible) cancel()
+    // Losing input and losing the last visible pixel are different events.
+    // On an interrupted exit, unwind directly from the frozen pose.
+    onPresentationChanged: {
+        if (presentation === MotionIcon.Hidden) cancel();
+        else if (presentation === MotionIcon.Outgoing) freeze();
+        else release();
+    }
     onReadyChanged: {
         if (ready) updateHover();
         else cancel();

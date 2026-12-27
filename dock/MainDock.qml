@@ -125,10 +125,16 @@ Item {
             onMoveFocus: step => buttons.itemAt((index + step + buttons.count) % buttons.count)
                 .forceActiveFocus(step > 0 ? Qt.TabFocusReason : Qt.BacktabFocusReason)
             onClicked: {
-                if (motion?.hovered) dock.activatedAt = dock.cursor;
-                motion?.cancel();
+                // The latest hover sample can lag the press by a few pixels
+                // when KWin coalesces motion. Anchor to the actual click.
+                const point = !motion ? null : hovered && !visualFocus
+                    ? Qt.point(x + pressX, y + pressY)
+                    : motion.hovered ? Qt.point(dock.cursor.x, dock.cursor.y) : null;
                 if (blocked) feedback.restart();
                 else dock.dockState.activate(modelData.id);
+                if (point) dock.activatedAt = point;
+                // Settings keeps Main visible behind its menu.
+                if (motion?.eligible) motion.release();
             }
 
             background: Item { visible: false }
@@ -163,7 +169,9 @@ Item {
                         returnStepMs: button.modelData.id === "settings" ? 200 / last : spec.exitStepMs
                         hovered: !dock.stationary && dock.cursor.x >= button.x && dock.cursor.x < button.x + button.width
                             && dock.cursor.y >= 0 && dock.cursor.y < button.height
-                        eligible: button.enabled && button.visible && !button.blocked && !!button.Window.window?.visible
+                        presentation: !button.visible || !button.Window.window?.visible || button.blocked
+                            ? MotionIcon.Hidden : dock.enabled ? MotionIcon.Interactive
+                            : dock.opacity > 0 ? MotionIcon.Outgoing : MotionIcon.Hidden
                         reduced: dock.dockState.reducedMotion
                         Connections {
                             target: dock.dockState.navigation
