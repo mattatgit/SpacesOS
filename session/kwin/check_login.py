@@ -30,6 +30,10 @@ STUDIES.update(
     )
 )
 
+STUDIES.update(
+    dict.fromkeys(("--cursors", "--cursors-100", "--cursors-125"), "check_cursors")
+)
+
 SHADOWS = ("--shadows", "--shadow-uniform", "--shadow-before")
 STUDIES.update(dict.fromkeys(SHADOWS, "check_shadows"))
 

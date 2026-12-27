@@ -10,7 +10,7 @@ The shared corrections are in #60 on #57. KWin builds on #58 with those correcti
 - The bridge's 35 ms job captures the original desktop and window objects. New focus, changed topology, wallpaper clicks and newer actions cancel it. The timer test fires the callback even after cancellation. An intervening dialog, popup, unrelated window or changed destination must win. Transient surfaces return keyboard input to the existing editor.
 - The scale effect also animated managed layer surfaces. With this effect on, the right edge of Quick Settings moved from 604 to 631 in the half-logical-width sample. The shelf moved from 622 to 631. With it off, the first visible and final bounds were identical at 150%. In logical units the controls began at (1032, 64) and measured 232 × 264. Files began at (856, 64) and measured 408 × 508. The second controls fade is off under KWin. Normal moves and edge resizes remain native. The change also removes the default app-opening zoom.
 - [Lighter](MATERIALS.md) sets dock opacity to 14% and dark/light bars to 59% and 60%. The thin edge is unchanged. Compare the text on the light and dark extremes and on a moving colour field. Quick Settings and Files use their own editable surfaces, rounded blur regions and solid fallback fills. The Arlo row gaps stay clear. Review contrast at physical brightness and check the light shelf at small sizes.
-- Pango resolved a Notes text run to Inter Tight. The private cursor theme substitutes the arrow only for grabbing. The folded header loses the extra bottom edge. Pointer clicks no longer focus the Fold button and Tab can still reach it.
+- Pango resolved a Notes text run to Inter Tight. The private cursor theme retains the arrow for grabbing and supplies four double-headed resize shapes. The folded header loses the extra bottom edge. Pointer clicks no longer focus the Fold button and Tab can still reach it.
 - Everyday checks covered a delayed control, Escape, grid gaps and outer margins, a file drag released outside its tile and whole-image fit with 24 px margins. Automatic routes recheck cancellation after reads. Manual writes share the single queue with the automatic route. #35 and #56 retain wider Files and design work.
 
 ## Login boundary
@@ -22,6 +22,12 @@ The opt-in module adds a separately named GDM entry, an emergency command, the p
 - **Apps.** Real Home is the only supported destination. The shell does not create a shared desktop or reuse the study broker. Before launch, recheck the current compositor PID, desktop count, desktop UUID and lock state. Revalidate the catalogue generation and desktop file. ChatGPT uses the installed command and original profile. A running single-instance app manages its own activation. Existing windows, helpers, dialogs and documents retain native ownership, headers and placement. The shell never adopts them for Quit or menu actions by name, title or app ID. There is no inferred per-document activation or running mark. Cross-Space real apps, generic Fold and global app menus remain unavailable. On topology change the guard requests a lock. Loss of the original destination blocks launches without moving or closing documents. Do not force a new Space to claim them.
 - **Services and privacy.** Use the authenticated user bus and existing keyring, update the activation environment for the new display, start the policy agent and let Quickshell own the desktop notification service. The private Home shelf and its closed view share one set of cards. With focus in the Sidebar, press F6 for the newest notification, Tab to its actions and Space to invoke one. Chat and Files share a 36 px, 100 ms ease-out slide and fade. Reduce Motion switches both immediately. Closing the Sidebar keeps drafts and transfers in memory. Mako stays with labwc. Keep the GTK file picker. Disable screen sharing, screenshot, input capture and remote desktop portals for SpacesKWin. Refuse a loaded screenshot, screencast or EIS plugin. The [F11 capture path](SCREENSHOTS.md) uses a separate compositor input filter with no application capture method. Disposable tests capture only synthetic content. Clipboard contents can travel between Home applications. This is not application sandboxing. No physical external display, hotplug or transition-frame confidentiality guarantee has been established. Start on the internal panel with external displays disconnected. A display change requests lock and suppresses personal surfaces on multiple outputs.
 - **Input.** Request 150% and verify it before Home. Clickfinger uses a physical one-finger click anywhere and a physical two-finger secondary click. The existing Trackpad setting controls tapping at the next sign-in. KWin supplies the window behaviour. Test keyboard shortcuts, pointer return and physical device behaviour.
+
+## Resize cursor trial
+
+The private Adwaita overlay maps opposite sides and corners to the [four original arrows](../../design/cursors/resize-01/README.md). The build renders the full SVG canvas at 24, 30, 36 and 48 pixels with a centred hotspot at each size. It leaves input regions, normal pointing, move, grabbing and splitter behaviour unchanged. Reverting the cursor commit restores the previous overlay independently of the Notes controls.
+
+The isolated check uses the parent display to capture the actual cursor entering, dragging, releasing and leaving each edge. It starts one logical pixel outside the frame, records KWin’s frame and pointer positions, and verifies that the moving edge follows the pointer. The 150% check covers light and dark Notes and samples a KWin-decorated window. The other scales sample each orientation. A client that supplies its own cursor pixels can override theme artwork.
 
 ## Reproduce in isolation
 
@@ -52,6 +58,10 @@ SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --notes-focus "$checks/note
 # Separate composited captures. Live output changes can lock the virtual seat,
 # so the last test measures the same GTK process without bypassing that lock.
 for mode in notes-100 notes-125 notes-150 notes-switch; do
+    "$login/libexec/check-kwin-login" "--$mode" "$checks/$mode"
+done
+# Native cursor captures and frame measurements on the private display.
+for mode in cursors cursors-100 cursors-125; do
     "$login/libexec/check-kwin-login" "--$mode" "$checks/$mode"
 done
 node session/kwin/test_home.js
