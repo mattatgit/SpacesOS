@@ -19,6 +19,7 @@ class View(check_interactions.View):
                 stripActive:strip.contentItem.Window.active, dockKeyCount:desktop.dockKeyCount,
                 navigating:desktop.toolsNavigating, editing:dock.editingTools, step:dock.stepping,
                 keyboardItem:dock.currentDock.keyboardItem ?? "",
+                settings:bar.showingSettings, proceed:confirmation.confirming, confirmed:confirmation.simulated,
                 heading:bar.appHeading, menu:bar.showingMenu, managing:bar.managing,
                 safe:desktop.loginFocus.safe, ids:desktop.loginFocus.ids,
                 picker:desktop.spacesOpen, arlo:desktop.arloOpen, tools:desktop.toolsOpen, live:desktop.library.live,
@@ -87,6 +88,8 @@ class View(check_interactions.View):
                 desktop.poses = [];
                 return result;
             }
+            function logoutCard(): void { confirmation.request("logout"); }
+            function poweroffCard(): void { confirmation.request("poweroff"); }
             function restartCard(): void { confirmation.request("reboot"); }
         """)
         # Keep real account artwork out of disposable recordings.
@@ -296,6 +299,11 @@ class View(check_interactions.View):
         self.type_text("hello")
         self.wait(lambda: self.proof.exists() and self.proof.read_text() == "hello", 3)
         self.capture("notes")
+        if os.getenv("SPACES_UI_TEST") == "--access":
+            from check_access import exercise
+
+            exercise(self)
+            return
         if os.getenv("SPACES_UI_TEST") == "--tools":
             self.check_tools()
             return

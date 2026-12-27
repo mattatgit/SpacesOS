@@ -498,6 +498,7 @@ if __name__ == "__main__":
         check()
     elif len(sys.argv) == 3 and sys.argv[1] in (
         *STUDIES,
+        "--access",
         "--tools",
         "--ui",
         "--notices",
