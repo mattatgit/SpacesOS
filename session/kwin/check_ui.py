@@ -2,6 +2,7 @@
 
 import json
 import os
+import signal
 from pathlib import Path
 import subprocess as sp
 import sys
@@ -78,8 +79,26 @@ class View:
                 heading:bar.appHeading, menu:bar.showingMenu, managing:bar.managing,
                 safe:desktop.loginFocus.safe, ids:desktop.loginFocus.ids,
                 picker:desktop.spacesOpen, arlo:desktop.arloOpen, live:desktop.library.live,
-                sidebar:desktop.sidebarOpen, prompt:confirmation.opened
+                sidebar:desktop.sidebarOpen, prompt:confirmation.opened, notices:sidebar.outstanding,
+                draft:composer(false), cardHeight:sidebar.alertHeight
             }); }
+            function composer(focusIt: bool): string {
+                function findDraft(root) {
+                    if (root.placeholderText === "Message My Devices") return root;
+                    for (const item of root.children) {
+                        const found = findDraft(item);
+                        if (found) return found;
+                    }
+                    return null;
+                }
+                const draft = findDraft(sidebar);
+                if (focusIt && draft) draft.forceActiveFocus();
+                return draft?.text ?? "";
+            }
+            function startTyping(): void { composer(true); }
+            function conceal(): void { desktop.loginFocus.safe=false; }
+            function reveal(): void { desktop.loginFocus.safe=true; }
+            function day(): void { desktop.library.appearance="light"; desktop.reducedMotion=true; }
             function restartCard(): void { confirmation.request("reboot"); }
         """)
         # Never wire any power operation in this test copy.
@@ -128,6 +147,26 @@ class View:
         time.sleep(0.7)
         print("UI", self.state(), flush=True)
         assert self.state()["safe"] and self.state()["live"]
+        if os.getenv("SPACES_RECORD_UI") == "1":
+            video = sp.Popen(
+                [
+                    "wf-recorder",
+                    "-c",
+                    "libx264",
+                    "-p",
+                    "preset=ultrafast",
+                    "-f",
+                    str(self.out / "preview.mkv"),
+                ],
+                env=self.outer,
+            )
+
+            def finish_recording():
+                if video.poll() is None:
+                    video.send_signal(signal.SIGINT)
+                    video.wait(timeout=8)
+
+            s.stack.callback(finish_recording)
         s.start(["gjs", self.notes])
         time.sleep(0.8)
         print("FOCUS", self.state(), flush=True)
@@ -135,6 +174,11 @@ class View:
         self.type_text("hello")
         self.wait(lambda: self.proof.exists() and self.proof.read_text() == "hello", 3)
         self.capture("notes")
+        if os.getenv("SPACES_NOTICE_TEST"):
+            from check_notices import exercise
+
+            exercise(self)
+            return
         self.press(1180, 24)
         self.capture("status")
         print("STATUS", self.state(), flush=True)
@@ -201,9 +245,10 @@ class View:
         const win=new Gtk.Window({title:"Document title must never appear in the bar"});
         win.show_all(); Gtk.main();
         """,
-            ],env=s.env
+            ],
+            env=s.env,
         )
-        s.stack.callback(login.stop,app)
+        s.stack.callback(login.stop, app)
         self.wait(lambda: self.state()["heading"] == "Firefox", 5)
         self.capture("firefox")
         login.stop(app)

@@ -131,6 +131,7 @@ ShellRoot {
             id: bar
             anchors.fill: parent
             desktop: desktop; applicationMenu: appMenu
+            notificationCount: sidebar.outstanding
             onFocusDock: dock.focusMain()
             onShowOverview: desktop.showOverview()
             onConfirmSession: command => confirmation.request(command)
@@ -249,13 +250,14 @@ ShellRoot {
         }
         BackgroundEffect.blurRegion: desktop.materials?.live ? panelGlass : null
         mask: Region {
+            Region { width: shelf.sample ? 0 : shelf.width; height: sidebar.alertHeight }
             Region { item: shelf.sample ? samples.chat : sidebar.chatTarget }
             Region { item: shelf.sample ? samples.files : sidebar.filesTarget }
         }
         exclusionMode: ExclusionMode.Ignore
         visible: layers.online && (desktop.sidebarOpen || (!sample && sidebar.showing))
         WlrLayershell.namespace: "spaces-sidebar"
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+        WlrLayershell.keyboardFocus: desktop.sidebarOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
         color: "transparent"
         SpaceSidebar { id: sidebar; visible: !shelf.sample; anchors.fill: parent; desktop: desktop }
         MaterialPanels { id: samples; visible: shelf.sample; anchors.fill: parent; studio: desktop.library }

@@ -177,6 +177,7 @@ Rectangle {
         }
         property bool followTail: true
         onMovementEnded: followTail = atYEnd
+        onHeightChanged: if (followTail && height > 0) Qt.callLater(() => history.positionViewAtEnd())
         onCountChanged: if (followTail) Qt.callLater(() => history.positionViewAtEnd())
     }
 

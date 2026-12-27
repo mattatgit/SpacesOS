@@ -7,6 +7,7 @@ Rectangle {
     id: bar
     required property DesktopState desktop
     property var applicationMenu: null
+    property int notificationCount: 0
     readonly property string appHeading: desktop.kwinLogin ? desktop.loginFocus.heading : applicationMenu?.identity ?? ""
     readonly property bool managing: spaceStatus.managing
     readonly property bool showingMenu: systemMenu.visible
@@ -457,11 +458,23 @@ Rectangle {
         BarButton {
             width: 32
             objectName: "sidebarToggle"
-            Accessible.name: qsTr("Toggle Sidebar")
+            Accessible.name: bar.notificationCount ? qsTr("Toggle Sidebar · %1 notifications").arg(bar.notificationCount) : qsTr("Toggle Sidebar")
             checked: bar.desktop.sidebarOpen
             enabled: bar.desktop.navigation.inside
             contentItem: Item {
                 Glyph { width: 16; height: 16; mirror: true; source: "assets/menu-sidebar.svg" }
+                Rectangle {
+                    visible: bar.notificationCount > 0
+                    anchors.right: parent.right; anchors.rightMargin: -7
+                    y: -1; width: Math.max(15, number.implicitWidth + 6); height: 15; radius: 8
+                    color: "#5b42dd"
+                    Text {
+                        id: number
+                        anchors.centerIn: parent
+                        font.family: bar.desktop.fontFamily; font.pixelSize: 10; font.weight: Font.DemiBold
+                        color: "white"; text: bar.notificationCount > 99 ? "99+" : bar.notificationCount
+                    }
+                }
             }
             onActivated: bar.desktop.sidebarOpen = !bar.desktop.sidebarOpen
         }

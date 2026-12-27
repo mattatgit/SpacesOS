@@ -418,7 +418,7 @@ class Session:
             self.env,
         )
         self.start([self.env["SPACES_POLKIT_AGENT"]])
-        self.start(["mako"])
+        # The login shell owns the notification bus name. No second renderer.
 
     def run(self):
         cfg = Path(self.env.get("XDG_CONFIG_HOME") or Path.home() / ".config")
