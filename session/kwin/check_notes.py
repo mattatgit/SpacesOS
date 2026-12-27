@@ -116,6 +116,9 @@ Gtk.main();""".replace("EXAMPLE", example),
             def snap(name):
                 v.capture(style + "-" + name)
 
+            # Close on the previous pair leaves the pointer over the next
+            # inactive Close target. Capture rest and hover separately.
+            self.point(1140, 660)
             a = self.start(style, "paper")
             b = self.start(style, "studio")
             self.place(b, 232, 272)
@@ -181,7 +184,12 @@ Gtk.main();""".replace("EXAMPLE", example),
             snap("focus")
             v.key("Tab")
             snap("focus-expand")
+            v.key("Space")
+            v.wait(lambda: self.window(a)["fullscreen"], 3)
             v.key("Ctrl+Tab")
+            v.key("Space")
+            v.wait(lambda: not self.window(a)["fullscreen"], 3)
+            time.sleep(0.35)
             v.press(588, 162)
             v.wait(lambda: self.window(a)["fullscreen"], 3)
             time.sleep(0.5)
