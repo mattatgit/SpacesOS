@@ -1,6 +1,41 @@
 {
   "nodes": {
+    "moyo": {
+      "inputs": {
+        "nixpkgs": "nixpkgs"
+      },
+      "locked": {
+        "lastModified": 1798380192,
+        "narHash": "sha256-oJz5Gz8nP4puoqY0FQWWDKVcMNnrNh1PqeVN1RGS7Kc=",
+        "owner": "mattatgit",
+        "repo": "Moyo",
+        "rev": "7b3eef2e8a4dff322f90549d9bdfc73c16000f5a",
+        "type": "github"
+      },
+      "original": {
+        "owner": "mattatgit",
+        "repo": "Moyo",
+        "rev": "7b3eef2e8a4dff322f90549d9bdfc73c16000f5a",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
+      "locked": {
+        "lastModified": 1796214477,
+        "narHash": "sha256-3bA0YD6HvigPzB3zsjIM2Q7KxflxFDV/+CqQG3n7F08=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "02c2b5b48355961ddce5bb2b7d5dd1a56449ed65",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-26.05",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "nixpkgs_2": {
       "locked": {
         "lastModified": 1794872590,
         "narHash": "sha256-E+XLAfnC7+bdr4qlEgRv6cdGmiqTU5oeFNKCha7epqQ=",
@@ -18,7 +53,8 @@
     },
     "root": {
       "inputs": {
-        "nixpkgs": "nixpkgs"
+        "moyo": "moyo",
+        "nixpkgs": "nixpkgs_2"
       }
     }
   },

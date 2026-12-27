@@ -20,6 +20,7 @@ kde // {
   '';
   kscreenlocker = locker;
   shadows = import ./shadows { inherit pkgs; };
+  saver = import ./saver { inherit pkgs locker; };
   capture = import ./capture { inherit pkgs; };
   kwin = pkgs.replaceDirectDependencies {
     drv = kde.kwin;

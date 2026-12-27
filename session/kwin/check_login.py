@@ -24,6 +24,20 @@ STUDIES = dict.fromkeys(("--media", "--look", "--scroll"), "check_media")
 
 
 STUDIES["--writing"] = "check_writing"
+SAVERS = (
+    "--saver-frames",
+    "--saver-speed",
+    "--saver",
+    "--saver-lock",
+    "--saver-deadline",
+    "--saver-failure",
+    "--saver-sleep",
+    "--saver-activity",
+    "--saver-power",
+    "--saver-output",
+    "--saver-logout",
+)
+STUDIES.update(dict.fromkeys(SAVERS, "check_saver"))
 
 STUDIES.update(
     dict.fromkeys(
@@ -514,7 +528,11 @@ def check(downloads=False, ui=None, mode="--ui"):
                 ],
                 check=True,
                 env=env,
-                timeout=170 if ui else 55,
+                timeout=390
+                if mode in ("--saver-speed", "--saver-deadline")
+                else 170
+                if ui
+                else 55,
             )
 
 

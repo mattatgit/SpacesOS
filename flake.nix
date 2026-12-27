@@ -3,7 +3,9 @@
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
 
-  outputs = { self, nixpkgs, ... }: {
+  inputs.moyo.url = "github:mattatgit/Moyo/7b3eef2e8a4dff322f90549d9bdfc73c16000f5a";
+
+  outputs = { self, nixpkgs, moyo, ... }: {
     packages.x86_64-linux.lockCheck = import ./session/lock/check.nix { pkgs = nixpkgs.legacyPackages.x86_64-linux; };
     packages.x86_64-linux.lock-preview = (import ./session/lock { pkgs = nixpkgs.legacyPackages.x86_64-linux; }).preview;
     packages.x86_64-linux.session = import ./session/package.nix {
@@ -20,6 +22,7 @@
         pkgs = nixpkgs.legacyPackages.x86_64-linux;
         src = self;
         loginKwin = kde;
+        player = moyo.packages.x86_64-linux.default;
       };
     # An explicit import by Install adds one chooser entry. No desktop,
     # display-manager, autologin, user profile or default-session changes.
