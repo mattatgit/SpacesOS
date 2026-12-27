@@ -135,6 +135,10 @@ class View(check_interactions.View):
         )
         self.notes = Path.home() / "test.js"
         self.notes.write_text(editor)
+        if os.getenv("SPACES_UI_TEST") == "--home":
+            from check_home import Home
+
+            self.home = Home(self, desktop)
 
     def state(self):
         return json.loads(self.s.shell_call("inspectUi"))
@@ -206,8 +210,21 @@ class View(check_interactions.View):
             )
             assert not state["stripActive"] and state["dockKeyCount"] == before
         self.capture("tools-return")
-        self.press(644, 762)
+        from check_windows import query
+
+        # Confirm the guest compositor received real pointer travel from
+        # the drag endpoint before pressing once. Never retry a click.
+        for step in range(1, 9):
+            self.click.position(round((x + 28 + (644 - x - 28) * step / 8) * 1.5), 1143)
+            time.sleep(0.024)
+        point = query(self, "return [workspace.cursorPos.x,workspace.cursorPos.y];")
+        print("TOOLS pre-click", point, flush=True)
+        assert abs(point[0] - 644) <= 2 and abs(point[1] - 762) <= 2, point
+        self.click.state(1)
+        time.sleep(0.1)
+        self.click.state(0)
         self.wait(lambda: self.state()["navigating"], 3)
+        assert not self.state()["picker"]
         self.press(80, 510)
         self.key("Escape", 0, 0.033)
         self.wait(lambda: not self.state()["heading"], 3)
@@ -291,6 +308,9 @@ class View(check_interactions.View):
         assert self.state()["safe"] and self.state()["live"]
         if os.getenv("SPACES_UI_TEST") == "--wormhole":
             self.receiver.exercise()
+            return
+        if os.getenv("SPACES_UI_TEST") == "--home":
+            self.home.exercise()
             return
         s.start(["gjs", self.notes])
         time.sleep(0.8)

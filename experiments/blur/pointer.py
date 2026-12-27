@@ -139,11 +139,11 @@ def virtual_pointer(folder, display):
         packet(6, 1, pack(now(), x, y, 1920, 1200))
         packet(6, 4)
 
-    def click(x, y, move=None):
+    def click(x, y, move=None, button=272):
         position(x, y)
         time.sleep(0.15)
         for state in (1, 0):
-            packet(6, 2, pack(now(), 272, state))
+            packet(6, 2, pack(now(), button, state))
             packet(6, 4)
             time.sleep(0.1)
             if state and move:

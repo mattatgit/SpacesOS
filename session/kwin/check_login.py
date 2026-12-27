@@ -476,7 +476,7 @@ def check(downloads=False, ui=None, mode="--ui"):
                 [
                     *(
                         ["unshare", "--user", "--map-current-user", "--net", "--"]
-                        if mode == "--wormhole"
+                        if mode in ("--wormhole", "--home")
                         else []
                     ),
                     "dbus-run-session",
@@ -499,6 +499,7 @@ if __name__ == "__main__":
     elif len(sys.argv) == 3 and sys.argv[1] in (
         *STUDIES,
         "--access",
+        "--home",
         "--tools",
         "--ui",
         "--notices",

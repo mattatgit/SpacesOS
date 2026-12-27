@@ -50,7 +50,8 @@ def exercise(v):
         v.type_text("x")
         expected += "x"
         v.wait(lambda: v.proof.read_text() == expected, 3)
-    print("PASS Settings routes and immediate typing", flush=True)
+    if not baseline:
+        print("PASS Settings routes and immediate typing", flush=True)
     for i, name in enumerate(("logout", "restart", "poweroff")):
 
         def show():
