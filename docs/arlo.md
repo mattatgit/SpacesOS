@@ -1,5 +1,23 @@
 # Arlo in Spaces
 
+## Offline controls in Spaces · KWin
+
+In an unlocked Home, open Arlo and ask **What can you change?** Availability comes from the current catalogue, session and service readings. Use one request at a time. Local conversations stay on the device. History also holds drafts, outcomes and cancelled requests.
+
+| Control | What to try | Boundary |
+| --- | --- | --- |
+| Home → Tools | “Add Firefox to my Home dock”, “Put Inkpad before Firefox”, “Unpin Firefox from Tools” | Edits the saved shortcut order only. It never starts or quits an app. Choose a number for duplicate names. |
+| Dock size | “Make the dock 72 pixels high” | 56 or 64–80 px, with stale divider edits rejected. |
+| Clock and animation | “Use a 24-hour clock”, “Reduce motion”, “Restore motion” | An explicit session override takes priority. |
+| Volume | “Set volume to 35%” | 0–100% on the current default sink. Mute stays as it was. |
+| Panel backlight | “Make the display a little brighter” | 1–100%. Small steps change the level by five percentage points, bounded at each end. |
+| Quick Settings | “Open Wi-Fi settings”, “Open sound settings”, “Open Bluetooth settings”, “Open Quick Settings” | Opens the native panel and hands over the keyboard. Wi-Fi can stay off. No radio, discovery, network or pairing action. Escape dismisses the panel. |
+| Direct controls only | Mute, output selection, network and device management, trackpad, material editing, file and application actions | Use the relevant controls yourself. Arlo has no route to authentication, lock policy, power, session commands, advanced display settings or other Spaces in this login. |
+
+“Undo that” restores an eligible change in this conversation. Direct pin edits also support “Undo Tools”. Sound and brightness use the same readers and bounded setters as the sliders. Arlo reports the service reading, which can differ from the requested percentage. Undo checks the saved level and output before writing. Device changes, unavailable services and stale selections require a fresh request. No opaque device names are kept in activity.
+
+[Run the disposable KWin checks](../session/kwin/LOGIN.md#reproduce-in-isolation) with `--arlo` to type into the compact composer. This uses the packaged Qwen model, temporary application entries and simulated levels and radios. No physical device is adjusted.
+
 ## Edit Home → Tools
 
 Open **Tools → Apps**. Drag an installed app from the grid or list towards the bottom of the screen. The Tools dock appears above Apps. Release in the gap to pin the app and return to Tools. Drag an existing pin horizontally to move it, or onto the highlighted Bin to remove just its shortcut. Press Escape or release outside a target to cancel. Ctrl+Z with Tools focused or “Undo Tools” in local Arlo restores the previous order. Removing a shortcut leaves open windows and their files alone.
@@ -14,7 +32,7 @@ In Home, click Arlo to open a new local conversation. Try these requests one at 
 
 The shell provides eligible desktop IDs and display names from the same installed catalogue used by Apps. Dragging and Arlo share one saved Home order and one previous layout. Unavailable pins retain their positions. An empty layout stays empty, and dropping an existing app moves its pin. Activity Undo checks the revision for that specific setting. Changing the clock or dock height leaves the layout Undo available.
 
-In the everyday login, ask “How long before my screen locks?” or “Lock my screen after 30 minutes of inactivity.” A longer delay needs confirmation, even when restoring an earlier value. “Keep my screen awake for the next hour” requests display power only. “Cancel keep awake” stops it. Locking ends the request. “Lock my screen now” uses the existing [session lock](lock-screen.md). Enter passwords only on the lock screen. Preview and nested desktops have no lock control.
+In the labwc login only, ask “How long before my screen locks?” or “Lock my screen after 30 minutes of inactivity.” A longer delay needs confirmation, even when restoring an earlier value. “Keep my screen awake for the next hour” requests display power only. “Cancel keep awake” stops it. Locking ends the request. “Lock my screen now” uses the existing [session lock](lock-screen.md). Enter passwords only on the lock screen. Preview and nested desktops have no lock control.
 
 ## Chat in Home
 
@@ -44,9 +62,9 @@ A divider drag operates on the same setting. The authored sizes are 56, 64 and 8
 
 ## Scope and persistence
 
-Arlo operates from Home. Dock height belongs to the personal shell and applies across Spaces. When the compositor leaves Home, the shell immediately hides Arlo and its history. A request already accepted in Home can finish against its original permission. Reopen Arlo in Home to see its result. Other Spaces get the resulting dock height.
+Arlo operates from Home. Dock height belongs to the personal shell and applies across Spaces. When the compositor leaves Home, the shell immediately hides Arlo and its history. Leaving Home or changing conversations cancels unfinished local inference. Dismissing the compact composer in KWin also cancels unfinished local inference. Confirmed changes persist.
 
-The shell launches a private standard-input/output service. It supplies the confirmed context on this channel, separately from the model's output. The Python service validates operations and parameters, records the initiating context and resource, and compares preference revisions before committing. The service handles explicit Tools, clock and screen requests with bounded phrase matching. The local model remains limited to dock height. Only a direct local request can call the lock supervisor. The inference worker receives a bounded conversation excerpt and current height. It has no tools, shell commands, filesystem API or Matrix access.
+The shell launches a private standard-input/output service. It supplies the confirmed context on this channel, separately from the model's output. The Python service validates operations and parameters, records the initiating context and resource, and compares preference revisions before committing. The service handles explicit Tools, clock and screen requests with bounded phrase matching. Qwen proposes a single typed operation. The service checks the request wording, exact arguments, current Home, conversation, preference revisions, installed catalogue generation and applicable capability before dispatch. Only the direct labwc shortcuts can call the lock supervisor. The inference worker receives a bounded conversation excerpt and current height. It has no tools, shell commands, filesystem API or Matrix access.
 
 SQLite keeps the Tools and clock revisions alongside activity without changing legacy height records. The lock supervisor owns its own timeout file and checks the expected version before applying a change. A shell restart recovers completed records, conversations, drafts and height. Pending work from an exited process becomes **Interrupted** and requires an explicit retry. A cancellation committed before the result prevents a late model response from applying anything. The service uses the user's private state directory at `$XDG_STATE_HOME/SpacesOS/arlo` (normally `~/.local/state/SpacesOS/arlo`). GNOME stores the test desktop’s corresponding files under its persistent test home. The developer option `nested --disposable` uses a temporary home. [Test profiles](desktop-shell.md).
 
@@ -65,6 +83,7 @@ Develop from GNOME with `scripts/spaces-session nested`. The following commands 
 ```sh
 nix --extra-experimental-features 'nix-command flakes' develop --command python3 -B arlo/test_settings.py
 nix --extra-experimental-features 'nix-command flakes' develop --command python3 -B arlo/test_service.py
+nix --extra-experimental-features 'nix-command flakes' develop --command python3 -B -m unittest discover -s arlo -p test_native.py
 nix --extra-experimental-features 'nix-command flakes' develop --command python3 -B arlo/test_live.py
 nix --extra-experimental-features 'nix-command flakes' build .#session
 ./result/bin/spaces-session nested --disposable

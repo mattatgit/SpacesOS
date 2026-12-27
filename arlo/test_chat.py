@@ -90,7 +90,7 @@ class Chat(unittest.TestCase):
 
     def test_interrupt_and_migration(self):
         task = self.store.begin(1, "size")[0]
-        self.s.finish(task, dict(op="set", height=80), "")
+        self.store.finish(task, dict(op="set", height=80))
         self.send("draft", text="before")
         self.store.db.executescript("""DROP TABLE messages;
             ALTER TABLE threads DROP COLUMN account;

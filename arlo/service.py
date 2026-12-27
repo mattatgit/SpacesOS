@@ -10,9 +10,11 @@ import sqlite3
 import sys
 import threading
 
+import intent
+from native import LEVELS, PAGES, for_login
 from provider import local_operation, propose
 from settings import Settings
-from store import Store, TOOLS
+from store import SCOPE, Store, TOOLS
 from tools import Catalogue
 
 
@@ -28,6 +30,7 @@ class Service:
             "SELECT thread FROM selection WHERE id=1"
         ).fetchone()[0]
         self.workers = {}
+        self.local_jobs = {}
         self.account = chatgpt.Account(store.directory)
         self.connecting = False
         self.notice = ""
@@ -46,6 +49,10 @@ class Service:
                 registered=bool(self.account.registration),
                 matching=self.store.account(self.thread) == self.account.key,
             )
+        if self.home and self.settings.navigation and not error:
+            task, page = self.settings.navigation
+            data.update(navigate=page, navigationTask=task)
+        self.settings.navigation = None
         print(
             json.dumps(dict(data, epoch=self.epoch, serial=self.serial, error=error)),
             flush=True,
@@ -151,13 +158,69 @@ class Service:
             )
             self.events.put(("result", (task, None, message)))
 
+    def revision(self):
+        cat = self.settings.catalogue
+        controls = tuple(
+            map(
+                tuple,
+                self.store.db.execute(
+                    "SELECT scope,revision FROM controls ORDER BY scope"
+                ),
+            )
+        )
+        return (
+            self.epoch,
+            self.thread,
+            self.store.preference()["revision"],
+            controls,
+            cat.generation if cat else None,
+        )
+
+    def interrupt(self):
+        # Never cancel a ChatGPT stream when hiding the local composer.
+        for task in self.local_jobs:
+            self.workers[task].set()
+            self.store.db.execute(
+                "UPDATE tasks SET state='cancelled',result='Cancelled before applying a change.' WHERE id=? AND owner=? AND state='working'",
+                (task, self.store.owner),
+            )
+        self.settings.pending = None
+
     def finish(self, task, operation, error):
         self.workers.pop(task, None)
+        pending = self.local_jobs.pop(task, None)
         try:
             with self.store.transaction():
+                row = self.store.db.execute(
+                    "SELECT * FROM tasks WHERE id=? AND owner=? AND state='working'",
+                    (task, self.store.owner),
+                ).fetchone()
+                if not row or row["scope"] == "chat":
+                    return
                 if error:
                     raise ValueError(error)
-                self.store.finish(task, operation)
+                if (
+                    not self.home
+                    or row["thread"] != self.thread
+                    or not pending
+                    or pending[0] != self.revision()
+                ):
+                    raise ValueError("Home, your apps or settings changed. Ask again.")
+                if self.settings.native:
+                    self.settings.native.check()
+                command = intent.validate(row["request"], operation, pending[1])
+                self.store.db.execute(
+                    "UPDATE tasks SET model=(SELECT model FROM messages WHERE task=? AND author='arlo') WHERE id=?",
+                    (task, task),
+                )
+                if command is None:
+                    self.store.finish(task, operation)
+                else:
+                    if command[0] in LEVELS:
+                        if pending[2] is None:
+                            raise ValueError("That control is unavailable here.")
+                        command += (pending[2],)
+                    self.settings.dispatch(task, self.thread, command, inferred=True)
         except ValueError as exc:
             with self.store.transaction():
                 self.store.db.execute(
@@ -171,7 +234,8 @@ class Service:
         self.serial = msg.get("serial", 0)
         op = msg.get("action")
         if op == "context":
-            self.settings.pending = None
+            self.interrupt()
+            self.settings.native = for_login() if msg.get("kwin") is True else None
             self.settings.catalogue = None
             self.settings.allow_display = msg.get("login") is True
             self.home = msg.get("space") == "home"
@@ -183,6 +247,27 @@ class Service:
             return
         if not self.home or msg.get("epoch") != self.epoch:
             raise ValueError("Arlo is available in Home.")
+        if op == "dismiss":
+            self.interrupt()
+            return
+        if op == "navigated":
+            page = msg.get("page")
+            if page not in PAGES or not self.settings.native:
+                raise ValueError("Unknown page.")
+            self.store.db.execute(
+                """UPDATE tasks SET result=? WHERE id=? AND owner=? AND thread=?
+                AND state='completed' AND result=?""",
+                (
+                    f"Opened {PAGES[page]}."
+                    if msg.get("shown") is True
+                    else "That page didn't open. Ask again.",
+                    msg.get("id"),
+                    self.store.owner,
+                    self.thread,
+                    f"Opening {PAGES[page]}…",
+                ),
+            )
+            return
         if op == "catalogue":
             self.settings.catalogue = Catalogue(msg) if msg["generation"] else None
             return
@@ -229,7 +314,7 @@ class Service:
         db = self.store.db
         with self.store.transaction():
             if op in ("new", "open"):
-                self.settings.pending = None
+                self.interrupt()
             if op == "new":
                 cloud = msg.get("cloud", False)
                 if cloud and (not self.account.key or self.connecting):
@@ -268,13 +353,36 @@ class Service:
                     clear_draft=(op == "ask"),
                     retry=msg.get("id") if op == "retry" else None,
                 )
+                if not key and self.settings.native:
+                    self.settings.native.check()
                 operation = None if key else local_operation(request)
                 if operation:
                     self.settings.dispatch(task, self.thread, operation)
                 else:
                     self.settings.pending = None
+                    if not key:
+                        level = None
+                        name = intent.channel(request)
+                        if name and self.settings.native:
+                            try:
+                                level = self.settings.native.read(name)[0]
+                            except ValueError:
+                                pass
+                        prior = db.execute(
+                            "SELECT scope,state FROM tasks WHERE thread=? AND id<? ORDER BY id DESC LIMIT 1",
+                            (self.thread, task),
+                        ).fetchone()
+                        followup = bool(
+                            history
+                            and prior
+                            and prior["scope"] == SCOPE
+                            and prior["state"] == "completed"
+                        )
+                        self.local_jobs[task] = (self.revision(), followup, level)
                     job = task, request, key or height, history
             elif op == "undo":
+                if self.settings.native:
+                    self.settings.native.check()
                 # Keep the actual confirmation visible even after a later read.
                 confirmation, _, _ = self.store.begin(
                     self.thread, "Undo", clear_draft=False

@@ -319,6 +319,12 @@ ShellRoot {
             anchors.top: parent.top; anchors.topMargin: 64
             anchors.right: parent.right; anchors.rightMargin: 16
             sourceComponent: QuickSettings { desktop: quick.owner }
+            onLoaded: {
+                if (!desktop.requestedPage || !desktop.quickOpen) return;
+                item.openFromArlo(desktop.requestedPage.page);
+                desktop.finishPage(item.visible && desktop.quickOpen);
+            }
+            onStatusChanged: if (status === Loader.Error) desktop.finishPage(false)
         }
     }
     Variants {

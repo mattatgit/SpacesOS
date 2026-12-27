@@ -125,6 +125,14 @@ DockState {
     }
     property bool sidebarOpen: false
     property bool quickOpen: false
+    property var requestedPage: null
+    function finishPage(shown: bool): void {
+        if (!requestedPage) return;
+        const route = requestedPage;
+        requestedPage = null;
+        if (arlo.personal) arlo.send("navigated", {id:route.id, page:route.page, shown});
+    }
+    onQuickOpenChanged: if (!quickOpen) finishPage(false)
     readonly property bool simulatedControls: Quickshell.env("SPACES_CONTROLS_FIXTURE") === "1"
     property int sampleVolume: 48
     property bool sampleMuted: false
@@ -175,7 +183,17 @@ DockState {
         ? qsTr("Waiting for the desktop. Select Home to retry.") : qsTr("Switch to Home to use Arlo")
     arlo: ArloController {
         loginSession: desktop.loginSession && !desktop.kwinLogin
-        personal: desktop.personal
+        kwinHome: desktop.kwinLogin
+        personal: desktop.personal && (!desktop.kwinLogin || desktop.loginFocus.safe)
+        onOpenPage: (page, task) => {
+            desktop.requestedPage = {id: task, page};
+            if (!desktop.kwinLogin || !desktop.controlsAvailable || desktop.quickOpen
+                || !desktop.loginFocus.safe || !["audio","wifi","bluetooth","quick"].includes(page)) {
+                desktop.finishPage(false);
+                return;
+            }
+            desktop.toggleControls();
+        }
         onHeightConfirmed: height => desktop.profile = height
     }
     onPersonalChanged: {

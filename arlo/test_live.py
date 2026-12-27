@@ -7,6 +7,7 @@ import queue
 import subprocess
 import sys
 import tempfile
+import time
 import threading
 import unittest
 
@@ -72,6 +73,49 @@ class Client:
 
 
 class LiveModel(unittest.TestCase):
+    def test_variations_on_real_offline_model(self):
+        with tempfile.TemporaryDirectory() as state:
+            client = Client(state)
+            self.addCleanup(client.close)
+            client.send(
+                "catalogue",
+                generation="test",
+                defaults=["ink", "notes"],
+                entries=[
+                    dict(id=key, name=name)
+                    for key, name in (
+                        ("ink", "Inkpad"),
+                        ("notes", "Notes"),
+                        ("firefox", "Firefox"),
+                        ("one", "Calendar"),
+                        ("two", "Calendar"),
+                    )
+                ],
+            )
+
+            def ask(text, reply):
+                start = time.monotonic()
+                result = client.finish("ask", text=text)["tasks"][-1]
+                print(
+                    text,
+                    result["result"][:72],
+                    round(time.monotonic() - start, 1),
+                    flush=True,
+                )
+                self.assertIn(reply, result["result"])
+
+            ask("Could you put Firefox on my Home dock?", "Added Firefox")
+            ask("Place Inkpad ahead of Firefox", "Moved Inkpad")
+            self.assertEqual(client.state["pins"], ["notes", "ink", "firefox"])
+            ask("Reverse my last change", "Restored")
+            self.assertEqual(client.state["pins"], ["ink", "notes", "firefox"])
+            ask("Put Calendar on the dock", "Which app")
+            ask("Put Missing on the dock", "couldn’t find")
+            ask("Dim my screen slightly", "unavailable")
+            ask("Don't touch my dock, set volume to 20 instead", "Which single")
+            self.assertEqual(client.state["pins"], ["ink", "notes", "firefox"])
+            self.assertEqual(client.state["height"], 64)
+
     def test_followup_recovery_retry_scope_and_undo(self):
         with tempfile.TemporaryDirectory() as state:
 
@@ -102,10 +146,12 @@ class LiveModel(unittest.TestCase):
             client.send("ask", text=client.state["draft"])
             client.wait(lambda data: data["tasks"][-1]["state"] == "working")
             self.assertNotIn("tasks", client.context("ithos"))
-            shared = client.wait(lambda data: data["height"] == 64)
-            self.assertNotIn("tasks", shared)
+            self.assertEqual(client.state["height"], 80)
             task = client.context("home")["tasks"][-1]
-            self.assertEqual((task["context"], task["state"]), ("home", "completed"))
+            self.assertEqual((task["context"], task["state"]), ("home", "cancelled"))
+            task = client.finish("ask", text="Make the dock 64 pixels high")["tasks"][
+                -1
+            ]
             read = client.finish("ask", text="What size is it now?")
             self.assertEqual(read["tasks"][-1]["result"], "The dock is 64 px high.")
             client.send("undo", id=task["id"])

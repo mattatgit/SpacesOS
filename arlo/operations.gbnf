@@ -1,2 +1,14 @@
-root ::= "{" ws "\"op\"" ws ":" ws ( "\"" ("read" | "undo" | "unsupported") "\"" | "\"set\"" ws "," ws "\"height\"" ws ":" ws "-"? [0-9]{1,6} ("." [0-9]{1,3})? ) ws "}"
+root ::= "{" ws "\"op\"" ws ":" ws (simple | dock | pin | move | level | page | clock | motion) ws "}"
+simple ::= "\"" ("read" | "undo" | "unsupported" | "help" | "list") "\""
+dock ::= "\"set\"" ws "," ws "\"height\"" ws ":" ws number
+pin ::= ("\"add\"" | "\"remove\"") app
+move ::= "\"move\"" app ws "," ws "\"before\"" ws ":" ws name
+app ::= ws "," ws "\"app\"" ws ":" ws name
+name ::= "\"" [^"\\\n\r\t]{1,64} "\""
+level ::= ("\"volume\"" | "\"brightness\"") value (number | "\"up\"" | "\"down\"")
+page ::= "\"page\"" value "\"" ("quick" | "audio" | "wifi" | "bluetooth") "\""
+clock ::= "\"clock\"" value ("12" | "24")
+motion ::= "\"motion\"" value ("true" | "false")
+value ::= ws "," ws "\"value\"" ws ":" ws
+number ::= "0" | [1-9] [0-9]{0,3}
 ws ::= [ \t]{0,2}
