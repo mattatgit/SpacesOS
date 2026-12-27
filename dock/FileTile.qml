@@ -8,6 +8,17 @@ Item {
     required property bool compact
     required property bool list
     property string collection: files.section
+    property string poster: ""
+    function loadPoster(): void {
+        poster = visible && row?.video ? files.posters.request(row) : "";
+    }
+    Component.onCompleted: loadPoster()
+    onRowChanged: if (files) loadPoster()
+    onVisibleChanged: if (files) loadPoster()
+    Connections {
+        target: tile.files.posters
+        function onReady(key, url) { if (key === tile.row?.poster) tile.poster = url; }
+    }
     property bool keyboard: false
     property color shelfInk: "#171717"
     readonly property bool showStar: hover.hovered || keyboard || star.visualFocus || star.pressed
@@ -40,12 +51,22 @@ Item {
             id: thumbnail
             anchors.verticalCenter: parent.verticalCenter
             x: tile.list ? 12 : (parent.width - width) / 2
-            width: tile.list ? 38 : tile.row.image ? parent.width * 0.88 : parent.width * 0.49
+            width: tile.list ? 38 : (tile.row.image || tile.poster) ? parent.width * 0.88 : parent.width * 0.49
             height: width
-            source: tile.row.image || tile.files.artwork(tile.row)
+            source: tile.poster || tile.row.image || tile.files.artwork(tile.row)
             fillMode: Image.PreserveAspectFit
             sourceSize: Qt.size(360,360)
             asynchronous: true; cache: false; autoTransform: true; mipmap: true
+        }
+        Rectangle {
+            anchors.centerIn: thumbnail
+            visible: !!tile.row.video
+            width: tile.list ? 18 : 30; height: width; radius: width/2
+            color: "#80000000"; border.color: "#6cffffff"
+            Text {
+                anchors.centerIn: parent; anchors.horizontalCenterOffset: 1
+                font.pixelSize: tile.list ? 10 : 15; text: "▶"; color: "white"
+            }
         }
     }
     Connections {

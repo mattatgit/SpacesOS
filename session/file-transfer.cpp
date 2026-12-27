@@ -1,5 +1,6 @@
 // The receiving Wayland client can request MIME data after the gesture began.
 // Keep only a single local file eligible and check it again at delivery.
+#include "media.h"
 #include <QDir>
 #include <QIcon>
 #include <QDrag>
@@ -65,6 +66,8 @@ class TransferPlugin : public QQmlExtensionPlugin {
     Q_PLUGIN_METADATA(IID QQmlExtensionInterface_iid)
 public:
     void registerTypes(const char *uri) override {
+        qmlRegisterType<VideoHandle>(uri, 1, 0, "VideoHandle");
+        qmlRegisterType<PosterStore>(uri, 1, 0, "PosterStore");
         qmlRegisterType<FileTransfer>(uri, 1, 0, "FileTransfer");
     }
 };

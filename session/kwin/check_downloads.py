@@ -51,7 +51,7 @@ def prepare(env):
     )
 
 
-def instrument():
+def instrument(extra=""):
     """Add view probes to a disposable copy only. No test IPC in the login."""
     root = Path.home() / ".view-check"
     dock = root / "dock"
@@ -89,6 +89,8 @@ def instrument():
             activate(testManager.contentItem);
         }
     """
+    if extra:
+        probe = extra
     source = (
         login.SHELL.read_text()
         .replace('target: "loginHealth"', 'target: "loginHealth"\n' + probe)

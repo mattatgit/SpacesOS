@@ -224,13 +224,23 @@ def guest(action):
     errors = []
     with ExitStack() as stack:
         s = Displays(stack) if action == "outputs" else Virtual(stack)
+        if action == "interaction":
+            from check_interactions import View
+
+            view = View(s, stack, wait)
         stack.callback(s.await_greeter)  # runs after the compositor cleanup
 
         def drive():
             try:
                 wait(lambda: s.ready)
                 assert rescue.request("--status") == "supervisor running, shell ready"
-                assert login.outputs(s.env)[0]["scale"] == 1.5
+                if action == "interaction":
+                    assert json.loads(s.shell_call("surfaces"))["panels"][0][2:] == [
+                        1280,
+                        800,
+                    ]
+                else:
+                    assert login.outputs(s.env)[0]["scale"] == 1.5
                 assert s.health() == s.env["SPACES_KWIN_HOME"]
                 assert not any(
                     k in s.env
@@ -242,7 +252,10 @@ def guest(action):
                         "SPACES_STUDIO",
                     )
                 )
-                if action == "downloads":
+                if action == "interaction":
+                    view.exercise()
+                    (s.root / "sign-out").touch()
+                elif action == "downloads":
                     from check_downloads import exercise
 
                     exercise(s, wait)
@@ -361,9 +374,11 @@ def guest(action):
     print("PASS virtual login", action, "→ simulated greeter", flush=True)
 
 
-def check(downloads=False):
+def check(downloads=False, study=None):
     for action in (
-        ("downloads",)
+        ("interaction",)
+        if study
+        else ("downloads",)
         if downloads
         else (
             "outputs",
@@ -390,6 +405,7 @@ def check(downloads=False):
                     "LOCALE_ARCHIVE",
                     "GI_TYPELIB_PATH",
                     "QML_IMPORT_PATH",
+                    "QT_PLUGIN_PATH",
                     "XKB_CONFIG_ROOT",
                 )
             }
@@ -414,6 +430,10 @@ def check(downloads=False):
                 directory.mkdir(mode=0o700)
                 env["XDG_" + key] = str(directory)
             env["XDG_DATA_DIRS"] = env["XDG_DATA_HOME"]
+            if study:
+                where = Path(sys.argv[2]).resolve()
+                where.mkdir(mode=0o700, parents=True, exist_ok=False)
+                env.update(SPACES_EVIDENCE=str(where), SPACES_STUDY=study)
             if downloads:
                 from check_downloads import prepare
 
@@ -430,13 +450,15 @@ def check(downloads=False):
                 ],
                 check=True,
                 env=env,
-                timeout=55,
+                timeout=150 if study else 55,
             )
 
 
 if __name__ == "__main__":
     if len(sys.argv) == 1:
         check()
+    elif len(sys.argv) == 3 and sys.argv[1] == "--media":
+        check(study=sys.argv[1])
     elif sys.argv[1:] == ["--downloads"]:
         check(downloads=True)
     else:
