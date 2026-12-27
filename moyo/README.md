@@ -1,6 +1,6 @@
-# Still
+# Moyo
 
-Still is a native Linux player for generative ambient animation. This first build renders an animated WGSL shader in a resizable Wayland window, with a manual fullscreen preview. The probe shader exercises the renderer that will host Contour.
+Moyo is a native Linux player for generative ambient artwork. Its first artwork, **Contour**, uses slowly changing elevations to draw softly lit bands in Stratified and fine isolines in Cartographic. [Stratified review](docs/stratified-refinement.md) · [Cartographic review](docs/cartographic.md)
 
 ## Run on NixOS
 
@@ -9,6 +9,7 @@ Use a Wayland desktop with a working Vulkan driver. On NixOS, enable `hardware.g
 ```sh
 nix run .
 nix run . -- --fullscreen --fps 30
+nix run . -- --fullscreen --treatment cartographic
 nix run . -- --help
 ```
 
@@ -27,8 +28,8 @@ nix build
 `flake.lock` pins Nixpkgs and `Cargo.lock` pins the Rust dependencies. The flake defines a development shell and a `still` package for `x86_64-linux` and `aarch64-linux`.
 
 - `src/player.rs` owns the Wayland window, input, frame scheduling, and timing reports.
-- `src/renderer.rs` owns the Vulkan device, surface, and draw pipeline. It passes elapsed time and physical resolution to the shader.
-- `src/probe.wgsl` draws a fullscreen triangle with a procedural colour field. Contour can reuse this path if its design fits a stateless shader. Stateful animations can introduce GPU resources and passes behind the renderer boundary when they are implemented.
+- `src/renderer.rs` owns the Vulkan device, Wayland surface, and presentation.
+- `src/contour/terrain.wgsl` generates the elevation field shared by `src/contour/stratified.wgsl` and `src/contour/cartographic.wgsl`.
 
 ## Measure a native run
 
@@ -43,4 +44,4 @@ Omit `--fullscreen` to measure windowed performance. `--benchmark` enables frame
 
 On AMD hardware, `/sys/class/drm/renderD*/device/gpu_busy_percent` provides device-wide GPU activity. Sample it both at rest and during each run with the same display configuration. For per-process GPU activity, use the change in `drm-engine-gfx` counters in `/proc/<pid>/fdinfo/` when the driver exposes them. Deduplicate files with the same `drm-client-id`.
 
-See the measured results in [Framework 13 validation](docs/framework-13-validation.md).
+See the [refinement measurements](docs/stratified-refinement.md#performance), the [original Stratified review](docs/contour-v0.1.md), and the [earlier renderer baseline](docs/framework-13-validation.md).

@@ -171,22 +171,25 @@ impl Player {
         let window = Arc::new(
             events.create_window(
                 Window::default_attributes()
-                    .with_title("Still")
+                    .with_title("Moyo — Contour")
                     .with_inner_size(LogicalSize::new(960, 540))
                     .with_fullscreen(options.fullscreen.then_some(Fullscreen::Borderless(None))),
             )?,
         );
         window.set_cursor_visible(!options.fullscreen);
 
-        let renderer = pollster::block_on(Renderer::new(window.clone()))
-            .context("initialise the Still renderer")?;
+        let renderer = pollster::block_on(Renderer::new(window.clone(), &options.contour))
+            .context("initialise the Moyo renderer")?;
         let started = Instant::now();
         let mode = if options.fullscreen {
             "fullscreen"
         } else {
             "windowed"
         };
-        eprintln!("Still: Wayland, {mode}, {} fps limit", options.fps);
+        eprintln!(
+            "Moyo / Contour {:?}: Wayland, {mode}, {} fps limit, seed {}",
+            options.contour.treatment, options.fps, options.contour.seed
+        );
         Ok(Self {
             window,
             renderer,

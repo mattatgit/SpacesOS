@@ -2,11 +2,11 @@
 name = "still"
 version = "0.1.0"
 edition = "2024"
-description = "Native procedural animation player for Linux"
+description = "Moyo's native generative artwork player for Linux"
 
 [dependencies]
 anyhow = "1"
-bytemuck = "1"
+bytemuck = { version = "1", features = ["derive"] }
 clap = { version = "4", features = ["derive"] }
 pollster = "0.4"
 wgpu = { version = "26", default-features = false, features = ["std", "vulkan", "wgsl"] }

@@ -1,5 +1,5 @@
 {
-  description = "Still, a native procedural animation player for Linux";
+  description = "Moyo, a native generative artwork player for Linux";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
 

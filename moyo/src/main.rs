@@ -1,8 +1,9 @@
+mod contour;
 mod player;
 mod renderer;
 
 use anyhow::{Context, Result};
-use clap::Parser;
+use clap::{CommandFactory, Parser, error::ErrorKind};
 use winit::event_loop::EventLoop;
 
 #[derive(Parser)]
@@ -23,6 +24,9 @@ struct Options {
     /// Measure for this many seconds. Esc cancels the run.
     #[arg(long, value_parser = clap::value_parser!(u32).range(1..))]
     benchmark: Option<u32>,
+
+    #[command(flatten)]
+    contour: contour::Options,
 }
 
 fn parse_fps(value: &str) -> Result<u32, &'static str> {
@@ -36,7 +40,12 @@ fn parse_fps(value: &str) -> Result<u32, &'static str> {
 
 fn main() -> Result<()> {
     let options = Options::parse();
-    let event_loop = EventLoop::new().context("start Still from a Wayland session")?;
+    if let Err(message) = options.contour.validate() {
+        Options::command()
+            .error(ErrorKind::ArgumentConflict, message)
+            .exit();
+    }
+    let event_loop = EventLoop::new().context("start Moyo from a Wayland session")?;
     let mut app = player::App::new(options);
     event_loop.run_app(&mut app)?;
     app.finish()
