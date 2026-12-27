@@ -257,15 +257,16 @@ Item {
     }
     Loader {
         id: detailLoader
-        readonly property bool wide: !!browser.files.preview?.image && !browser.compact
+        readonly property bool wide: !!(browser.files.preview?.image || browser.files.preview?.video) && !browser.compact
         x: wide ? browser.previewLeft : 0
         width: browser.width - x + (wide ? browser.previewRight : 0)
         height: browser.height
         active: !!browser.files.preview && !browser.collapsed && (browser.compact
             ? browser.files.desktop.sidebarOpen && !browser.files.desktop.managerMode
             : browser.files.desktop.managerMode === "files")
-        sourceComponent: browser.files.preview?.image && !browser.compact ? imageViewer : detail
+        sourceComponent: browser.files.preview?.video ? videoViewer : wide ? imageViewer : detail
     }
+    Component { id: videoViewer; VideoPreview { files: browser.files; compact: browser.compact } }
     Component { id: imageViewer; ImageQuickView { files: browser.files } }
     Component {
         id: detail

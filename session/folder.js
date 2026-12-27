@@ -17,7 +17,7 @@ function sharedOnly(q) { return candidate && q.context !== 'home'; }
 const fixture = state.get_child('files-fixture');
 const attrs = 'standard::name,standard::display-name,standard::type,standard::is-hidden,' +
     'standard::fast-content-type,standard::size,access::can-read,unix::device,unix::inode,' +
-    'unix::uid,unix::mode,time::created,time::created-usec,time::modified,time::modified-usec';
+    'unix::uid,unix::mode,time::changed,time::changed-usec,time::created,time::created-usec,time::modified,time::modified-usec';
 
 function readJson(file) {
     return JSON.parse(new TextDecoder().decode(file.load_contents(null)[1]));
@@ -72,8 +72,14 @@ function describe(file, info, space) {
     const key = [space, identity, info.get_attribute_uint64('time::created'),
         info.get_attribute_uint32('time::created-usec')].join(':');
     const modified = info.get_attribute_uint64('time::modified') + info.get_attribute_uint32('time::modified-usec') / 1e6;
+    // A poster key is a versioned reference, never an image preview or a path.
+    const video = !directory && space === 'home' && info.get_size() > 0 &&
+        /\.mp4$/i.test(id) && mime === 'video/mp4';
+    const poster = video ? [key, info.get_size(), info.get_attribute_uint64('time::modified'),
+        info.get_attribute_uint32('time::modified-usec'), info.get_attribute_uint64('time::changed'),
+        info.get_attribute_uint32('time::changed-usec')].join(':') : '';
     const image = /^image\/(png|jpeg|webp|gif|bmp)$/.test(mime) && info.get_size() <= 64000000;
-    return {id, key, identity, space, directory, name: info.get_display_name(), mime,
+    return {id, key, identity, space, video, poster, directory, name: info.get_display_name(), mime,
         owner: info.get_attribute_uint32('unix::uid'), readable: true, modified,
         icon: iconFor(directory, mime), image: image ? file.get_uri() : '',
         detail: directory ? 'Folder' : GLib.format_size(info.get_size())};
@@ -301,7 +307,7 @@ function action(q, data) {
                 return {preview:{...row, image:'', problem:'Damaged image or dimensions too large.'}};
             Object.assign(row, {width,height});
         }
-        if (text || row.image) use(data,row);
+        if (text || row.image || row.video) use(data,row);
         return {preview: {...row, text}};
     }
     }
@@ -325,7 +331,7 @@ function snapshot(q) {
     if (q.preview && !extra.preview && !extra.error) {
         try {
             const current = checked(q.preview);
-            if (current.modified !== q.preview.modified) extra.clearPreview = true;
+            if (current.modified !== q.preview.modified || (q.preview.poster && current.poster !== q.preview.poster)) extra.clearPreview = true;
         } catch (_) { extra.clearPreview = true; }
     }
     if (q.validate) extra.validated = validRefs(q.validate);
@@ -362,6 +368,11 @@ function search(q) {
 function serve() {
     const loop = new GLib.MainLoop(null, false);
     if (login) {
+        const locker = 'org.freedesktop.ScreenSaver';
+        Gio.DBus.session.signal_subscribe(locker, locker, 'ActiveChanged', '/ScreenSaver', null,
+            Gio.DBusSignalFlags.NONE, (_bus, _name, _path, _interface, _signal, args) => {
+                if (args.deep_unpack()[0]) print(JSON.stringify({locked:true}));
+            });
         try { watchDownloads(); } catch (_) { /* Other locations remain usable. */ }
     }
     const input = new Gio.DataInputStream({base_stream:new GioUnix.InputStream({fd:0})});

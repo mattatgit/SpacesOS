@@ -80,6 +80,7 @@ Process {
     property bool connected: false
     property var pointer: null
     property string offerToken: ""
+    readonly property PosterStore posters: PosterStore {}
     readonly property FileTransfer transfer: FileTransfer {}
     readonly property var favourites: snapshot.favourites ?? []
     readonly property var places: snapshot.places ?? []
@@ -113,7 +114,7 @@ Process {
         write(JSON.stringify({op, serial: ++serial, context, relative:path, location,
             browse:section === "All files", search:searching, here, query:query.trim(),
             validate:op === "validate" ? results.map(r => ({id:r.id, key:r.key, space:r.space})) : undefined,
-            ref:row, preview:preview ? {id:preview.id,key:preview.key,space:preview.space,modified:preview.modified} : null}) + "\n");
+            ref:row, preview:preview ? {id:preview.id,key:preview.key,space:preview.space,poster:preview.poster,modified:preview.modified} : null}) + "\n");
     }
     function invalidate() {
         ++serial;
@@ -205,6 +206,11 @@ Process {
             if (context === "home") destinationReady(data.destination, data.url);
             return;
         }
+        if (data.locked) {
+            invalidate();
+            posters.clear();
+            return;
+        }
         if (data.serial !== serial || !showing) return;
         awaiting = false;
         if (data.failed) {
@@ -230,6 +236,7 @@ Process {
         if (Object.keys(next).some(key => next[key] !== snapshot[key])) snapshot = next;
     }
     onContextChanged: {
+        posters.clear();
         invalidate();
         snapshot = {}; results = []; message = ""; selected = "";
         backward = []; forward = []; positions = {};
@@ -248,6 +255,7 @@ Process {
             request("view");
         } else {
             invalidate();
+            posters.clear();
             if (connected) write(JSON.stringify({op:"pause"}) + "\n");
             snapshot = {}; results = [];
         }

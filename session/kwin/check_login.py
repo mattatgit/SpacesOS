@@ -20,7 +20,7 @@ import guard
 import rescue
 
 
-STUDIES = {}
+STUDIES = {"--media": "check_media"}
 
 
 class Virtual(login.Session):
