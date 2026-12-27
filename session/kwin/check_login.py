@@ -23,6 +23,8 @@ import rescue
 STUDIES = dict.fromkeys(("--media", "--look", "--scroll"), "check_media")
 
 
+STUDIES["--writing"] = "check_writing"
+
 STUDIES.update(
     dict.fromkeys(
         ("--notes", "--notes-focus", "--notes-100", "--notes-125", "--notes-150"),
