@@ -29,7 +29,7 @@ Open **Apps → Notes**, or pin it using the usual Tools controls. Write straigh
 
 Notes saves after a half-second pause. An untouched window leaves no document. **Files → Locations → Notes** and **Sidebar → Recents** reopen the original. The line below the title helps distinguish notes with the same heading. Changing the heading preserves the reference. The underlying files are ordinary UTF-8 text in Home’s Notes folder with an independent UUID in each filename. Moving or renaming those files outside Spaces breaks that association. Other documents keep their existing handlers. The trial does not install a desktop entry, change default pins or register a text handler.
 
-If a save fails, **Keep Editing** leaves the buffer open with an Unsaved title. Restore access and choose **File → Save Now** (Ctrl+S), or retry on close. **Save a Copy** gives the buffer a new identity, keeping the previous version. An externally edited original is never deliberately replaced. This is a small local writing app. Undo history is held in memory and there is no sync, version history or crash recovery for text still in memory.
+If a save fails, **Keep Editing** leaves the buffer open with an Unsaved title. Restore access and choose **File → Save Now** (Ctrl+S), or retry on close. **Save a Copy** switches the draft to a separate destination. If that save fails, **Retry Copy**, Keep Editing, autosave, Save Now and close all keep targeting the copy. After a confirmed external change the choices are Keep Editing and Save a Copy. Matching titles and excerpts get a number and modification time in Files and Recents. Numbers distinguish versions in the current collection, oldest first. This is a small local writing app. Undo history is held in memory and there is no sync, version history or crash recovery for text still in memory.
 
 Only a checked KWin Home launch selects persistent writing. The menu follows the active, unblocked editor and its process-verified bus connection. Only the document ID crosses the save receipt channel. Files writes Recents and reads titles and excerpts from the current files. The control studies and Materials Studio samples continue to open disposable buffers.
 
@@ -61,6 +61,7 @@ SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --conversation "$checks/thr
 "$login/libexec/check-kwin-login" --composer-sizes "$checks/sizes"
 # Apps, Tools, two equal headings, both reopen routes, failed close and external edit.
 SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --writing "$checks/writing"
+"$login/libexec/check-kwin-login" --writing-recovery "$checks/recovery-copies"
 # Two overlapping Notes windows, light and dark, synthetic text and a test-only
 # close refusal. The private recording includes only the disposable desktop.
 SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --notes "$checks/notes"

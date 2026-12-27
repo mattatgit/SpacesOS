@@ -21,6 +21,7 @@ import rescue
 
 
 STUDIES = dict.fromkeys(("--media", "--look", "--scroll"), "check_media")
+STUDIES["--writing-recovery"] = "check_writing"
 
 
 STUDIES["--writing"] = "check_writing"
