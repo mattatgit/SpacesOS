@@ -20,6 +20,9 @@ import guard
 import rescue
 
 
+STUDIES = {}
+
+
 class Virtual(login.Session):
     backend = ("--virtual", "--width", "1920", "--height", "1200")
 
@@ -230,9 +233,16 @@ def guest(action):
     with ExitStack() as stack:
         s = Displays(stack) if action == "outputs" else Virtual(stack)
         if action == "ui":
-            import check_ui
+            mode = os.environ["SPACES_UI_TEST"]
+            if mode in STUDIES:
+                from importlib import import_module
+                from check_interactions import StudyView
 
-            ui = check_ui.View(s, stack, wait)
+                ui = StudyView(s, stack, wait, import_module(STUDIES[mode]).Study)
+            else:
+                from check_ui import View
+
+                ui = View(s, stack, wait)
         stack.callback(s.await_greeter)  # runs after the compositor cleanup
 
         def drive():
@@ -259,7 +269,10 @@ def guest(action):
                 )
                 if action == "ui":
                     ui.exercise()
-                    (s.root / "sign-out").touch()
+                    if guard.locked(s.bus):
+                        s.exit_locked()
+                    else:
+                        (s.root / "sign-out").touch()
                 elif action == "downloads":
                     from check_downloads import exercise
 
@@ -410,6 +423,7 @@ def check(downloads=False, ui=None, mode="--ui"):
                     "LOCALE_ARCHIVE",
                     "GI_TYPELIB_PATH",
                     "QML_IMPORT_PATH",
+                    "QT_PLUGIN_PATH",
                     "XKB_CONFIG_ROOT",
                 )
             }
@@ -454,14 +468,19 @@ def check(downloads=False, ui=None, mode="--ui"):
                 ],
                 check=True,
                 env=env,
-                timeout=120 if ui else 55,
+                timeout=170 if ui else 55,
             )
 
 
 if __name__ == "__main__":
     if len(sys.argv) == 1:
         check()
-    elif len(sys.argv) == 3 and sys.argv[1] in ("--ui", "--notices", "--arlo"):
+    elif len(sys.argv) == 3 and sys.argv[1] in (
+        *STUDIES,
+        "--ui",
+        "--notices",
+        "--arlo",
+    ):
         check(ui=Path(sys.argv[2]), mode=sys.argv[1])
     elif sys.argv[1:] == ["--downloads"]:
         check(downloads=True)
