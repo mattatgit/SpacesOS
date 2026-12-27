@@ -21,7 +21,10 @@ import rescue
 
 
 STUDIES = dict.fromkeys(("--media", "--look", "--scroll"), "check_media")
+STUDIES["--writing-recovery"] = "check_writing"
 
+
+STUDIES["--writing"] = "check_writing"
 
 STUDIES.update(
     dict.fromkeys(
@@ -33,6 +36,8 @@ STUDIES.update(
 STUDIES.update(
     dict.fromkeys(("--cursors", "--cursors-100", "--cursors-125"), "check_cursors")
 )
+
+STUDIES["--notes-art"] = "check_note_art"
 
 SHADOWS = ("--shadows", "--shadow-uniform", "--shadow-before")
 STUDIES.update(dict.fromkeys(SHADOWS, "check_shadows"))

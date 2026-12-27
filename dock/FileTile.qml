@@ -27,12 +27,17 @@ Item {
     readonly property string family: files.desktop.fontFamily
     readonly property bool selected: files.selected === row.key
     readonly property string detail: {
+        if (row.noteNumber) {
+            const time = Qt.formatDateTime(new Date(row.modified * 1000), "HH:mm");
+            return row.noteNumber + " · " + time + " · " + row.detail;
+        }
+        if (row.note) return row.detail;
         const when = row.used ?? row.contributed;
         if (!when) return row.detail;
         return (row.by ? row.by + " · " : "") + Qt.formatDateTime(new Date(when), "d MMM, h:mm ap");
     }
     Accessible.role: Accessible.Button
-    Accessible.name: row.name
+    Accessible.name: row.note ? row.name + ", " + detail : row.name
     function openTile() {
         const w = thumbnail.paintedWidth, h = thumbnail.paintedHeight;
         const p = thumbnail.mapToItem(null, (thumbnail.width-w)/2, (thumbnail.height-h)/2);

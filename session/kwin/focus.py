@@ -19,6 +19,26 @@ def home_script():
     )
 
 
+def note_owner(bus, pid):
+    """Only the active Home editor may supply its unique menu connection."""
+    if pid:
+        try:
+            unique = guard.call(
+                bus,
+                "org.freedesktop.DBus",
+                "/org/freedesktop/DBus",
+                "org.freedesktop.DBus",
+                "GetNameOwner",
+                "(s)",
+                f"org.spacesos.Notes.Home.p{pid}",
+            )[0]
+            if guard.owner(bus, unique) == pid:
+                return unique
+        except GLib.Error:
+            pass
+    return ""
+
+
 def main():
     bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
     owner = guard.call(
@@ -33,7 +53,7 @@ def main():
     pid = int(os.environ["SPACES_KWIN_PID"])
     if guard.owner(bus, owner) != pid or guard.owner(bus, guard.LOCKER) != pid:
         raise RuntimeError("Unexpected compositor")
-    state = [False, "", "", "[]"]
+    state = [False, "", "", "[]", 0]
 
     def publish(*_args):
         safe = state[0] and guard.home_available()
@@ -41,6 +61,7 @@ def main():
             json.dumps(
                 {
                     "safe": safe,
+                    "noteOwner": note_owner(bus, state[4]) if safe else "",
                     "ids": state[1:3] if safe else [],
                     "clients": json.loads(state[3]) if safe else [],
                 }
@@ -57,7 +78,8 @@ def main():
     info = Gio.DBusNodeInfo.new_for_xml(
         '<node><interface name="org.spacesos.Focus"><method name="Observe">'
         '<arg type="b" direction="in"/><arg type="s" direction="in"/>'
-        '<arg type="s" direction="in"/><arg type="s" direction="in"/></method></interface></node>'
+        '<arg type="s" direction="in"/><arg type="s" direction="in"/>'
+        '<arg type="i" direction="in"/></method></interface></node>'
     )
     bus.register_object("/Focus", info.interfaces[0], observe, None, None)
     bus.signal_subscribe(

@@ -75,7 +75,12 @@ ShellRoot {
             if (desktop.kwinLogin) confirmation.request(action);
         }
     }
-    ApplicationMenu { id: appMenu; applications: desktop.catalogue.installed; compositor: desktop.kwin ? desktop.compositor : null }
+    ApplicationMenu {
+        id: appMenu
+        applications: desktop.catalogue.installed
+        compositor: desktop.kwin ? desktop.compositor : null
+        loginFocus: desktop.kwinLogin ? desktop.loginFocus : null
+    }
 
     PanelWindow {
         id: wallpaper
