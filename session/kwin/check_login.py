@@ -71,9 +71,14 @@ class Displays(Virtual):
                 return None
             return state
 
-        state = wait(observed, 4)
+        try:
+            state = wait(observed, 4)
+        except AssertionError:
+            print("Display probe", width, self.shell_call("surfaces"), flush=True)
+            raise
         assert all(p[0] and p[1] and p[2] == width for p in state["panels"])
         assert state["panels"][1][3] == 48
+        assert state["panels"][2][3] == state["panels"][0][3]
         if generation is not None:
             assert generation == state["generation"]
         return state["generation"]

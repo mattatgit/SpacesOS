@@ -140,21 +140,32 @@ ShellRoot {
             onLaunchViewer: desktop.kwin ? desktop.compositor.launch("colour") : Quickshell.execDetached(["gtk3-icon-browser"])
         }
     }
+    // KWin sizes a four-edge surface on every output configure. An explicit
+    // bottom-only height can remain at the previous scale after a resize.
+    // Keep the work-area reservation independent, with no paint or input.
+    PanelWindow {
+        screen: wallpaper.screen
+        visible: desktop.kwinLogin && strip.visible
+        anchors { bottom: true; left: true; right: true }
+        implicitHeight: 1
+        exclusiveZone: dock.currentDock.height + dock.edgeInset
+        WlrLayershell.namespace: "spaces-work-area"
+        WlrLayershell.layer: WlrLayer.Bottom
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+        mask: Region { width: 0; height: 0 }
+        color: "transparent"
+    }
     PanelWindow {
         id: strip
         screen: wallpaper.screen
-        anchors { bottom: true; left: true; right: true }
+        anchors { top: desktop.kwinLogin; bottom: true; left: true; right: true }
         visible: layers.online && (!desktop.kwin || desktop.presented)
-        // Allow the grabbed shortcut to follow the pointer outside the strip.
-        // The mask and reserved work area remain dock-sized throughout the drag.
-        // Keep a single bottom-anchored KWin buffer. A tall configure can
-        // otherwise place the last short buffer at the top for one frame.
-        // The mask below still exposes only active controls outside Arlo.
-        // A hidden wallpaper window temporarily reports one pixel during
-        // remapping. Use the approved screen before either surface maps.
+        // Preserve the stable glass buffer while changing rows or dragging.
+        // Only the active controls and bottom return band take pointer input.
         implicitHeight: desktop.kwin ? (layers.target?.height ?? 1)
             : desktop.toolsOpen || desktop.arloOpen || dock.stepping ? wallpaper.height : dock.implicitHeight
-        exclusiveZone: dock.currentDock.height + dock.edgeInset
+        exclusiveZone: desktop.kwinLogin ? 0 : dock.currentDock.height + dock.edgeInset
+        exclusionMode: desktop.kwinLogin ? ExclusionMode.Ignore : ExclusionMode.Normal
         WlrLayershell.namespace: "spaces-dock"
         // The composer owns a temporary keyboard seat, including during
         // asynchronous replies. Release it on close and let labwc choose the

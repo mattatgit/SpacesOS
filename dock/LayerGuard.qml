@@ -18,7 +18,7 @@ QtObject {
         && wallpaper.screen === target && bar.screen === target && strip.screen === target
         && wallpaper.width === target.width && wallpaper.height === target.height
         && bar.width === target.width && bar.height === 48
-        && strip.width === target.width && strip.height === strip.implicitHeight
+        && strip.width === target.width && strip.height === strip.implicitHeight && strip.height === target.height
     property int generation: 0
     property bool armed: false
     function remap(): string {
