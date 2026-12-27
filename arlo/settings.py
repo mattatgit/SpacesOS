@@ -248,13 +248,15 @@ class Settings:
             (
                 r
                 for r in reversed(available)
-                if r["canUndo"] and (target is None or r["id"] == target)
+                if r["canUndo"]
+                and (target is None or r["id"] == target)
+                and (which != "move" or r["scope"] == TOOLS)
             ),
             None,
         )
         if not row:
-            if target is None and self.store.snapshot(thread)["pinUndo"]:
-                return self.undo(thread, "tools")
+            if target is None:
+                raise ValueError("There’s nothing to undo in this conversation.")
             raise ValueError(
                 "The setting has changed since that activity or there is nothing to undo."
             )

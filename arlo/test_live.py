@@ -105,6 +105,19 @@ class LiveModel(unittest.TestCase):
                 self.assertIn(reply, result["result"])
 
             ask("Could you put Firefox on my Home dock?", "Added Firefox")
+            original = client.state["thread"]
+            before = client.state["pins"], client.state["pinRevision"]
+            client.send("new")
+            client.wait(
+                lambda data: not data.get("tasks") and data["thread"] != original
+            )
+            for request in ("Undo that", "Reverse my last change"):
+                ask(request, "nothing to undo")
+                self.assertEqual(
+                    (client.state["pins"], client.state["pinRevision"]), before
+                )
+            client.send("open", thread=original)
+            client.wait(lambda data: data["thread"] == original)
             ask("Place Inkpad ahead of Firefox", "Moved Inkpad")
             self.assertEqual(client.state["pins"], ["notes", "ink", "firefox"])
             ask("Reverse my last change", "Restored")

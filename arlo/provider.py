@@ -76,7 +76,11 @@ def local_operation(request):
     ):
         return (
             "undo",
-            "tools" if "tools" in text or "move" in text or "reorder" in text else "",
+            "tools"
+            if text == "undo tools"
+            else "move"
+            if text.startswith("undo the ")
+            else "",
         )
     if text in ("confirm", "cancel") or re.fullmatch(r"[1-9][0-9]?", text):
         return ("answer", text)
