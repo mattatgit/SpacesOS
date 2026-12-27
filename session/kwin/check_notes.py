@@ -43,6 +43,17 @@ class Study:
                     "Gtk.main();",
                     """
     const proof = GLib.get_home_dir() + "/EXAMPLE";
+    if (RECORD_CONTROLS) {
+        const buttons = [controls.fold, controls.expand, controls.close];
+        GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, () => {
+            GLib.file_set_contents(proof + ".controls", JSON.stringify([
+                buttons.map(b => b.get_accessible().accessible_name),
+                buttons.map(b => b.sensitive), buttons.some(b => b.has_tooltip),
+                buttons.findIndex(b => b.has_focus), editor.has_focus
+            ]));
+            return GLib.SOURCE_CONTINUE;
+        });
+    }
     const first = "EXAMPLE" === "paper";
     editor.buffer.text = first ? "Light from the east\\n\\nNorth light falls across the table.\\nLeave the wall behind it clear."
         : "Materials for the studio\\n\\nOak for the shelves\\nLinen for the blinds\\nA small pool of light above the desk";
@@ -53,7 +64,10 @@ class Study:
         GLib.file_set_contents(proof + ".refused","yes");
         return true;
     });
-Gtk.main();""".replace("EXAMPLE", example),
+Gtk.main();""".replace("EXAMPLE", example).replace(
+                        "RECORD_CONTROLS",
+                        json.dumps(os.getenv("SPACES_UI_TEST") == "--notes-focus"),
+                    ),
                 )
             )
         p = sp.Popen(
@@ -93,6 +107,9 @@ Gtk.main();""".replace("EXAMPLE", example),
 
     def exercise(self):
         self.v.click.position(1800, 940)
+        if os.getenv("SPACES_UI_TEST") == "--notes-focus":
+            self.focus()
+            return
         if os.getenv("SPACES_UI_TEST") == "--notes":
             self.interactions()
             return
@@ -108,6 +125,146 @@ Gtk.main();""".replace("EXAMPLE", example),
         time.sleep(0.09)
         self.v.click.position(round(x * 1.5), round(y * 1.5))
         time.sleep(0.11)
+
+    def focus(self):
+        """Check the real GTK buttons and keep the pointer still across focus changes."""
+        from check_screenshots import image, pixel
+
+        v = self.v
+        proof = Path.home() / "paper.controls"
+        for style in ("light", "dark"):
+
+            def snap(name, selected=None, origin=(400, 200)):
+                v.capture(style + "-" + name)
+                if selected is None:
+                    return
+                # Probe just inside the left edge of each 18 px fill, clear
+                # of the glyph. Focus and hover must never both paint.
+                frame = image(v.out / f"{style}-{name}.png")
+                x, y = (round(n * 1.5) for n in origin)
+                for i in range(3):
+                    value = pixel(frame, x + 19 + 30 * i, y + 29)[0]
+                    filled = value < 100 if style == "light" else value > 160
+                    assert filled == (i == selected), (style, name, i, value)
+
+            def check(mode, target):
+                folded, full = mode == "folded", mode == "full"
+                names = [
+                    "Unfold" if folded else "Fold",
+                    "Restore" if full else "Fullscreen",
+                    "Close",
+                ]
+                expected = [
+                    names,
+                    [not full, not folded, True],
+                    False,
+                    target,
+                    target == -1 and not folded,
+                ]
+                time.sleep(0.16)
+                actual = json.loads(proof.read_text())
+                print("FOCUS", style, mode, actual, flush=True)
+                assert actual == expected, expected
+
+            def dwell(name, x, y):
+                for i, label in enumerate(("left", "centre", "right")):
+                    self.point(x + 20 * (i + 1), y + 20)
+                    time.sleep(0.8)
+                    snap(name + "-" + label)
+                    assert not json.loads(proof.read_text())[2]
+
+            self.point(1100, 620)
+            a = self.start(style, "paper")
+            self.place(a, 400, 200)
+            check("normal", -1)
+            dwell("floating", 400, 200)
+            v.key("Ctrl+Tab")
+            check("normal", 0)
+            snap("key-fold", 0)
+            v.key("Tab")
+            check("normal", 1)
+            snap("key-expand", 1)
+            v.key("Ctrl+Tab")
+            check("normal", -1)
+            snap("editor", -1)
+            self.point(455, 220)
+            snap("pointer-back", 2)
+            v.key("Ctrl+Tab")
+            self.point(440, 220)
+            snap("pointer-centre", 1)
+            v.key("Tab")
+            check("normal", 1)
+            self.point(530, 334)
+            snap("pointer-away", -1)
+            v.key("Ctrl+Tab")
+            check("normal", -1)
+            v.press(420, 220)
+            v.wait(lambda: self.window(a)["h"] < 60, 3)
+            v.key("Super+F11")
+            assert not self.window(a)["fullscreen"] and self.window(a)["h"] < 60
+            dwell("folded", 400, 200)
+            v.key("Ctrl+Tab")
+            check("folded", 0)
+            snap("key-unfold", 0)
+            v.key("Space")
+            v.wait(lambda: self.window(a)["h"] > 300, 3)
+            check("normal", -1)
+            v.press(420, 220)
+            v.wait(lambda: self.window(a)["h"] < 60, 3)
+            v.key("Ctrl+Tab")
+            check("folded", 0)
+            v.key("Tab")
+            check("folded", 2)
+            snap("key-close", 2)
+            # Drag by the centre while Close holds focus. Ctrl+Tab must
+            # restart on Unfold regardless of GTK's previous focus widget.
+            self.point(640, 220)
+            v.click(960, 330, (1080, 414))
+            time.sleep(0.35)
+            moved = self.window(a)
+            assert moved["x"] > 440 and moved["y"] > 230
+            check("folded", 2)
+            print("FOCUS MOVED", moved["x"], moved["y"], flush=True)
+            v.key("Ctrl+Tab")
+            check("folded", 0)
+            snap("moved-unfold", 0, (moved["x"], moved["y"]))
+            v.key("Space")
+            v.wait(lambda: self.window(a)["h"] > 300, 3)
+            check("normal", -1)
+            v.key("s")
+            v.wait(
+                lambda: (
+                    (Path.home() / "paper")
+                    .read_text()
+                    .startswith("Lights from the east")
+                ),
+                3,
+            )
+            snap("caret")
+            v.key("Super+F11")
+            v.wait(lambda: self.window(a)["fullscreen"], 3)
+            time.sleep(0.35)
+            self.point(380, 2)
+            dwell("overlay", 0, 0)
+            v.key("Ctrl+Tab")
+            check("full", 1)
+            snap("key-restore", 1, (0, 0))
+            v.key("Tab")
+            check("full", 2)
+            snap("overlay-close", 2, (0, 0))
+            v.key("Ctrl+Tab")
+            check("full", -1)
+            snap("overlay-hidden")
+            v.key("Ctrl+Tab")
+            check("full", 1)
+            snap("reentered", 1, (0, 0))
+            v.key("Space")
+            v.wait(lambda: not self.window(a)["fullscreen"], 3)
+            check("normal", -1)
+            login.stop(a)
+            proof.unlink()
+            (Path.home() / "paper").unlink()
+            print("PASS Notes focus and accessible actions", style, flush=True)
 
     def interactions(self):
         v = self.v

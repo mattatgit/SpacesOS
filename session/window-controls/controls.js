@@ -37,6 +37,18 @@ function create(window, directory, actions) {
         }
     `);
     let dark = false, restoring = false;
+    // GTK keeps PRELIGHT under a stationary pointer during Tab navigation.
+    // Give one input at a time ownership of the fill, even on an overlay.
+    let input = "pointer";
+    function select(source) {
+        if (source === input) return;
+        input = source;
+        group.queue_draw();
+    }
+    function usePointer() {
+        select("pointer");
+        return false;
+    }
     group.connect("draw", (_, cr) => {
         cr.save();
         if (window.is_active) {
@@ -59,6 +71,12 @@ function create(window, directory, actions) {
         const b = new Gtk.Button({focus_on_click:false, can_focus:true});
         b.get_style_context().add_provider(css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
         const canvas = new Gtk.DrawingArea({width_request:width, height_request:24});
+        // Ask for motion within the same button. Merely mapping an overlay
+        // can synthesise an enter under a stationary pointer.
+        b.add_events(Gdk.EventMask.POINTER_MOTION_MASK);
+        b.connect("motion-notify-event", usePointer);
+        b.connect("leave-notify-event", usePointer);
+        b.connect("button-press-event", usePointer);
         b.add(canvas);
         group.pack_start(b, false, false, 0);
         b.connect("clicked", actions[kind]);
@@ -66,7 +84,9 @@ function create(window, directory, actions) {
         canvas.connect("draw", (_, cr) => {
             const flags = b.get_state_flags();
             const pressed = !!(flags & Gtk.StateFlags.ACTIVE);
-            const hover = b.is_sensitive() && (pressed || !!(flags & Gtk.StateFlags.PRELIGHT));
+            const selected = input === "keyboard" ? b.has_focus
+                : input === "pointer" && (flags & Gtk.StateFlags.PRELIGHT);
+            const hover = b.is_sensitive() && (pressed || selected);
             const dim = !b.is_sensitive() || (!window.is_active && !hover);
             const suffix = dim ? "-disabled" : "";
             const mode = dark ? "dark-" : "light-";
@@ -96,35 +116,44 @@ function create(window, directory, actions) {
                 rounded(cr,centre-9,3,18,18,6);
                 cr.fill();
             }
-            if (b.has_visible_focus()) {
-                cr.setSourceRGB(...(dark ? [0.76,0.72,1] : [0.31,0.21,0.82]));
-                cr.setLineWidth(1.5);
-                rounded(cr,centre-9.25,2.75,18.5,18.5,6);
-                cr.stroke();
-            }
             return false;
         });
         label(b, name);
         return b;
     }
     function label(b, text) {
-        if (b.tooltip_text === text) return;
-        b.tooltip_text = text;
-        b.get_accessible().set_name(text);
+        const accessible = b.get_accessible();
+        if (accessible.accessible_name !== text) accessible.set_name(text);
     }
     // Contiguous targets [0,22), [22,42), [42,64), centres at 12, 32, 52.
     const fold = button("fold",22,12,"Fold");
     const expand = button("fullscreen",20,10,"Fullscreen");
     const close = button("close",22,10,"Close");
+    const buttons = [fold, expand, close];
+    window.connect("set-focus", (_, widget) => {
+        if (buttons.includes(widget) && window.get_focus_visible()) select("keyboard");
+        else if (input === "keyboard") select("quiet");
+        group.queue_draw();
+    });
+    window.connect("key-press-event", (_, event) => {
+        if (buttons.includes(window.get_focus()) &&
+            [Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab, Gdk.KEY_space, Gdk.KEY_Return].includes(event.get_keyval()[1]))
+            select("keyboard");
+        return false;
+    });
     // Reparenting into the fullscreen overlay may unmap the button under
     // the pointer before GTK can deliver its leave event.
     group.connect("unmap", () => {
-        for (const b of [fold, expand, close]) b.unset_state_flags(Gtk.StateFlags.PRELIGHT);
+        for (const b of buttons) b.unset_state_flags(Gtk.StateFlags.PRELIGHT);
     });
     window.connect("notify::is-active", () => group.queue_draw());
-    window.connect("notify::focus-visible", () => group.queue_draw());
     return {
         group, fold, expand, close,
+        focusFirst() {
+            window.set_focus_visible(true);
+            buttons.find(b => b.sensitive)?.grab_focus();
+            select("keyboard");
+        },
         update(state) {
             dark = state.dark;
             restoring = state.fullscreen;

@@ -171,11 +171,12 @@ refresh();
 window.connect("key-press-event", (_, event) => {
     const key = event.get_keyval()[1];
     if (key === Gdk.KEY_Tab && (event.get_state()[1] & Gdk.ModifierType.CONTROL_MASK)) {
-        if (editor.has_focus) {
+        if (previous) {
+            controls.focusFirst();
+        } else if (editor.has_focus) {
             if (full) reveal.show();
-            window.set_focus_visible(true);
-            (controls.fold.sensitive ? controls.fold : controls.expand).grab_focus();
-        } else if (!previous) {
+            controls.focusFirst();
+        } else {
             editor.grab_focus();
             if (full) reveal.hide();
         }

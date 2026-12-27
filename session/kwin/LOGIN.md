@@ -46,6 +46,9 @@ SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --conversation "$checks/thr
 # Two overlapping Notes windows, light and dark, synthetic text and a test-only
 # close refusal. The private recording includes only the disposable desktop.
 SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --notes "$checks/notes"
+# Dwell over each control, exercise the parked pointer, move the folded
+# window and restore from the keyboard. Includes both appearances.
+SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --notes-focus "$checks/notes-focus"
 # Separate composited captures. Live output changes can lock the virtual seat,
 # so the last test measures the same GTK process without bypassing that lock.
 for mode in notes-100 notes-125 notes-150 notes-switch; do

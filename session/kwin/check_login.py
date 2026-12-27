@@ -25,7 +25,8 @@ STUDIES = dict.fromkeys(("--media", "--look", "--scroll"), "check_media")
 
 STUDIES.update(
     dict.fromkeys(
-        ("--notes", "--notes-100", "--notes-125", "--notes-150"), "check_notes"
+        ("--notes", "--notes-focus", "--notes-100", "--notes-125", "--notes-150"),
+        "check_notes",
     )
 )
 
