@@ -285,7 +285,7 @@ Rectangle {
             opacity: 1
             Accessible.role: bar.desktop.kwinLogin ? Accessible.StaticText : Accessible.Button
             width: Math.min(170, implicitWidth)
-            font: menuType.heading
+            font: menuType.appName
             contentItem: Text {
                 text: appButton.text; color: bar.ink; font: appButton.font
                 verticalAlignment: Text.AlignVCenter; textFormat: Text.PlainText; elide: Text.ElideRight
