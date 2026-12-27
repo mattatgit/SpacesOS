@@ -47,6 +47,26 @@ function filter(rows, query, category) {
         && row.name.toLocaleLowerCase().includes(key));
 }
 
+// Match only the two compositor identities. Conflicts and ambiguous
+// aliases are not evidence of ownership. Wormhole has its own receiver.
+function homeId(client, installed, config) {
+    const matches = new Set();
+    for (const raw of [client.desktop, client.app]) {
+        if (!raw) continue;
+        if (isClient(raw, config)) matches.add("chatgpt");
+        const key = raw.replace(/\.desktop$/i, "").toLowerCase();
+        if (!key) continue;
+        if (key === "org.spacesos.notes") matches.add("org.spacesos.Notes");
+        for (const entry of installed) {
+            if (entry.id.toLowerCase() === key || entry.wmClass?.toLowerCase() === key)
+                matches.add(entry.id);
+        }
+    }
+    if (matches.size !== 1 || matches.has("org.spacesos.filedrop")
+            || matches.has("org.spacesos.Materials")) return "";
+    return matches.values().next().value;
+}
+
 // Running entries are a projection. Only a deliberate placement edits pins.
 function withRunning(pinned, installed, running) {
     const seen = new Set(pinned.map(a => a.id));

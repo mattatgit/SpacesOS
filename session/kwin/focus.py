@@ -9,6 +9,16 @@ from gi.repository import GLib, Gio
 import guard
 
 
+def home_script():
+    return (
+        Path(__file__)
+        .with_name("home_windows.js")
+        .read_text()
+        .replace("PANEL_NAME", json.dumps(os.environ["SPACES_KWIN_PANEL"]))
+        .replace("HOME_ID", json.dumps(os.environ["SPACES_KWIN_HOME"]))
+    )
+
+
 def main():
     bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
     owner = guard.call(
@@ -23,11 +33,20 @@ def main():
     pid = int(os.environ["SPACES_KWIN_PID"])
     if guard.owner(bus, owner) != pid or guard.owner(bus, guard.LOCKER) != pid:
         raise RuntimeError("Unexpected compositor")
-    state = [False, "", ""]
+    state = [False, "", "", "[]"]
 
     def publish(*_args):
         safe = state[0] and guard.home_available()
-        print(json.dumps({"safe": safe, "ids": state[1:] if safe else []}), flush=True)
+        print(
+            json.dumps(
+                {
+                    "safe": safe,
+                    "ids": state[1:3] if safe else [],
+                    "clients": json.loads(state[3]) if safe else [],
+                }
+            ),
+            flush=True,
+        )
 
     def observe(_bus, sender, _path, _interface, _method, args, invocation):
         if sender == owner:
@@ -38,7 +57,7 @@ def main():
     info = Gio.DBusNodeInfo.new_for_xml(
         '<node><interface name="org.spacesos.Focus"><method name="Observe">'
         '<arg type="b" direction="in"/><arg type="s" direction="in"/>'
-        '<arg type="s" direction="in"/></method></interface></node>'
+        '<arg type="s" direction="in"/><arg type="s" direction="in"/></method></interface></node>'
     )
     bus.register_object("/Focus", info.interfaces[0], observe, None, None)
     bus.signal_subscribe(
@@ -50,6 +69,7 @@ def main():
         Gio.DBusSignalFlags.NONE,
         publish,
     )
+
     # The registered GTK application outlives its window. Observe only,
     # without auto-start or any authority to act on the name's owner.
     def running(_bus, _name, owner=None):
@@ -60,7 +80,9 @@ def main():
     )
     path = Path(os.environ["SPACES_LOGIN_RUNTIME"]) / "focus.js"
     path.write_text(
-        Path(__file__)
+        home_script()
+        + "\n"
+        + Path(__file__)
         .with_suffix(".js")
         .read_text()
         .replace("FOCUS_DESTINATION", json.dumps(bus.get_unique_name()))

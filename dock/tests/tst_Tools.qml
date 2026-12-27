@@ -10,6 +10,20 @@ TestCase {
         return PersonalTools.pins(rows, PersonalTools.homeDefaults(rows, login), login);
     }
 
+    function test_homeIdentity() {
+        const apps = [{id:"browser",wmClass:"firefox"}, {id:"org.gnome.Console"},
+            {id:"org.spacesos.filedrop"}];
+        const id = (app, desktop = "") => PersonalTools.homeId({app,desktop}, apps, "/test");
+        compare(id("org.gnome.Console", "org.gnome.Console.desktop"), "org.gnome.Console");
+        compare(id("org.spacesos.Notes"), "org.spacesos.Notes");
+        compare(id("Firefox"), "browser");
+        compare(id("firefox", "org.gnome.Console"), "");
+        compare(id("org.spacesos.filedrop"), "");
+        compare(id("Console – test"), "");
+        apps.push({id:"second",wmClass:"firefox"});
+        compare(id("Firefox"), "");
+    }
+
     function test_runningProjection() {
         const apps = [{id:"firefox"}, {id:"calculator"}, {id:"other"}];
         const saved = [apps[1]];

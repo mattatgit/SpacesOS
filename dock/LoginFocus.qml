@@ -1,4 +1,5 @@
 import QtQuick
+import "PersonalTools.js" as Tools
 import Quickshell
 import Quickshell.Io
 
@@ -9,6 +10,10 @@ Process {
     property bool ownsWormhole: false
     readonly property bool wormholeRunning: safe && desktop.kwinLogin && desktop.personal
         && desktop.oneOutput && ownsWormhole
+    property var clients: []
+    readonly property var windows: safe && desktop.kwinLogin && desktop.personal && desktop.oneOutput
+        ? clients.map(w => ({client:w, app:Tools.homeId(w, desktop.catalogue.installed, desktop.chatClient.config)}))
+            .filter(w => !!w.app) : []
     property var ids: []
     property bool background: false
     readonly property string heading: {
@@ -37,7 +42,14 @@ Process {
                 feed.ownsWormhole = event.wormhole;
                 return;
             }
+            const changed = feed.safe !== event.safe;
             feed.safe = event.safe;
+            if (JSON.stringify(feed.clients) !== JSON.stringify(event.clients))
+                feed.clients = event.clients;
+            if (!changed && JSON.stringify(feed.ids) === JSON.stringify(event.ids)) {
+                clear.stop();
+                return;
+            }
             clear.stop();
             if (!event.safe) feed.ids = [];
             else if (event.ids.some(id => !!id)) {
@@ -46,5 +58,5 @@ Process {
             } else clear.restart();
         }
     }
-    onExited: { safe = false; ids = []; ownsWormhole = false; }
+    onExited: { safe = false; clients = []; ids = []; ownsWormhole = false; }
 }
