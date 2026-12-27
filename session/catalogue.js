@@ -2,6 +2,9 @@
 // IDs cross the launch boundary. Never interpret an Exec line as shell input.
 const {Gio, GioUnix, GLib} = imports.gi;
 const login = GLib.getenv('SPACES_SESSION_MODE') === 'login' && !GLib.getenv('SPACES_NESTED');
+const notes = login && GLib.getenv('SPACES_KWIN') === '1' && GLib.getenv('XDG_CURRENT_DESKTOP') === 'SpacesKWin';
+const noteId = 'org.spacesos.Notes';
+if (notes) imports.searchPath.unshift(GLib.path_get_dirname(imports.system.programPath) + '/kwin');
 const reserved = new Set(['org.spacesos.Spaces', 'org.spacesos.Test', 'org.spacesos.Materials']);
 const generation = GLib.uuid_string_random();
 let serial = 0;
@@ -25,6 +28,10 @@ function eligible(app) {
 function refresh() {
     const entries = [];
     apps = new Map();
+    if (notes) {
+        apps.set(noteId, {builtin:true});
+        entries.push({id:noteId, wmClass:noteId, name:'Notes', icon:'text-x-generic', categories:['TextEditor']});
+    }
     for (const app of Gio.AppInfo.get_all()) {
         if (!eligible(app)) continue;
         const id = app.get_id().slice(0, -8);
@@ -71,6 +78,11 @@ function launch(request) {
     const app = apps.get(request.id);
     if (!app || request.revision !== generation + ':' + serial || request.id === 'chatgpt')
         throw new Error('Stale request');
+    if (notes && request.id === noteId) {
+        if (!inHome()) throw Error('Home unavailable');
+        imports.noteFiles.launch();
+        return;
+    }
     const current = GioUnix.DesktopAppInfo.new(app.get_id());
     if (!current || !eligible(current) || current.get_filename() !== app.get_filename()
         || current.get_commandline() !== app.get_commandline())

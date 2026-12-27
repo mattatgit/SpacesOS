@@ -27,6 +27,7 @@ Item {
     readonly property string family: files.desktop.fontFamily
     readonly property bool selected: files.selected === row.key
     readonly property string detail: {
+        if (row.note) return row.detail;
         const when = row.used ?? row.contributed;
         if (!when) return row.detail;
         return (row.by ? row.by + " · " : "") + Qt.formatDateTime(new Date(when), "d MMM, h:mm ap");

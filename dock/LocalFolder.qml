@@ -64,6 +64,7 @@ Process {
     signal locateImage(string key, var result)
     function artwork(row) {
         if (!row) return "";
+        if (row.note) return Qt.resolvedUrl("assets/manager/note.svg");
         const asset = row.directory ? "folder.svg" : ({
             "audio/mpeg":"mp3.png", "application/pdf":"pdf.png",
             "application/zip":"zip.png", "application/x-zip-compressed":"zip.png"
@@ -193,7 +194,7 @@ Process {
         selected = row.key;
         if (row.directory) { visit(row.id, row.space); return; }
         if (desktop.kwinLogin && context === "home" && row.space === "home"
-                && row.mime === "text/html") { open(row); return; }
+                && (row.note || row.mime === "text/html")) { open(row); return; }
         openingRect = row.image ? rect : null;
         // Snapshot the source ordering before viewing an image bumps Recent.
         sequence = rows(collection).filter(r => r.image).map(r => ({id:r.id,key:r.key,space:r.space}));
@@ -239,7 +240,7 @@ Process {
     function receive(data) {
         if (data.capture && desktop.kwinLogin && context === "home") screenshot(data.capture);
         if (data.capture && !data.downloadsChanged) return;
-        if (data.downloadsChanged) {
+        if (data.downloadsChanged || data.notesChanged) {
             if (showing && context === "home" && !busy && !awaiting && !pointer && !offerToken)
                 request(searching ? "validate" : "refresh");
             return;

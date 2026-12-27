@@ -11,8 +11,11 @@ QtObject {
     readonly property var active: ToplevelManager.activeToplevel?.activated ? ToplevelManager.activeToplevel : null
     readonly property var focused: active || (menuOwner && ToplevelManager.toplevels.values.includes(menuOwner) ? menuOwner : null)
     property var compositor: null
-    readonly property string verified: compositor?.snapshot.owner || ""
-    readonly property string appId: compositor ? compositor.snapshot.app : focused ? focused.appId : ""
+    property var loginFocus: null
+    readonly property string verified: loginFocus ? (loginFocus.heading ? loginFocus.noteOwner : "")
+        : compositor?.snapshot.owner || ""
+    readonly property string appId: loginFocus ? (verified ? "org.spacesos.Notes" : "")
+        : compositor ? compositor.snapshot.app : focused ? focused.appId : ""
     property var applications: []
     readonly property string identity: appId === "org.spacesos.Notes" ? qsTr("Notes")
         : appId === "chatgpt" || appId.startsWith("chatgpt (") ? qsTr("ChatGPT")
@@ -41,7 +44,8 @@ QtObject {
     }
     function invoke(action: string): void {
         if (!exported.owner || !menus.some(menu => menu.items.some(item => item.action === action && item.enabled))) return;
-        if (compositor) {
+        if (loginFocus && (!verified || verified !== exported.owner)) return;
+        if (compositor && !loginFocus) {
             compositor.dispatch({op:"action", id:compositor.snapshot.focused, owner:verified, action});
             return;
         }

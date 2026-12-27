@@ -8,12 +8,16 @@ function reportFocus() {
     if (w && (!w.normalWindow || w.deleted || w.minimized)) w = null;
     const desktop = w ? String(w.desktopFileName || "") : "";
     const app = w ? String(w.resourceClass || "") : "";
-    const clients = JSON.stringify(homeWindows());
-    const snapshot = JSON.stringify([confirmed, desktop, app, clients]);
+    const rows = homeWindows();
+    const clients = JSON.stringify(rows);
+    const editor = app === "org.spacesos.Notes" && w === workspace.activeWindow
+        ? rows.find(row => row.id === String(w.internalId) && !row.blocked) : null;
+    const notePid = editor ? editor.pid : 0;
+    const snapshot = JSON.stringify([confirmed, desktop, app, clients, notePid]);
     if (snapshot === last) return;
     last = snapshot;
     callDBus(FOCUS_DESTINATION, "/Focus", "org.spacesos.Focus", "Observe",
-        confirmed, desktop, app, clients);
+        confirmed, desktop, app, clients, notePid);
 }
 function watch(w) {
     for (const name of ["desktopFileNameChanged", "windowClassChanged", "minimizedChanged",

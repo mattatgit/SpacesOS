@@ -346,6 +346,7 @@ Rectangle {
                             required property var modelData
                             text: modelData.label
                             enabled: modelData.enabled
+                            opacity: !bar.desktop.kwinLogin || enabled ? 1 : 0.45
                             onTriggered: bar.applicationMenu.invoke(modelData.action)
                         }
                         onObjectAdded: (index, item) => exportedMenu.insertItem(index, item)

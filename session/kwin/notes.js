@@ -1,4 +1,5 @@
-// A single disposable Notes document per process and unique bus connection.
+// Home writing is opt-in. The controls studies continue to use a disposable buffer.
+const writing = ARGV[0] === '--home';
 imports.gi.versions.Gtk = '3.0';
 const {Gio, GLib, Gtk, Gdk} = imports.gi;
 const System = imports.system;
@@ -21,29 +22,31 @@ window.add(page);
 const actions = new Gio.SimpleActionGroup();
 const edit = new Gio.Menu();
 const menu = new Gio.Menu();
-edit.append("Insert Timestamp", "app.timestamp");
+if (!writing) edit.append("Insert Timestamp", "app.timestamp");
 menu.append_submenu("Edit",edit);
-const action = new Gio.SimpleAction({name:"timestamp"});
-action.connect("activate", () => {
-    editor.buffer.insert_at_cursor(GLib.DateTime.new_now_local().format('%H:%M:%S') + '\n', -1);
-    if (GLib.getenv("SPACES_CHECK"))
-        GLib.file_set_contents(GLib.get_user_runtime_dir()+"/timestamps-"+pid, String(editor.buffer.get_line_count()-1));
-});
-actions.add_action(action);
-if (GLib.getenv("SPACES_CHECK")) {
-    // Exercise multiple toplevels sharing this exact process and bus owner.
-    const extra = new Gio.SimpleAction({name:"test-document"});
-    extra.connect("activate", () => {
-        const document = new Gtk.Window({title:"Notes", default_width:380, default_height:260});
-        document.add(new Gtk.TextView());
-        document.show_all();
+if (!writing) {
+    const action = new Gio.SimpleAction({name:"timestamp"});
+    action.connect("activate", () => {
+        editor.buffer.insert_at_cursor(GLib.DateTime.new_now_local().format('%H:%M:%S') + '\n', -1);
+        if (GLib.getenv("SPACES_CHECK"))
+            GLib.file_set_contents(GLib.get_user_runtime_dir()+"/timestamps-"+pid, String(editor.buffer.get_line_count()-1));
     });
-    actions.add_action(extra);
+    actions.add_action(action);
+    if (GLib.getenv("SPACES_CHECK")) {
+        // Exercise multiple toplevels sharing this exact process and bus owner.
+        const extra = new Gio.SimpleAction({name:"test-document"});
+        extra.connect("activate", () => {
+            const document = new Gtk.Window({title:"Notes", default_width:380, default_height:260});
+            document.add(new Gtk.TextView());
+            document.show_all();
+        });
+        actions.add_action(extra);
+    }
 }
 bus.export_action_group(path, actions);
 bus.export_menu_model(path+"/menus/menubar",menu);
 const pid = new Gio.Credentials().get_unix_pid();
-Gio.bus_own_name_on_connection(bus, "org.spacesos.Notes.p"+pid, Gio.BusNameOwnerFlags.NONE,null,null);
+if (!writing) Gio.bus_own_name_on_connection(bus, "org.spacesos.Notes.p"+pid, Gio.BusNameOwnerFlags.NONE,null,null);
 
 const directory = GLib.build_filenamev([GLib.path_get_dirname(System.programPath), "..", "window-controls"]);
 imports.searchPath.unshift(directory);
@@ -65,6 +68,16 @@ css.load_from_data(`
     .spaces-notes.dark, .spaces-notes.dark headerbar, .spaces-notes.dark textview, .spaces-notes.dark text {
         background: #505050; color: white; caret-color: white;
     }
+    .spaces-notes.save-warning .titlebar { min-height: 0; border: 0; margin: 0; padding: 0; }
+    .spaces-notes.save-warning label { color: inherit; }
+    .spaces-notes.save-warning button {
+        background: transparent; box-shadow: none; text-shadow: none;
+        border: none; border-radius: 10px; min-height: 36px; margin: 4px;
+        color: inherit; font-weight: 500;
+    }
+    .spaces-notes.save-warning button:hover { background: rgba(128,128,128,0.16); }
+    .spaces-notes.save-warning button.default { background: #452af4; color: white; }
+    .spaces-notes.save-warning button.default:hover { background: #371ed4; }
     .spaces-notes headerbar {
         min-height: 40px; padding: 0 8px; margin: 0; border: none; box-shadow: none;
         border-radius: 16px 16px 0 0;
@@ -182,7 +195,7 @@ window.connect("key-press-event", (_, event) => {
         }
         return true;
     }
-    if (window.is_active && !previous && key === Gdk.KEY_F6) {
+    if (!writing && window.is_active && !previous && key === Gdk.KEY_F6) {
         const dialog = new Gtk.MessageDialog({transient_for:window, modal:true, destroy_with_parent:true,
             text:"Document details", secondary_text:"This is a disposable Notes document.", buttons:Gtk.ButtonsType.CLOSE});
         dialog.connect("response", () => dialog.destroy());
@@ -205,6 +218,11 @@ if (GLib.getenv("SPACES_CHECK")) {
     // A counter, never the contents, proves the editor receives keys after a layer closes.
     editor.buffer.connect("changed", () =>
         GLib.file_set_contents(GLib.get_user_runtime_dir()+"/characters-"+pid, String(editor.buffer.get_char_count())));
+}
+if (writing) {
+    imports.searchPath.unshift(GLib.path_get_dirname(System.programPath));
+    if (!imports.writing.attach({window, header, reveal, editor, actions, menu, edit, bus, pid, path,
+            unfold:() => { if (previous) toggleFold(); }})) System.exit(0);
 }
 window.connect("destroy", () => Gtk.main_quit());
 GLib.timeout_add(GLib.PRIORITY_DEFAULT, Number(GLib.getenv("SPACES_NOTE_DELAY")||1), () => {

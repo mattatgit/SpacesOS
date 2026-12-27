@@ -8,6 +8,7 @@ const state = Gio.File.new_for_path(GLib.get_user_state_dir()).get_child('Spaces
 const candidate = GLib.getenv('SPACES_KWIN') === '1';
 const login = candidate && GLib.getenv('SPACES_SESSION_MODE') === 'login' &&
     GLib.getenv('XDG_CURRENT_DESKTOP') === 'SpacesKWin' && !GLib.getenv('SPACES_NESTED');
+if (login) imports.searchPath.unshift(GLib.path_get_dirname(imports.system.programPath) + '/kwin');
 const desktopPath = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DESKTOP);
 const desktopId = desktopPath && root.get_relative_path(Gio.File.new_for_path(desktopPath));
 function desktopDestination(id) {
@@ -79,10 +80,12 @@ function describe(file, info, space) {
         info.get_attribute_uint32('time::modified-usec'), info.get_attribute_uint64('time::changed'),
         info.get_attribute_uint32('time::changed-usec')].join(':') : '';
     const image = /^image\/(png|jpeg|webp|gif|bmp)$/.test(mime) && info.get_size() <= 64000000;
+    const note = login && space === 'home' && !directory && id.startsWith('Notes/')
+        ? imports.noteFiles.describe(id, file) : null;
     return {id, key, identity, space, video, poster, directory, name: info.get_display_name(), mime,
         owner: info.get_attribute_uint32('unix::uid'), readable: true, modified,
         icon: iconFor(directory, mime), image: image ? file.get_uri() : '',
-        detail: directory ? 'Folder' : GLib.format_size(info.get_size())};
+        detail: directory ? 'Folder' : GLib.format_size(info.get_size()), ...note};
 }
 
 function checked(ref) {
@@ -93,6 +96,8 @@ function checked(ref) {
 }
 
 function entries(relative, space) {
+    if (login && space === 'home' && relative === 'Notes' && !root.get_child('Notes').query_exists(null))
+        return [];
     const dir = resolve(relative, space);
     const iterator = dir.enumerate_children(attrs, flags, null);
     const rows = [];
@@ -118,6 +123,7 @@ function places() {
     }
     if (login && downloads && !places.some(p => p.id === downloads.id))
         places.push({name:'Downloads', id:downloads.id});
+    if (login && !places.some(p => p.id === 'Notes')) places.push({name:'Notes', id:'Notes'});
     return places;
 }
 
@@ -181,6 +187,7 @@ function launch(row) {
     if (!inHome()) throw Error('Inactive Home');
     if (row.directory || row.space !== 'home' ||
         /desktop|executable|shellscript|sharedlib/.test(row.mime)) throw Error('No handler');
+    if (login && row.note) { imports.noteFiles.launch(row.note); return; }
     const app = Gio.AppInfo.get_default_for_type(row.mime, false);
     if (!app?.should_show() || !app.get_id()?.endsWith('.desktop') ||
         !app.get_id().match(/^[\w.\-]+$/) || app.get_id().startsWith('-')) throw Error('No handler');
@@ -236,6 +243,34 @@ function completed(file) {
     if (data.recent.some(r => r.key === row.key)) return;
     use(data, row);
     print(JSON.stringify({downloadsChanged:true}));
+}
+
+// Only successful Home saves contribute, including saves made while the
+// manager is closed. Resolve the live file again before recording any use.
+let noteMonitor;
+function watchNotes() {
+    const dir = imports.noteFiles.receipts();
+    function receive(marker) {
+        const uuid = marker.get_basename();
+        if (!GLib.uuid_string_is_valid(uuid)) return;
+        try {
+            const target = resolve('Notes/Note-' + uuid + '.txt', 'home', true);
+            const row = describe(target, target.query_info(attrs, flags, null), 'home');
+            if (row?.note !== uuid) return;
+            use(library({context:'home'}), row);
+            print(JSON.stringify({notesChanged:true}));
+        } finally { marker.delete(null); }
+    }
+    noteMonitor = dir.monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, null);
+    noteMonitor.connect('changed', (_, file, dest, event) => {
+        if (event !== Gio.FileMonitorEvent.RENAMED && event !== Gio.FileMonitorEvent.CHANGES_DONE_HINT) return;
+        try { receive(dest || file); } catch (_) {}
+    });
+    const reader = dir.enumerate_children('standard::name', flags, null);
+    try {
+        for (let info; (info = reader.next_file(null));)
+            try { receive(reader.get_child(info)); } catch (_) {}
+    } finally { reader.close(null); }
 }
 
 // Only the login supervisor publishes these receipts. No scan of old PNGs,
@@ -420,6 +455,7 @@ function serve() {
                 if (args.deep_unpack()[0]) print(JSON.stringify({locked:true}));
             });
         try { watchDownloads(); } catch (_) { /* Other locations remain usable. */ }
+        try { watchNotes(); } catch (_) { /* Files can still open existing notes. */ }
         try { watchCaptures(); } catch (_) { /* No channel in older test harnesses. */ }
     }
     const input = new Gio.DataInputStream({base_stream:new GioUnix.InputStream({fd:0})});

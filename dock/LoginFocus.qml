@@ -25,6 +25,7 @@ Process {
         operation.write(JSON.stringify({selected, catalogue: feed.catalogue}) + "\n");
     }
     readonly property Process operation: Process { stdinEnabled: true }
+    property string noteOwner: ""
     property var ids: []
     property bool background: false
     readonly property string heading: {
@@ -55,6 +56,7 @@ Process {
             }
             const changed = feed.safe !== event.safe;
             feed.safe = event.safe;
+            feed.noteOwner = event.noteOwner || "";
             if (JSON.stringify(feed.clients) !== JSON.stringify(event.clients))
                 feed.clients = event.clients;
             if (!changed && JSON.stringify(feed.ids) === JSON.stringify(event.ids)) {
@@ -69,5 +71,5 @@ Process {
             } else clear.restart();
         }
     }
-    onExited: { safe = false; clients = []; ids = []; ownsWormhole = false; }
+    onExited: { noteOwner = ""; safe = false; clients = []; ids = []; ownsWormhole = false; }
 }
