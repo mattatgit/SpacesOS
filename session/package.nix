@@ -57,6 +57,7 @@ ENTRY
   wrapSpacesSession() {
     makeWrapper "$@" \
     ${pkgs.lib.optionalString realKwin ''
+      --prefix GI_TYPELIB_PATH : "${pkgs.librsvg.out}/lib/girepository-1.0" \
       --set SPACES_KWIN_BINARY "${loginKwin.kwin}/bin/kwin_wayland" \
       --set SPACES_KWIN_OUTPUTS "${loginKwin.libkscreen}/bin/kscreen-doctor" \
       --set SPACES_KWIN_CURSORS "${import ./kwin/cursors.nix { inherit pkgs; }}" \
