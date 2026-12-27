@@ -374,7 +374,7 @@ def guest(action):
     print("PASS virtual login", action, "→ simulated greeter", flush=True)
 
 
-def check(downloads=False, ui=None, notices=False):
+def check(downloads=False, ui=None, mode="--ui"):
     for action in (
         ("ui",)
         if ui
@@ -432,8 +432,7 @@ def check(downloads=False, ui=None, notices=False):
             if ui:
                 ui.mkdir(mode=0o700, parents=True, exist_ok=False)
                 env["SPACES_EVIDENCE"] = str(ui.resolve())
-                if notices:
-                    env["SPACES_NOTICE_TEST"] = "1"
+                env["SPACES_UI_TEST"] = mode
             if downloads:
                 from check_downloads import prepare
 
@@ -457,8 +456,8 @@ def check(downloads=False, ui=None, notices=False):
 if __name__ == "__main__":
     if len(sys.argv) == 1:
         check()
-    elif len(sys.argv) == 3 and sys.argv[1] in ("--ui", "--notices"):
-        check(ui=Path(sys.argv[2]), notices=sys.argv[1] == "--notices")
+    elif len(sys.argv) == 3 and sys.argv[1] in ("--ui", "--notices", "--arlo"):
+        check(ui=Path(sys.argv[2]), mode=sys.argv[1])
     elif sys.argv[1:] == ["--downloads"]:
         check(downloads=True)
     else:

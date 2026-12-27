@@ -35,6 +35,7 @@ login=$(nix build --no-link --print-out-paths .#kwin-login)
 checks=$(mktemp -d)
 "$login/libexec/check-kwin-login" --ui "$checks/bar"
 "$login/libexec/check-kwin-login" --notices "$checks/cards"
+"$login/libexec/check-kwin-login" --arlo "$checks/arlo"
 # Additional x86_64-linux NixOS VM test, requires a KVM-capable builder
 nix build --no-link --impure --expr 'import ./tests/kwin-lock { spaces = builtins.getFlake ("path:" + toString ./.); }'
 nix eval --impure --json --expr 'import ./session/kwin/module-check.nix { spaces = builtins.getFlake ("path:" + toString ./.); }'

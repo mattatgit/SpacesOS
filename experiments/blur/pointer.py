@@ -110,6 +110,7 @@ def virtual_keyboard(folder, display):
 
     for start, row in [(16, "qwertyuiop"), (30, "asdfghjkl"), (44, "zxcvbnm")]:
         codes.update((c, start + i) for i, c in enumerate(row))
+    codes.update((str(i % 10), i + 1) for i in range(1, 11))
     codes.update({"Space": 57, "BackSpace": 14})
 
     def key(name, delay=0.15, hold=0.09):

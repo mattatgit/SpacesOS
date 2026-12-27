@@ -80,7 +80,10 @@ class View:
                 safe:desktop.loginFocus.safe, ids:desktop.loginFocus.ids,
                 picker:desktop.spacesOpen, arlo:desktop.arloOpen, live:desktop.library.live,
                 sidebar:desktop.sidebarOpen, prompt:confirmation.opened, notices:sidebar.outstanding,
-                draft:composer(false), cardHeight:sidebar.alertHeight
+                draft:composer(false), cardHeight:sidebar.alertHeight,
+                quick:desktop.quickOpen, page:quickCard.item?.page, wifi:desktop.controls.wifi,
+                focused:quickCard.item?.activeFocus, task:desktop.arlo.latest,
+                pins:desktop.arlo.pins, error:desktop.arlo.error
             }); }
             function composer(focusIt: bool): string {
                 function findDraft(root) {
@@ -95,12 +98,30 @@ class View:
                 if (focusIt && draft) draft.forceActiveFocus();
                 return draft?.text ?? "";
             }
+            function focusAlert(): void {
+                function visit(root) {
+                    if (root instanceof NoticeCard && root.visible && root.y === 0) {
+                        root.forceActiveFocus(Qt.TabFocusReason);
+                        return true;
+                    }
+                    for (const item of root.children) if (visit(item)) return true;
+                    return false;
+                }
+                visit(sidebar);
+            }
             function startTyping(): void { composer(true); }
             function conceal(): void { desktop.loginFocus.safe=false; }
             function reveal(): void { desktop.loginFocus.safe=true; }
             function day(): void { desktop.library.appearance="light"; desktop.reducedMotion=true; }
             function restartCard(): void { confirmation.request("reboot"); }
         """)
+        # Keep real account artwork out of disposable recordings.
+        login.SHELL.write_text(
+            login.SHELL.read_text().replace(
+                "DesktopState { id: desktop; independent: true }",
+                'DesktopState { id: desktop; independent: true; portrait: "" }',
+            )
+        )
         # Never wire any power operation in this test copy.
         prompt = login.SHELL.parent / "SessionPrompt.qml"
         source = prompt.read_text()
@@ -112,6 +133,10 @@ class View:
         (desktop / "firefox.desktop").write_text(
             "[Desktop Entry]\nType=Application\nName=Firefox\nExec=true\n"
         )
+        if os.getenv("SPACES_UI_TEST") == "--arlo":
+            from check_arlo import prepare
+
+            prepare(login.SHELL.parent.parent, desktop)
         self.proof = Path.home() / "text"
         editor = (
             (login.BASE / "session/notes.js")
@@ -174,7 +199,12 @@ class View:
         self.type_text("hello")
         self.wait(lambda: self.proof.exists() and self.proof.read_text() == "hello", 3)
         self.capture("notes")
-        if os.getenv("SPACES_NOTICE_TEST"):
+        if os.getenv("SPACES_UI_TEST") == "--arlo":
+            from check_arlo import exercise
+
+            exercise(self)
+            return
+        if os.getenv("SPACES_UI_TEST") == "--notices":
             from check_notices import exercise
 
             exercise(self)
@@ -233,23 +263,25 @@ class View:
         self.wait(lambda: not self.state()["picker"], 3)
         self.press(640, 420)
         self.wait(lambda: self.state()["heading"] == "Notes", 3)
+        profile = Path.home() / "firefox-test"
+        profile.mkdir()
+        (profile / "user.js").write_text(
+            'user_pref("browser.shell.checkDefaultBrowser", false);\n'
+            'user_pref("browser.aboutwelcome.enabled", false);\n'
+            'user_pref("browser.startup.firstrunSkipsHomepage", true);\n'
+            'user_pref("datareporting.policy.dataSubmissionEnabled", false);\n'
+            'user_pref("network.captive-portal-service.enabled", false);\n'
+        )
+        page = Path.home() / "example.html"
+        page.write_text(
+            '<!doctype html><title>Example document</title><body style="background:#edf2ea;color:#313b35;font:24px sans-serif;margin:10%">A local page in Firefox</body>'
+        )
         app = sp.Popen(
-            [
-                "gjs",
-                "-c",
-                """
-        imports.gi.versions.Gtk='3.0';
-        const {Gtk, GLib}=imports.gi;
-        GLib.set_prgname("firefox");
-        Gtk.init(null);
-        const win=new Gtk.Window({title:"Document title must never appear in the bar"});
-        win.show_all(); Gtk.main();
-        """,
-            ],
-            env=s.env,
+            ["firefox", "--no-remote", "-profile", profile, page.as_uri()], env=s.env
         )
         s.stack.callback(login.stop, app)
-        self.wait(lambda: self.state()["heading"] == "Firefox", 5)
+        self.wait(lambda: self.state()["heading"] == "Firefox", 15)
+        time.sleep(1.5)
         self.capture("firefox")
         login.stop(app)
         self.wait(lambda: self.state()["heading"] == "Notes", 3)
