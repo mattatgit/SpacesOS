@@ -20,6 +20,8 @@ Item {
     readonly property real stackHeight: height + (expanded ? request.height + reply.height + 2 * gap : 0)
     readonly property Item requestTarget: expanded ? request : null
     readonly property Item replyTarget: expanded ? reply : null
+    readonly property bool waiting: expanded && latest?.state === "working" && !latest.result
+    property bool submitting: false
     property bool historyOpen: false
     property bool recovering: false
     property real sent: 1
@@ -51,9 +53,16 @@ Item {
         if (id !== previousId || !animate) {
             sendTransition.stop();
             replyTransition.stop();
-            sent = move && working ? 0 : 1;
-            answered = working ? 0 : 1;
-            if (!sent) sendTransition.start();
+            // A local command can arrive already complete. Animate that
+            // send too, without replaying a thread opened from History.
+            const rise = move && submitting && id !== -1;
+            submitting = false;
+            sent = rise ? 0 : 1;
+            answered = working || rise ? 0 : 1;
+            if (rise) {
+                sendTransition.start();
+                if (!working) replyTransition.start();
+            }
         } else if (previousBusy && !working) {
             if (move) replyTransition.start();
             else answered = 1;
@@ -66,11 +75,13 @@ Item {
         target: input.controller
         function onThreadIdChanged() {
             // The selected draft arrives after the menu has returned focus.
+            input.submitting = false;
             if (input.controller.threadId) Qt.callLater(input.focusInput);
         }
         function onErrorChanged() {
             if (!input.visible) return;
             if (input.controller.error) {
+                input.submitting = false;
                 input.recovering = !input.controller.online;
                 input.historyOpen = true;
             } else if (input.recovering && input.controller.online) {
@@ -78,6 +89,12 @@ Item {
                 input.historyOpen = false;
                 input.focusInput();
             }
+        }
+    }
+    Connections {
+        target: input.dockState
+        function onReducedMotionChanged() {
+            if (input.dockState.reducedMotion) input.updateExchange(false);
         }
     }
     onVisibleChanged: {
@@ -92,13 +109,30 @@ Item {
     Shortcut { sequence: "Ctrl+H"; enabled: input.visible; onActivated: input.toggleHistory() }
     Shortcut { sequence: "Ctrl+N"; enabled: input.visible && !!input.controller?.threadId; onActivated: input.newConversation() }
 
+    // The message stack rises from behind the top edge of the dock.
+    // Keep its origin at the composer for blur-region and hit testing.
+    Item {
+        anchors.bottom: parent.top
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: input.width + 96
+        height: Math.max(0, input.availableHeight - input.height)
+        clip: true
+        Item {
+            id: messages
+            anchors.top: parent.bottom
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: input.width
+        }
+    }
+
     ArloRow {
         id: request
+        parent: messages
         objectName: "arlo-request"
         visible: input.expanded
         width: parent.width
         y: -(height + input.gap) * input.sent - (reply.height + input.gap) * input.answered
-        materialOpacity: input.sent
+        opacity: input.sent
         dockState: input.dockState; profile: input.profile; family: input.family
         message: input.latest?.request ?? ""
         maxHeight: input.rowLimit
@@ -106,13 +140,16 @@ Item {
     }
     ArloRow {
         id: reply
-        z: input.busy ? 1 : 0
+        parent: inlineStatus ? input : messages
+        inlineStatus: input.waiting
+        z: inlineStatus ? 1 : 0
         objectName: "arlo-reply"
         visible: input.expanded
         width: parent.width
-        y: -(height + input.gap) * input.answered
-        materialOpacity: input.answered
-        opacity: input.sent
+        // A fast result follows its prompt, never passing through it.
+        y: inlineStatus ? 0 : Math.min(0, Math.max(request.y + request.height + input.gap,
+            -(height + input.gap) * input.answered))
+        opacity: inlineStatus ? input.sent : input.answered
         dockState: input.dockState; profile: input.profile; family: input.family
         assistant: true
         message: {
@@ -143,21 +180,47 @@ Item {
         }
     }
 
-    ArloRow {
+    Item {
         id: composer
         objectName: "arlo-composer"
         anchors.fill: parent
-        composer: true
-        materialOpacity: 0
-        opacity: input.historyOpen ? 1 : input.answered
-        dockState: input.dockState; profile: input.profile; family: input.family
-        onHistoryRequested: input.toggleHistory()
+        readonly property var box: input.profile.icons[0]
+        readonly property real textX: input.profile.dividers[0] + 16
+
+        // Only the hit target lives on the keyboard surface. The pixels
+        // underneath belong to MainDock for the whole conversation.
+        ToolButton {
+            id: history
+            objectName: "arlo-history"
+            x: composer.box[0]; y: composer.box[1]
+            width: composer.box[2]; height: width
+            Accessible.name: qsTr("Arlo history and new conversation")
+            property bool deliberateHover: false
+            onHoveredChanged: if (!hovered && visible) deliberateHover = true
+            onVisibleChanged: if (!visible) deliberateHover = false
+            ToolTip.visible: (hovered && deliberateHover) || visualFocus
+            ToolTip.delay: 450
+            ToolTip.text: qsTr("History and new conversation · Ctrl+H")
+            onClicked: input.toggleHistory()
+            background: Rectangle {
+                color: "transparent"; radius: 10
+                border.width: history.visualFocus || (history.hovered && history.deliberateHover) ? 1 : 0
+                border.color: "#ddffffff"
+            }
+            contentItem: Item {}
+        }
+        DockDivider {
+            centerX: input.profile.dividers[0]
+            dockState: input.dockState
+            source: "assets/" + input.profile.divider
+            opacity: 0 // MainDock keeps the visible divider.
+        }
         Button {
             id: mode
             objectName: "arlo-mode"
             anchors.right: parent.right; anchors.rightMargin: 12
             anchors.verticalCenter: parent.verticalCenter
-            visible: !!input.controller?.cloud
+            visible: !!input.controller?.cloud && !input.waiting
             width: visible ? implicitWidth : 0
             text: qsTr("ChatGPT")
             font.family: input.family; font.pixelSize: 12
@@ -169,6 +232,7 @@ Item {
                 ? (mode.hovered ? "#99000000" : "#55000000") : (mode.hovered ? "#45ffffff" : "#25000000") }
         }
         ScrollView {
+            opacity: input.waiting ? 0 : 1
             padding: 0
             x: composer.textX; y: 8
             width: mode.x - x - 8
@@ -180,17 +244,19 @@ Item {
                 id: field
                 objectName: "arlo-field"
                 Accessible.name: qsTr("Ask Arlo")
+                readonly property bool localHint: !length && !preeditText && !readOnly && !input.controller?.cloud
                 placeholderText: input.busy ? "" : input.controller?.stopped ? qsTr("Arlo is offline")
                     : !input.controller?.online || !input.controller?.threadId
                     ? qsTr("Connecting to Arlo…") : input.controller.cloud
-                    ? (input.controller.matching ? qsTr("Ask Arlo") : qsTr("Reconnect to reply")) : qsTr("What can I change?")
-                placeholderTextColor: "#d9ffffff"
+                    ? (input.controller.matching ? qsTr("Ask Arlo") : qsTr("Reconnect to reply")) : qsTr("Can Arlo help you?")
+                placeholderTextColor: localHint ? "#99ffffff" : "#d9ffffff"
                 padding: 0
                 leftPadding: 0; rightPadding: 0
                 verticalAlignment: TextEdit.AlignVCenter
                 textFormat: TextEdit.PlainText
                 wrapMode: TextEdit.Wrap
-                font.family: input.family; font.pixelSize: 13; font.weight: Font.Medium
+                font.family: input.family; font.pixelSize: 13
+                font.weight: localHint ? Font.Normal : Font.Medium
                 color: "white"; selectionColor: "#476768"
                 background: null
                 text: input.controller?.draft ?? ""
@@ -207,6 +273,7 @@ Item {
                                && !(event.modifiers & Qt.ShiftModifier)) {
                         if (!readOnly && text.trim()) {
                             input.historyOpen = false;
+                            input.submitting = true;
                             input.controller.ask();
                         }
                         event.accepted = true;

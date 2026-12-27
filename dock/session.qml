@@ -155,6 +155,20 @@ ShellRoot {
         mask: Region { width: 0; height: 0 }
         color: "transparent"
     }
+    // Commit each blur region with the surface painting its pixels.
+    // Clip the rise at the same edge as the messages, above the dock.
+    component MessageGlass: Region {
+        required property Item target
+        required property Item composer
+        radius: target?.dockState.materials?.paint("arlo")?.radius ?? 16
+        x: target ? Math.round(composer.x + target.x) : 0
+        y: target ? Math.round(composer.y + target.y) : 0
+        width: height ? Math.round(target.width) : 0
+        // KWin blur is binary. Avoid a solid patch in front of the
+        // translucent leading edge of a rising message.
+        height: target?.visible && target.materialOpacity >= 0.75
+            ? Math.max(0, Math.round(Math.min(target.height, -target.y))) : 0
+    }
     PanelWindow {
         id: strip
         screen: wallpaper.screen
@@ -182,20 +196,10 @@ ShellRoot {
             acceptedButtons: Qt.AllButtons
             onClicked: { if (dock.stepping) dock.finishStep(); else desktop.arlo.opened = false; }
         }
-        // Moving rows are children of the composer. Track both translations
-        // explicitly when the panel also changes size during a stream.
-        component Glass: Region {
-            required property Item target
-            radius: desktop.materials?.paint("dock")?.radius ?? 16
-            x: target ? Math.round(target.x + (target.parent === dock ? 0 : dock.currentDock.x)) : 0
-            y: target ? Math.round(target.y + (target.parent === dock ? 0 : dock.currentDock.y)) : 0
-            width: target && target.visible && target.opacity > 0 ? Math.round(target.width) : 0
-            height: width ? Math.round(target.height) : 0
-        }
         property Region glass: Region {
-            Glass { target: dock.glassTarget }
-            Glass { target: dock.requestTarget?.materialOpacity > 0 ? dock.requestTarget : null }
-            Glass { target: dock.replyTarget?.materialOpacity > 0 ? dock.replyTarget : null }
+            Region { item: dock.glassTarget; radius: desktop.materials?.paint("dock")?.radius ?? 16 }
+            MessageGlass { composer: dock.currentDock; target: desktop.kwinLogin ? null : dock.requestTarget }
+            MessageGlass { composer: dock.currentDock; target: desktop.kwinLogin ? null : dock.replyTarget }
         }
         BackgroundEffect.blurRegion: desktop.materials?.live ? glass : null
         mask: Region {
@@ -251,6 +255,11 @@ ShellRoot {
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
         visible: layers.online && desktop.kwinLogin && desktop.arloOpen
         color: "transparent"
+        property Region messages: Region {
+            MessageGlass { id: questionGlass; composer: dock.currentDock; target: dock.requestTarget }
+            MessageGlass { composer: dock.currentDock; target: dock.replyTarget }
+        }
+        BackgroundEffect.blurRegion: desktop.materials?.live && questionGlass.height ? messages : null
         Item {
             id: composerContent
             anchors.fill: parent

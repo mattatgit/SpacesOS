@@ -170,7 +170,13 @@ Item {
         anchors.bottomMargin: view.edgeInset
         backdrop: view.backdrop
         bottomOffset: view.edgeInset
-        material: view.dockState.materials?.paint("dock") ?? null
+        // On pale wallpaper, ease the glass towards the message tint's
+        // density without remapping the dock or changing its outline.
+        readonly property var dockPaint: view.dockState.materials?.paint("dock") ?? null
+        readonly property var arloPaint: view.dockState.materials?.paint("arlo") ?? null
+        material: !dockPaint || !arloPaint || main.composerMix === 0 ? dockPaint
+            : Object.assign({}, dockPaint, {opacity: dockPaint.opacity
+                + Math.max(0, arloPaint.opacity - dockPaint.opacity) * main.composerMix})
         tint: view.dockState.materials ? "#323232" : view.profile.tint
         outline: view.profile.outline
         shadowColor: view.profile.shadow
@@ -191,8 +197,9 @@ Item {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: view.edgeInset
         visible: view.dockState.arloOpen
-        onVisibleChanged: if (visible && !dockState.reducedMotion) arrive.restart()
-        NumberAnimation { id: arrive; target: commandInput; property: "opacity"; from: 0; to: 1; duration: 160; easing.type: Easing.OutCubic }
+        // Type immediately, but reveal the letters only once the other
+        // artwork has cleared the text column.
+        opacity: Math.max(0, 2 * main.composerMix - 1)
     }
     ArloActivity {
         id: activity
@@ -241,12 +248,7 @@ Item {
         anchors.bottomMargin: view.edgeInset
         visible: enabled || opacity > 0
         enabled: !view.dockState.arloOpen && !view.dockState.subDockOpen
-        property real arloFade: view.dockState.arloOpen ? 0 : 1
-        opacity: arloFade * view.strength(view.mainMix)
-        Behavior on arloFade {
-            enabled: !view.dockState.reducedMotion
-            NumberAnimation { duration: 175; easing.type: Easing.InOutSine }
-        }
+        opacity: view.strength(view.mainMix)
     }
 
     SpacesDock {

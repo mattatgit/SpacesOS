@@ -2,7 +2,8 @@ import QtQuick
 import QtQuick.Effects
 import QtQuick.Controls.Basic
 
-// The composer and both messages use the same measurements and glass as the dock.
+// Only messages carry avatars. While waiting, the status and Cancel
+// share the composer's text area, leaving the dock player exposed.
 Item {
     id: row
     required property DockState dockState
@@ -11,19 +12,18 @@ Item {
     property Item backdrop: null
     property real inset: 8
     property bool assistant: false
-    property bool composer: false
+    property bool inlineStatus: false
+    readonly property real materialOpacity: inlineStatus ? 0 : opacity
     property string message: ""
     property string secondary: ""
     signal secondaryActivated()
     property string action: ""
-    property real materialOpacity: 1
     property real maxHeight: 120
     readonly property real dividerX: profile.dividers[0]
     readonly property real textX: dividerX + 16
     readonly property real centreX: profile.icons[0][0] + profile.icons[0][2] / 2
     signal activated()
-    signal historyRequested()
-    implicitHeight: composer ? dockState.profile
+    implicitHeight: inlineStatus ? dockState.profile
         : Math.max(dockState.profile, Math.min(maxHeight, label.implicitHeight + 24))
 
     DockSurface {
@@ -31,13 +31,13 @@ Item {
         backdrop: row.backdrop
         bottomOffset: row.inset - row.y + row.dockState.profile - row.height
         visible: row.materialOpacity > 0
-        opacity: row.materialOpacity
         material: row.dockState.materials?.paint("arlo") ?? null
         tint: row.dockState.materials ? "#323232" : row.profile.tint; outline: row.profile.outline; shadowColor: row.profile.shadow
     }
 
     Image {
-        visible: row.assistant
+        objectName: "arlo-reply-avatar"
+        visible: row.assistant && !row.inlineStatus
         x: row.profile.icons[0][0]
         anchors.verticalCenter: parent.verticalCenter
         width: row.profile.icons[0][2]; height: width
@@ -45,71 +45,58 @@ Item {
         fillMode: Image.PreserveAspectFit; mipmap: true
     }
 
-    ToolButton {
+    Rectangle {
         id: portrait
-        objectName: row.composer ? "arlo-history" : "arlo-portrait"
+        objectName: "arlo-portrait"
         visible: !row.assistant
-        enabled: row.composer
-        x: row.centreX - width / 2 - (account.visible ? 1 : 0)
+        x: row.centreX - width / 2
         anchors.verticalCenter: parent.verticalCenter
-        width: account.visible ? 40 : row.profile.icons[0][2]
-        height: width; padding: account.visible ? 4 : 0
-        Accessible.name: qsTr("Arlo history and new conversation")
-        // Opening Arlo leaves the pointer over this new button.
-        property bool deliberateHover: false
-        onHoveredChanged: if (!hovered) deliberateHover = true
-        onVisibleChanged: if (!visible) deliberateHover = false
-        ToolTip.visible: (hovered && deliberateHover) || visualFocus
-        ToolTip.delay: 450
-        ToolTip.text: qsTr("History and new conversation · Ctrl+H")
-        onClicked: row.historyRequested()
-        background: Rectangle {
-            color: "transparent"; radius: 10
-            border.width: portrait.visualFocus || (portrait.hovered && portrait.deliberateHover) ? 1 : 0
-            border.color: "#ddffffff"
+        width: 32; height: 32; radius: 8
+        color: "#59636d"
+        Image {
+            id: account
+            anchors.fill: parent
+            source: row.assistant ? "" : row.dockState.portrait
+            fillMode: Image.PreserveAspectCrop
+            mipmap: true
+            visible: status === Image.Ready
         }
-        contentItem: Rectangle {
-            color: account.visible ? "#f5d1b8" : "transparent"; radius: 8
-            Image {
-                id: account
-                anchors.fill: parent
-                source: row.dockState.portrait
-                fillMode: Image.PreserveAspectCrop
-                mipmap: true
-                visible: status === Image.Ready
+        Item {
+            objectName: "arlo-user-fallback"
+            anchors.fill: parent
+            visible: !account.visible
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: 5; width: 11; height: 11; radius: 6; color: "#edf0f3"
             }
-            Image {
-                objectName: row.composer ? "arlo-fallback" : ""
-                anchors.fill: parent
-                visible: !account.visible
-                source: "assets/bot.png"
-                fillMode: Image.PreserveAspectFit; mipmap: true
-            }
-            // Keep the profile photo clipped without modifying the user's image.
-            layer.enabled: account.visible
-            layer.effect: MultiEffect {
-                maskEnabled: true
-                maskSource: portraitMask
-                maskThresholdMin: 0.5
-                maskSpreadAtMin: 0.8
+            Rectangle {
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: 18; width: 23; height: 20; radius: 11; color: "#edf0f3"
             }
         }
-        Rectangle {
-            id: portraitMask
-            width: portrait.availableWidth; height: portrait.availableHeight; radius: 8
-            antialiasing: true
-            visible: false; layer.enabled: true; layer.smooth: true
+        layer.enabled: visible
+        layer.effect: MultiEffect {
+            maskEnabled: true
+            maskSource: portraitMask
+            maskThresholdMin: 0.5
+            maskSpreadAtMin: 0.8
         }
+    }
+    Rectangle {
+        id: portraitMask
+        width: portrait.width; height: portrait.height; radius: portrait.radius
+        antialiasing: true
+        visible: false; layer.enabled: true; layer.smooth: true
     }
     DockDivider {
         centerX: row.dividerX
         dockState: row.dockState
         source: "assets/" + row.profile.divider
         length: 32.5
-        enabled: row.composer
+        enabled: false
+        visible: !row.inlineStatus
     }
     Flickable {
-        visible: !row.composer
         x: row.textX; height: parent.height - 16; y: 8
         width: Math.max(1, secondAction.x - x - 10)
         contentWidth: width; contentHeight: Math.max(height, label.implicitHeight)

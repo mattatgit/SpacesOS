@@ -8,6 +8,7 @@ Item {
     QtObject {
         id: service
         property bool personal: true
+        property bool immediate: false
         property bool opened: false
         property bool online: true
         property bool cloud: false
@@ -29,7 +30,8 @@ Item {
         function ask() {
             const request = draft;
             draft = "";
-            tasks = tasks.concat([{id: tasks.length + 1, request, result: "", state: "working"}]);
+            tasks = tasks.concat([{id: tasks.length + 1, request,
+                result: immediate ? "Done" : "", state: immediate ? "completed" : "working"}]);
         }
         function send(action, data) { command(action, data?.id ?? 0); }
     }
@@ -43,6 +45,10 @@ Item {
         function init() {
             service.opened = false;
             service.personal = true;
+            service.immediate = false;
+            service.cloud = false;
+            service.matching = true;
+            state.portrait = "";
             service.online = true;
             service.stopped = false;
             service.error = "";
@@ -96,9 +102,9 @@ Item {
             mouseClick(bot, 10, 10);
             verify(service.opened && !icon.moving && icon.frame > 0);
             const pose = icon.frame;
-            wait(60);
+            wait(240);
             compare(icon.frame, pose);
-            tryCompare(icon, "frame", 0);
+            verify(icon.visible && bot.opacity === 1);
             tryVerify(() => findChild(view, "arlo-field").activeFocus);
             keyClick(Qt.Key_Escape);
             service.personal = false;
@@ -124,7 +130,8 @@ Item {
             bot.forceActiveFocus(Qt.TabFocusReason);
             keyClick(Qt.Key_Return);
             verify(service.opened && !icon.moving && icon.frame === 17);
-            tryVerify(() => main.opacity > 0 && main.opacity < 1);
+            tryVerify(() => main.otherOpacity > 0 && main.otherOpacity < 1);
+            compare(main.opacity, 1);
             service.opened = false;
             compare(icon.frame, 17);
             tryVerify(() => icon.frame > 0 && icon.frame < 17);
@@ -136,15 +143,16 @@ Item {
             verify(icon.pending);
             mouseClick(bot, 10, 10);
             verify(service.opened && !icon.frame && !icon.pending);
-            tryCompare(main, "opacity", 0);
+            tryCompare(main, "otherOpacity", 0);
+            verify(icon.visible && bot.opacity === 1);
             compare(icon.frame, 0);
         }
         function test_realClickAndHomeBoundary() {
-            const fallback = findChild(view.currentDock, "arlo-fallback");
-            verify(fallback.visible);
-            verify(fallback.source.toString().endsWith("assets/bot.png"));
-            tryCompare(fallback, "status", Image.Ready);
-            compare(fallback.width, 48);
+            const artwork = findChild(view, "bot-artwork");
+            verify(artwork.visible);
+            verify(artwork.source.toString().endsWith("assets/bot.png"));
+            tryCompare(artwork, "status", Image.Ready);
+            compare(artwork.width, 48);
             keyClick(Qt.Key_Escape);
             const bot = findChild(view, "bot");
             service.personal = false;
@@ -160,6 +168,108 @@ Item {
             tryVerify(() => findChild(view, "arlo-field").activeFocus);
             keyClick(Qt.Key_Y);
             compare(service.draft, "y");
+        }
+        function test_stationaryComposer_data() {
+            const rows = [];
+            for (const height of [56, 64, 72, 80])
+                for (const photo of [false, true])
+                    rows.push({tag: height + (photo ? "-photo" : "-fallback"), height, photo});
+            return rows;
+        }
+        function test_stationaryComposer(data) {
+            keyClick(Qt.Key_Escape);
+            state.profile = data.height;
+            state.continuousDock = true;
+            if (data.photo) state.portrait = Qt.resolvedUrl("../assets/spaces.png");
+            const icon = view.arloMotion;
+            tryCompare(icon, "ready", true);
+            const origin = icon.mapToItem(view, 0, 0);
+            mouseClick(findChild(view, "bot"));
+            const field = findChild(view, "arlo-field");
+            tryVerify(() => field.activeFocus);
+            const history = findChild(view, "arlo-history");
+            compare(history.mapToItem(view, 0, 0), origin);
+            compare(history.width, icon.width);
+            compare(history.Accessible.name, "Arlo history and new conversation");
+            compare(field.placeholderText, "Can Arlo help you?");
+            compare(field.font.weight, Font.Normal);
+            compare(field.placeholderTextColor, Qt.rgba(1, 1, 1, 0.6));
+            const baseline = field.baselineOffset;
+            keyClick(Qt.Key_A);
+            compare(field.font.weight, Font.Medium);
+            compare(field.color, Qt.rgba(1, 1, 1, 1));
+            compare(field.baselineOffset, baseline);
+            keyClick(Qt.Key_Return);
+            const photo = findChild(view.requestTarget, "arlo-portrait");
+            const fallback = findChild(photo, "arlo-user-fallback");
+            tryCompare(fallback, "visible", !data.photo);
+            compare(photo.mapToItem(view, photo.width / 2, 0).x, origin.x + icon.width / 2);
+            const response = findChild(view.replyTarget, "arlo-reply-avatar");
+            verify(photo.visible && !response.visible && history.visible);
+            compare(view.requestTarget.y, -data.height - 16);
+            service.tasks = [{id: 1, request: "a", state: "completed", result: "Done"}];
+            verify(response.visible);
+            compare(response.mapToItem(view, 0, 0).x, origin.x);
+            compare(response.width, icon.width);
+            compare(view.requestTarget.y, -2 * (data.height + 16));
+            compare(view.arloMotion, icon);
+            compare(icon.mapToItem(view, 0, 0), origin);
+            mouseClick(history);
+            tryVerify(() => !!view.activityTarget);
+            keyClick(Qt.Key_H, Qt.ControlModifier);
+            tryVerify(() => !view.activityTarget && field.activeFocus);
+            keyClick(Qt.Key_N, Qt.ControlModifier);
+            tryVerify(() => !view.requestTarget && field.activeFocus);
+            keyClick(Qt.Key_Escape);
+            compare(icon.mapToItem(view, 0, 0), origin);
+        }
+
+        function test_fastAndDelayed() {
+            state.continuousDock = true;
+            state.reducedMotion = false;
+            const icon = view.arloMotion;
+            const main = findChild(view, "mainDock");
+            const bot = findChild(view, "bot");
+            const origin = icon.mapToItem(view, 0, 0);
+            service.immediate = true;
+            keyClick(Qt.Key_A);
+            keyClick(Qt.Key_Return);
+            tryVerify(() => view.currentDock.sent > 0 && view.currentDock.sent < 1);
+            tryCompare(view.currentDock, "answered", 1);
+            service.immediate = false;
+            keyClick(Qt.Key_B);
+            keyClick(Qt.Key_Return);
+            tryCompare(view.currentDock, "sent", 1);
+            compare(view.currentDock.answered, 0);
+            verify(view.replyTarget.inlineStatus);
+            service.tasks = [{id: 2, request: "b", state: "completed", result: "Done"}];
+            tryVerify(() => view.currentDock.answered > 0 && view.currentDock.answered < 1);
+            verify(!view.replyTarget.inlineStatus);
+            verify(icon.visible && main.opacity === 1 && bot.opacity === 1);
+            compare(icon.mapToItem(view, 0, 0), origin);
+            state.reducedMotion = true;
+            compare(view.currentDock.answered, 1);
+        }
+
+        function test_connectionHintsAndDraft() {
+            const field = findChild(view, "arlo-field");
+            service.online = false;
+            compare(field.placeholderText, "Connecting to Arlo…");
+            service.stopped = true;
+            compare(field.placeholderText, "Arlo is offline");
+            service.stopped = false;
+            service.online = true;
+            service.cloud = true;
+            compare(field.placeholderText, "Ask Arlo");
+            service.matching = false;
+            compare(field.placeholderText, "Reconnect to reply");
+            verify(field.readOnly && !field.localHint);
+            service.cloud = false;
+            keyClick(Qt.Key_Q);
+            keyClick(Qt.Key_H, Qt.ControlModifier);
+            keyClick(Qt.Key_H, Qt.ControlModifier);
+            compare(field.text, "q");
+            verify(field.activeFocus && !field.localHint);
         }
         function test_serviceRecovery() {
             service.online = false;

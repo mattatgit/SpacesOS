@@ -31,7 +31,7 @@ class View(check_interactions.View):
                 filesHeight:sidebar.filesTarget?.height, section:desktop.files.section,
                 tab:desktop.files.lastTab, list:desktop.files.list,
                 quick:desktop.quickOpen, page:quickCard.item?.page, wifi:desktop.controls.wifi,
-                focused:quickCard.item?.activeFocus, task:desktop.arlo.latest,
+                focused:quickCard.item?.activeFocus, task:desktop.arlo.latest, hasDraft:!!desktop.arlo.draft,
                 pins:desktop.arlo.pins, error:desktop.arlo.error
             }); }
             function composer(): var {
@@ -78,10 +78,11 @@ class View(check_interactions.View):
                 const main = dock.currentDock;
                 function sample() {
                     if (main.enabled) return;
-                    desktop.poses.push([main.opacity, dock.arloMotion.frame, dock.toolsMotionIcon.frame]);
+                    desktop.poses.push([main.opacity * main.otherOpacity, dock.arloMotion.frame, dock.toolsMotionIcon.frame]);
                 }
                 main.enabledChanged.connect(sample);
                 main.opacityChanged.connect(sample);
+                main.otherOpacityChanged.connect(sample);
             }
             function takePoses(): string {
                 const result = JSON.stringify(desktop.poses);
@@ -116,10 +117,14 @@ class View(check_interactions.View):
         (desktop / "firefox.desktop").write_text(
             "[Desktop Entry]\nType=Application\nName=Firefox\nExec=true\n"
         )
-        if os.getenv("SPACES_UI_TEST") == "--arlo":
+        if os.getenv("SPACES_UI_TEST") in ("--arlo", "--composer", "--composer-sizes"):
             from check_arlo import prepare
 
             prepare(login.SHELL.parent.parent, desktop)
+            if os.environ["SPACES_UI_TEST"] != "--arlo":
+                import check_composer
+
+                check_composer.prepare()
         if os.getenv("SPACES_UI_TEST") == "--wormhole":
             from check_wormhole import Receiver
 
@@ -278,6 +283,10 @@ class View(check_interactions.View):
                 self.click.state(1)
                 time.sleep(0.025)
                 self.click.state(0)
+                if target == "arlo":
+                    # Type during the fade, without another click or IPC wait.
+                    self.key("x", 0.065, 0.025)
+                    self.wait(lambda: self.state()["hasDraft"], 2)
                 self.wait(lambda: self.state()[target], 2)
                 time.sleep(0.34)
                 samples = json.loads(self.s.shell_call("takePoses"))
@@ -289,7 +298,10 @@ class View(check_interactions.View):
                     assert 0 < poses[0] < hold, samples
                 else:
                     assert poses[0] == (hold if stage == "held" else 0), samples
-                assert self.state()["icons"][index] == rest
+                # Arlo stays painted in the composer. Tools resets only
+                # once its last outgoing pixel has disappeared.
+                expected = poses[0] if target == "arlo" else 0
+                assert self.state()["icons"][index] == [expected, False, False]
                 self.key("Escape")
                 self.wait(lambda: not self.state()[target], 3)
                 time.sleep(0.52)
@@ -297,7 +309,7 @@ class View(check_interactions.View):
                 assert returned["icons"][index] == rest, returned
                 assert returned["heading"] == "Notes", returned
         print(
-            "PASS first to last visible pose, hidden reset and stationary return",
+            "PASS held Arlo, hidden Tools reset and stationary return",
             flush=True,
         )
         self.click.position(220, 700)
@@ -311,6 +323,11 @@ class View(check_interactions.View):
             return
         if os.getenv("SPACES_UI_TEST") == "--home":
             self.home.exercise()
+            return
+        if os.getenv("SPACES_UI_TEST") in ("--composer", "--composer-sizes"):
+            from check_composer import exercise
+
+            exercise(self)
             return
         s.start(["gjs", self.notes])
         time.sleep(0.8)
@@ -352,7 +369,9 @@ class View(check_interactions.View):
         assert self.state()["menu"] and self.state()["heading"] == "Notes"
         self.key("Escape")
         print("PASS status, dismissal, same Space and app menu", flush=True)
-        text = "helloa"
+        # Leave the caret mid-line so re-focusing the editor at its end fails.
+        self.key("Left")
+        text = "hello"
         for action in ("restart", "escape", "outside"):
             if action == "restart":
                 s.shell_call("restartCard")
@@ -378,9 +397,10 @@ class View(check_interactions.View):
             text += "world"
             time.sleep(0.15)
             print("CARET", action, self.proof.read_text(), self.state(), flush=True)
-            assert self.proof.read_text() == text
+            assert self.proof.read_text() == text + "a"
         print(
-            "PASS immediate typing after Cancel, Arlo Escape and wallpaper", flush=True
+            "PASS immediate mid-line typing after Cancel, Arlo Escape and wallpaper",
+            flush=True,
         )
         self.press(80, 510)
         self.wait(lambda: not self.state()["heading"], 3)
