@@ -458,6 +458,11 @@ def check(downloads=False, ui=None, mode="--ui"):
                 prepare(env)
             sp.run(
                 [
+                    *(
+                        ["unshare", "--user", "--map-current-user", "--net", "--"]
+                        if mode == "--wormhole"
+                        else []
+                    ),
                     "dbus-run-session",
                     "--config-file=" + str(Path(__file__).with_name("bus.conf")),
                     "--",
@@ -481,6 +486,7 @@ if __name__ == "__main__":
         "--ui",
         "--notices",
         "--arlo",
+        "--wormhole",
     ):
         check(ui=Path(sys.argv[2]), mode=sys.argv[1])
     elif sys.argv[1:] == ["--downloads"]:

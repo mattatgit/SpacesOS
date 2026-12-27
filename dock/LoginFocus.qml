@@ -6,6 +6,9 @@ Process {
     id: feed
     required property DesktopState desktop
     property bool safe: false
+    property bool ownsWormhole: false
+    readonly property bool wormholeRunning: safe && desktop.kwinLogin && desktop.personal
+        && desktop.oneOutput && ownsWormhole
     property var ids: []
     property bool background: false
     readonly property string heading: {
@@ -30,6 +33,10 @@ Process {
     stdout: SplitParser {
         onRead: line => {
             const event = JSON.parse(line);
+            if ("wormhole" in event) {
+                feed.ownsWormhole = event.wormhole;
+                return;
+            }
             feed.safe = event.safe;
             clear.stop();
             if (!event.safe) feed.ids = [];
@@ -39,5 +46,5 @@ Process {
             } else clear.restart();
         }
     }
-    onExited: { safe = false; ids = []; }
+    onExited: { safe = false; ids = []; ownsWormhole = false; }
 }

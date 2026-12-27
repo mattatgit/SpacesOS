@@ -208,6 +208,7 @@ DockState {
         sidebarOpen = false;
         toolsOpen = false;
     }
+    wormholeRunning: loginFocus.wormholeRunning
     personalTools: personal
     canBrowseFiles: filesAvailable
     onPeopleRequested: if (navigation.inside) sidebarOpen = !sidebarOpen

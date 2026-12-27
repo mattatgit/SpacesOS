@@ -209,7 +209,7 @@ Item {
                     objectName: button.objectName + "-indicator"
                     anchors.horizontalCenter: parent.horizontalCenter
                     dockHeight: dock.height
-                    visible: !!button.modelData.id && dock.dockState.hasWindow(button.modelData.id)
+                    visible: !!button.modelData.id && dock.dockState.runningMark(button.modelData.id)
                 }
                 Rectangle {
                     anchors.centerIn: parent

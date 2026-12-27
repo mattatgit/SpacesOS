@@ -117,6 +117,10 @@ class View(check_interactions.View):
             from check_arlo import prepare
 
             prepare(login.SHELL.parent.parent, desktop)
+        if os.getenv("SPACES_UI_TEST") == "--wormhole":
+            from check_wormhole import Receiver
+
+            self.receiver = Receiver(self, desktop)
         self.proof = Path.home() / "text"
         editor = (
             (login.BASE / "session/notes.js")
@@ -282,6 +286,9 @@ class View(check_interactions.View):
         s = self.s
         print("UI", self.state(), flush=True)
         assert self.state()["safe"] and self.state()["live"]
+        if os.getenv("SPACES_UI_TEST") == "--wormhole":
+            self.receiver.exercise()
+            return
         s.start(["gjs", self.notes])
         time.sleep(0.8)
         print("FOCUS", self.state(), flush=True)
