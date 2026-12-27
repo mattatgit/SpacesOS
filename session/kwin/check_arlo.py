@@ -74,6 +74,16 @@ def exercise(view):
     pinned = ask("add firefox to my home dock", "Added Firefox", "pin")["pins"]
     assert pinned.count("firefox") == 1
     assert ask("add firefox to my home dock", "already")["pins"] == pinned
+    view.key("Escape")
+    view.wait(lambda: not view.state()["arlo"], 2)
+    view.press(466, 762)
+    view.wait(lambda: view.state()["arlo"] and not view.state()["task"], 3)
+    time.sleep(0.36)
+    for request in ("undo that", "reverse my last change"):
+        result = ask(request, "nothing to undo", "boundary")
+        assert result["pins"] == pinned
+    assert result["task"]["model"] == "Qwen2.5-1.5B"
+    print("PASS new conversation rejects exact and inferred Undo", flush=True)
     order = ask("put inkpad before firefox", "Moved Inkpad", "move")["pins"]
     assert order.index("inkpad") + 1 == order.index("firefox")
     assert ask("undo that", "Restored")["pins"] == pinned
