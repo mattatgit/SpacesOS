@@ -19,6 +19,7 @@ kde // {
     patch --fuzz=0 -p1 < ${./lockscreen-delay.patch}
   '';
   kscreenlocker = locker;
+  capture = import ./capture { inherit pkgs; };
   kwin = pkgs.replaceDirectDependencies {
     drv = kde.kwin;
     replacements = [{ oldDependency = kde.kscreenlocker; newDependency = locker; }];

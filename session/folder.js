@@ -232,6 +232,52 @@ function completed(file) {
     print(JSON.stringify({downloadsChanged:true}));
 }
 
+// Only the login supervisor publishes these receipts. No scan of old PNGs,
+// Pictures watch, clipboard action or request to the compositor is involved.
+let captureMonitor = null;
+function watchCaptures() {
+    const runtime = GLib.getenv('SPACES_LOGIN_RUNTIME');
+    if (!runtime) return;
+    const dir = Gio.File.new_for_path(runtime).get_child('capture-events');
+    const pictures = Gio.File.new_for_path(GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES)
+        || GLib.build_filenamev([root.get_path(), 'Pictures'])).get_child('Screenshots');
+    function drain() {
+        const events = [];
+        const reader = dir.enumerate_children('standard::name,standard::type', flags, null);
+        try {
+            for (let entry; (entry = reader.next_file(null));)
+                if (/^\d+$/.test(entry.get_name()) && entry.get_file_type() === Gio.FileType.REGULAR)
+                    events.push(entry.get_name());
+        } finally { reader.close(null); }
+        for (const id of events.sort((a,b) => Number(a)-Number(b))) {
+            const marker = dir.get_child(id);
+            let saved = false;
+            try {
+                const name = new TextDecoder().decode(marker.load_contents(null)[1]);
+                marker.delete(null);
+                if (!inHome()) continue;
+                if (name === 'error') { print(JSON.stringify({capture:'failed'})); continue; }
+                if (!/^Screenshot \d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d\.\d{3} [0-9a-f]{10}\.png$/.test(name)) continue;
+                const relative = root.get_relative_path(pictures.get_child(name));
+                if (!relative) continue;
+                const target = resolve(relative, 'home', true);
+                const info = target.query_info(attrs, flags, null);
+                const row = describe(target, info, 'home');
+                if (!row?.image || !info.get_size() || row.directory) throw Error('Missing image');
+                saved = true;
+                const data = library({context:'home'});
+                if (!data.recent.some(ref => ref.key === row.key)) use(data,row);
+                print(JSON.stringify({capture:'saved', downloadsChanged:true}));
+            } catch (_) { print(JSON.stringify({capture:saved ? 'unlisted' : 'unavailable'})); }
+        }
+    }
+    captureMonitor = dir.monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, null);
+    captureMonitor.connect('changed', (_, source, dest, event) => {
+        if (event === Gio.FileMonitorEvent.RENAMED && dest) drain();
+    });
+    drain();
+}
+
 function destination(name) {
     if (!downloads || !name || /[\\/\x00-\x1f\x7f]/.test(name) || name.startsWith('.'))
         throw Error('Invalid name');
@@ -362,6 +408,7 @@ function search(q) {
 function serve() {
     const loop = new GLib.MainLoop(null, false);
     if (login) {
+        try { watchCaptures(); } catch (_) { /* No channel in older test harnesses. */ }
         try { watchDownloads(); } catch (_) { /* Other locations remain usable. */ }
     }
     const input = new Gio.DataInputStream({base_stream:new GioUnix.InputStream({fd:0})});
