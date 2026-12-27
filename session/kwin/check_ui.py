@@ -31,7 +31,7 @@ class View(check_interactions.View):
                 filesHeight:sidebar.filesTarget?.height, section:desktop.files.section,
                 tab:desktop.files.lastTab, list:desktop.files.list,
                 quick:desktop.quickOpen, page:quickCard.item?.page, wifi:desktop.controls.wifi,
-                focused:quickCard.item?.activeFocus, task:desktop.arlo.latest, hasDraft:!!desktop.arlo.draft,
+                focused:quickCard.item?.activeFocus, task:desktop.arlo.latest, draftLength:desktop.arlo.draft.length,
                 pins:desktop.arlo.pins, error:desktop.arlo.error
             }); }
             function composer(): var {
@@ -117,7 +117,12 @@ class View(check_interactions.View):
         (desktop / "firefox.desktop").write_text(
             "[Desktop Entry]\nType=Application\nName=Firefox\nExec=true\n"
         )
-        if os.getenv("SPACES_UI_TEST") in ("--arlo", "--composer", "--composer-sizes"):
+        if os.getenv("SPACES_UI_TEST") in (
+            "--arlo",
+            "--composer",
+            "--composer-sizes",
+            "--conversation",
+        ):
             from check_arlo import prepare
 
             prepare(login.SHELL.parent.parent, desktop)
@@ -268,6 +273,7 @@ class View(check_interactions.View):
             (("arlo", 466, 17), ("tools", 644, 24))
         ):
             for stage in ("held", "early", "dwell"):
+                previous = self.state()["draftLength"]
                 self.click.position(220, 700)
                 time.sleep(0.36)
                 self.click.position(round(1.5 * x) + 3, 1140)
@@ -286,7 +292,7 @@ class View(check_interactions.View):
                 if target == "arlo":
                     # Type during the fade, without another click or IPC wait.
                     self.key("x", 0.065, 0.025)
-                    self.wait(lambda: self.state()["hasDraft"], 2)
+                    self.wait(lambda: self.state()["draftLength"] == previous + 1, 2)
                 self.wait(lambda: self.state()[target], 2)
                 time.sleep(0.34)
                 samples = json.loads(self.s.shell_call("takePoses"))
@@ -324,7 +330,11 @@ class View(check_interactions.View):
         if os.getenv("SPACES_UI_TEST") == "--home":
             self.home.exercise()
             return
-        if os.getenv("SPACES_UI_TEST") in ("--composer", "--composer-sizes"):
+        if os.getenv("SPACES_UI_TEST") in (
+            "--composer",
+            "--composer-sizes",
+            "--conversation",
+        ):
             from check_composer import exercise
 
             exercise(self)

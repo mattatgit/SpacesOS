@@ -8,6 +8,38 @@ import time
 import login
 
 
+# A long wall of text should use the thread's scrolling, even on a short
+# display. This sample replaces a single help result in the test copy.
+GUIDE = """Here are a few ways to set up Home for a quiet reading session.
+
+Sound
+Your volume is at 35%. Ask me to lower it by five points, or give me an exact percentage. You can still change the output device in Quick Settings.
+
+Display
+The brightness is at 65%. If the page feels bright, try “make the screen a little dimmer”. I’ll confirm the level after the change.
+
+Clock
+You’re using a 12-hour clock. To see the time in 24-hour format, ask me to “use a 24 hour clock”.
+
+Tools
+Keep a few reading apps nearby. Ask what’s in Tools, then pin an app or move it next to another one. Removing a shortcut leaves the app installed.
+
+Dock
+You can drag a divider to resize the dock, or ask for a height between 64 and 80 pixels. The compact size is 56 pixels.
+
+Motion
+Ask for reduced motion to switch off the dock animations. You can restore motion when you’re ready.
+
+Connections
+Ask me to open Wi-Fi or Bluetooth settings and choose the network or device yourself. I’ll leave the connection as you set it.
+
+Taking a break
+Press Escape to return to your document. The next time you open Arlo, this conversation will still be here, along with any words you had started typing.
+
+Reviewing changes
+You can undo an eligible change from its own reply. Your earlier messages stay here as you try different settings."""
+
+
 def prepare():
     dock = login.SHELL.parent
     assert dock == Path.home() / ".view-check" / "dock"
@@ -18,6 +50,15 @@ def prepare():
     )
     source = service.read_text()
     service.chmod(0o600)
+    walkthrough = os.environ["SPACES_UI_TEST"] == "--conversation"
+    if walkthrough:
+        source = source.replace(
+            "        self.settings.navigation = None\n        print(",
+            '        for item in data.get("tasks", []):\n'
+            '            if item["request"] == "show settings":\n'
+            f'                item["result"] = {GUIDE!r}\n'
+            "        self.settings.navigation = None\n        print(",
+        )
     # The first question takes the synchronous local path. Send the second
     # through the worker queue with a predictable, cancellable test result.
     service.write_text(
@@ -26,9 +67,9 @@ def prepare():
             'None if key or request == "use a 24 hour clock" else local_operation(request)',
         ).replace(
             "operation = propose(request, height, history, stop)",
-            """assert request == "use a 24 hour clock"
-            stop.wait(1.8)
-            operation = {"op": "clock", "value": 24}""",
+            'assert request == "use a 24 hour clock"\n'
+            f"            stop.wait({3.8 if walkthrough else 1.8})\n"
+            '            operation = {"op": "clock", "value": 24}',
         )
     )
     (dock / "sample.svg").write_text(
@@ -59,6 +100,16 @@ def prepare():
             function light(): void { paper.color = "#fafafa"; }
             function dark(): void { paper.color = "#16191c"; }
             function homePaper(): void { paper.color = "transparent"; }
+            function threadState(): string {
+                const t = dock.conversation;
+                return JSON.stringify({
+                    y:t.scroll.contentY, end:t.endY, following:t.following,
+                    lift:t.lift, rows:t.rows.length, slots:t.delegates.count,
+                    latest:t.rows[t.rows.length-1]?.h, height:t.height,
+                    draft:desktop.arlo.draft, thread:desktop.arlo.threadId,
+                    waiting:desktop.arlo.busy, opened:desktop.arloOpen
+                });
+            }
             function location(): string {
                 const icon = dock.arloMotion;
                 const p = icon.mapToItem(null, 0, 0);
@@ -108,6 +159,9 @@ def exercise(view):
             view.press(x + size / 2, y + size / 2)
             view.click.position(360, 880)
             view.wait(lambda: view.state()["arlo"], 3)
+            if height != 56:
+                view.key("Ctrl+n")
+                view.wait(lambda: not view.state().get("task"), 3)
             if height == 64:
                 for name in ("light", "dark", "homePaper"):
                     call(name)
@@ -141,6 +195,9 @@ def exercise(view):
     view.capture("ready")
     assert box() == origin
     time.sleep(0.72)
+    if os.environ["SPACES_UI_TEST"] == "--conversation":
+        conversation(view)
+        return
     ask("what clock format am i using", "12-hour", "first")
     time.sleep(1.22)
     ask("use a 24 hour clock", "24-hour", "second")
@@ -154,5 +211,114 @@ def exercise(view):
     time.sleep(0.5)
     print(
         "PASS original player through local and delayed replies, return to Main",
+        flush=True,
+    )
+
+
+def conversation(view):
+    def state():
+        return json.loads(view.s.shell_call("threadState"))
+
+    def log(label):
+        status = state()
+        print("THREAD", label, status, flush=True)
+        return status
+
+    def submit(question, rows, wait=True):
+        start = state()
+        view.type_text(question)
+        typed = state()
+        assert typed["draft"] == question and typed["y"] == start["y"], typed
+        view.key("Return", 0.12, 0.045)
+        view.wait(lambda: state()["rows"] == rows, 3)
+        if wait:
+            time.sleep(1.05 if rows in (6, 8) else 0.6)
+            end = log(question)
+            assert end["y"] == end["end"] and end["following"] and not end["lift"], end
+
+    submit("what can you change", 2)
+    submit("set volume to 35", 4)
+    submit("make the display brighter", 6)
+    view.capture("short")
+    submit("show settings", 8)
+    long = log("long")
+    assert long["latest"] > long["height"] and long["end"] > 0
+    view.capture("long")
+    submit("use a 24 hour clock", 9, False)
+    time.sleep(0.42)
+    view.click.position(706, 720)
+    time.sleep(0.15)
+    view.click.position(701, 723)
+    for _ in range(5):
+        view.click.scroll(-1)
+        time.sleep(0.065)
+    time.sleep(0.48)
+    before = log("reading")
+    assert (
+        0 < before["y"] < before["end"]
+        and not before["following"]
+        and before["waiting"]
+    )
+    view.capture("reading")
+    view.wait(lambda: state()["rows"] == 10, 6)
+    time.sleep(0.4)
+    received = log("received")
+    assert received["y"] == before["y"] and not received["following"]
+    view.capture("received")
+    # Smooth finger axis and explicit gesture end from the private seat.
+    for _ in range(18):
+        view.click.scroll(-8, finger=True)
+        time.sleep(0.023)
+    view.click.scroll(0, finger=True)
+    time.sleep(0.75)
+    finger = log("finger")
+    assert finger["y"] < received["y"], finger
+    view.key("PageDown")
+    assert state()["y"] > finger["y"]
+    time.sleep(0.46)
+    view.key("Ctrl+End")
+    view.wait(lambda: state()["following"], 3)
+    view.capture("latest")
+    time.sleep(0.82)
+    view.key("PageUp")
+    assert not state()["following"]
+    submit("clock format", 12)
+    view.type_text("make it quieter")
+    time.sleep(0.32)
+    view.key("Escape")
+    view.wait(lambda: not state()["opened"], 3)
+    time.sleep(0.48)
+    view.press(466, 762)
+    view.click.position(440, 950)
+    view.wait(lambda: state()["opened"], 3)
+    reopened = log("reopen")
+    assert (
+        reopened["thread"] == before["thread"]
+        and reopened["draft"] == "make it quieter"
+    )
+    assert reopened["following"] and reopened["rows"] == 12 and not reopened["lift"]
+    assert reopened["y"] == reopened["end"]
+    view.capture("reopened")
+    time.sleep(0.72)
+    # A gap in the thread is bare wallpaper, including in the action
+    # column where scrolled-out Undo buttons used to sit.
+    view.press(812, 640)
+    view.wait(lambda: not state()["opened"], 3)
+    time.sleep(0.47)
+    view.press(466, 762)
+    view.wait(lambda: state()["opened"], 3)
+    # Cross the overlay and its top edge on the way to the menu bar.
+    for step in range(1, 21):
+        view.click.position(
+            699 - round(step * 654 / 20), 1143 - round(step * 1110 / 20)
+        )
+        time.sleep(0.021)
+    view.press(30, 22)
+    view.wait(lambda: view.state()["menu"] and not state()["opened"], 3)
+    time.sleep(0.55)
+    view.key("Escape")
+    view.wait(lambda: not view.state()["menu"], 3)
+    print(
+        "PASS long thread, wheel, finger, keyboard, held scrollback, draft, reopen and menu",
         flush=True,
     )

@@ -130,6 +130,10 @@ ShellRoot {
         SpaceBar {
             id: bar
             anchors.fill: parent
+            // The bar receives the first click even while Arlo owns the
+            // keyboard. Release that seat when the menu takes over.
+            onShowingMenuChanged: if (showingMenu && desktop.arloOpen) desktop.arlo.opened = false
+            onShowingSettingsChanged: if (showingSettings && desktop.arloOpen) desktop.arlo.opened = false
             desktop: desktop; applicationMenu: appMenu
             notificationCount: sidebar.outstanding
             onFocusDock: dock.focusMain()
@@ -155,19 +159,29 @@ ShellRoot {
         mask: Region { width: 0; height: 0 }
         color: "transparent"
     }
-    // Commit each blur region with the surface painting its pixels.
-    // Clip the rise at the same edge as the messages, above the dock.
-    component MessageGlass: Region {
-        required property Item target
-        required property Item composer
-        radius: target?.dockState.materials?.paint("arlo")?.radius ?? 16
-        x: target ? Math.round(composer.x + target.x) : 0
-        y: target ? Math.round(composer.y + target.y) : 0
-        width: height ? Math.round(target.width) : 0
-        // KWin blur is binary. Avoid a solid patch in front of the
-        // translucent leading edge of a rising message.
-        height: target?.visible && target.materialOpacity >= 0.75
-            ? Math.max(0, Math.round(Math.min(target.height, -target.y))) : 0
+    // Blur only the visible part of each painted row. A single rectangular
+    // blur would fill the gaps and obscure the menu during scrollback.
+    component ThreadGlass: Region {
+        id: regionsRoot
+        required property DockView view
+        required property bool active
+        readonly property Item thread: view.conversation
+        property Instantiator slots: Instantiator {
+            model: regionsRoot.active ? regionsRoot.thread.delegates.count : 0
+            onObjectAdded: (index, region) => regionsRoot.regions.push(region)
+            delegate: Region {
+                required property int index
+                readonly property Item row: regionsRoot.thread.delegates.itemAt(index)
+                readonly property real start: Math.max(row?.dockY ?? 0,
+                    -regionsRoot.thread.height + (regionsRoot.thread.fading ? regionsRoot.thread.fade * 0.5 : 0))
+                radius: row?.dockState.materials?.paint("arlo")?.radius ?? 16
+                x: Math.round(regionsRoot.view.currentDock.x)
+                y: Math.round(regionsRoot.view.currentDock.y + start)
+                width: height ? Math.round(row.width) : 0
+                height: row?.visible && regionsRoot.view.currentDock.opacity > 0 && row.materialOpacity >= 0.75
+                    ? Math.max(0, Math.round(Math.min(-regionsRoot.thread.gap, row.dockY + row.height) - start)) : 0
+            }
+        }
     }
     PanelWindow {
         id: strip
@@ -198,16 +212,13 @@ ShellRoot {
         }
         property Region glass: Region {
             Region { item: dock.glassTarget; radius: desktop.materials?.paint("dock")?.radius ?? 16 }
-            MessageGlass { composer: dock.currentDock; target: desktop.kwinLogin ? null : dock.requestTarget }
-            MessageGlass { composer: dock.currentDock; target: desktop.kwinLogin ? null : dock.replyTarget }
+            ThreadGlass { view: dock; active: !desktop.kwinLogin }
         }
         BackgroundEffect.blurRegion: desktop.materials?.live ? glass : null
         mask: Region {
             item: dock.glassTarget
             Region { item: dismissArlo.visible ? dismissArlo : null }
             Region { item: dock.activityTarget }
-            Region { item: dock.requestTarget }
-            Region { item: dock.replyTarget }
             Region {
                 // Include the whole bottom band, even beyond the sub-dock.
                 x: 0; y: dock.height - dock.returnHeight
@@ -255,11 +266,9 @@ ShellRoot {
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
         visible: layers.online && desktop.kwinLogin && desktop.arloOpen
         color: "transparent"
-        property Region messages: Region {
-            MessageGlass { id: questionGlass; composer: dock.currentDock; target: dock.requestTarget }
-            MessageGlass { composer: dock.currentDock; target: dock.replyTarget }
-        }
-        BackgroundEffect.blurRegion: desktop.materials?.live && questionGlass.height ? messages : null
+        mask: Region { y: topBar.height; width: composerSurface.width; height: composerSurface.height - y }
+        property ThreadGlass messages: ThreadGlass { view: dock; active: desktop.kwinLogin }
+        BackgroundEffect.blurRegion: desktop.materials?.live && dock.conversation.visible ? messages : null
         Item {
             id: composerContent
             anchors.fill: parent

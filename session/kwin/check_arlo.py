@@ -77,6 +77,9 @@ def exercise(view):
     view.key("Escape")
     view.wait(lambda: not view.state()["arlo"], 2)
     view.press(466, 762)
+    view.wait(lambda: view.state()["arlo"] and view.state()["task"], 3)
+    assert view.state()["task"]["request"] == "add firefox to my home dock"
+    view.key("Ctrl+n")
     view.wait(lambda: view.state()["arlo"] and not view.state()["task"], 3)
     time.sleep(0.36)
     for request in ("undo that", "reverse my last change"):

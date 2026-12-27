@@ -508,6 +508,7 @@ if __name__ == "__main__":
         "--notices",
         "--arlo",
         "--composer",
+        "--conversation",
         "--composer-sizes",
         "--wormhole",
     ):

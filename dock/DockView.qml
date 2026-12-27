@@ -41,6 +41,7 @@ Item {
     implicitWidth: Math.max(main.implicitWidth, spaces.implicitWidth, tools.implicitWidth)
     readonly property Item activityTarget: activity.visible ? activity : null
     property real availableHeight: 480
+    readonly property alias conversation: commandInput.conversation
     readonly property Item requestTarget: commandInput.requestTarget
     readonly property Item replyTarget: commandInput.replyTarget
     readonly property real contentHeight: activity.visible ? currentDock.height + activity.height + 12

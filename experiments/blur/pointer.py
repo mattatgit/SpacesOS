@@ -109,6 +109,9 @@ def virtual_keyboard(folder, display):
         "Left": 105,
         "Down": 108,
         "End": 107,
+        "PageUp": 104,
+        "PageDown": 109,
+        "Home": 102,
     }
 
     for start, row in [(16, "qwertyuiop"), (30, "asdfghjkl"), (44, "zxcvbnm")]:
@@ -118,9 +121,17 @@ def virtual_keyboard(folder, display):
 
     def key(name, delay=0.15, hold=0.09):
         time.sleep(delay)
+        ctrl = name.startswith("Ctrl+")
+        code = codes[name.removeprefix("Ctrl+")]
+        if ctrl:
+            packet(6, 1, pack(int(time.monotonic() * 1000) % 2**32, 29, 1))
+            packet(6, 2, pack(4, 0, 0, 0))
         for down in (1, 0):
-            packet(6, 1, pack(int(time.monotonic() * 1000) % 2**32, codes[name], down))
+            packet(6, 1, pack(int(time.monotonic() * 1000) % 2**32, code, down))
             time.sleep(hold)
+        if ctrl:
+            packet(6, 1, pack(int(time.monotonic() * 1000) % 2**32, 29, 0))
+            packet(6, 2, pack(0, 0, 0, 0))
 
     return key
 
@@ -158,6 +169,19 @@ def virtual_pointer(folder, display):
         packet(6, 2, pack(now(), 272, down))
         packet(6, 4)
 
+    def scroll(amount, finger=False):
+        # Vertical axis, in Wayland fixed point. Only the private parent
+        # receives these events. A zero finger delta ends the gesture.
+        packet(6, 5, pack(1 if finger else 0))
+        if not finger:
+            packet(6, 7, struct.pack("IIii", now(), 0, 15 * 256 * amount, amount))
+        elif amount:
+            packet(6, 3, struct.pack("IIi", now(), 0, round(256 * amount)))
+        else:
+            packet(6, 6, pack(now(), 0))
+        packet(6, 4)
+
+    click.scroll = scroll
     click.state = state
     click.position = position
     return click

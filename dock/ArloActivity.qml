@@ -40,7 +40,7 @@ Rectangle {
                     popupType: Popup.Window
                     y: -height
                     Instantiator {
-                        model: card.controller?.threads || []
+                        model: card.visible ? card.controller?.threads || [] : []
                         MenuItem {
                             required property var modelData
                             text: modelData.title.replace(/[\r\n]/g, " ").replace(/&/g, "&&").replace(/</g, "‹")
@@ -92,7 +92,7 @@ Rectangle {
         ListView {
             id: list
             width: parent.width; height: Math.min(contentHeight, card.maximumListHeight)
-            clip: true; spacing: 4; model: card.controller?.tasks || []
+            clip: true; spacing: 4; model: card.visible ? card.controller?.tasks || [] : []
             onCountChanged: Qt.callLater(positionViewAtEnd)
             onContentHeightChanged: if (atYEnd || count <= 2) Qt.callLater(positionViewAtEnd)
             ScrollBar.vertical: ScrollBar {}
