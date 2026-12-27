@@ -80,6 +80,21 @@ Item {
         keyboardItem = "apps-grid";
         buttons.itemAt(0)?.forceActiveFocus(Qt.TabFocusReason);
     }
+    function navigate(event): void {
+        let current = buttons.itemAt(0);
+        for (let i = 0; i < buttons.count; ++i) {
+            const item = buttons.itemAt(i);
+            if (item?.objectName === keyboardItem) current = item;
+        }
+        if (!current) return;
+        switch (event.key) {
+        case Qt.Key_Left: case Qt.Key_Backtab: current.moveFocus(-1); break;
+        case Qt.Key_Right: case Qt.Key_Tab: current.moveFocus(1); break;
+        case Qt.Key_Enter: case Qt.Key_Return: case Qt.Key_Space:
+            if (!event.isAutoRepeat && keyboardItem) current.click();
+            break;
+        }
+    }
     function restoreSelection(): void {
         if (!visible || editing || !keyboardItem) return;
         for (let i = 0; i < buttons.count; ++i) {
@@ -172,7 +187,7 @@ Item {
             height: dock.hitHeight
             label: bin && dock.removing ? qsTr("Remove from Tools") : modelData.name
             notice: bin && dock.removing ? label : ""
-            tooltipVisible: dock.editing ? (bin && dock.removing) : !actions.visible && (dock.keyboardItem ? activeFocus : hovered)
+            tooltipVisible: dock.editing ? (bin && dock.removing) : !actions.visible && (dock.keyboardItem ? dock.keyboardItem === objectName : hovered)
             tooltipFont: dock.tooltipFont
             tooltipLayer: tips
             onClicked: {
@@ -194,7 +209,7 @@ Item {
                     objectName: button.objectName + "-indicator"
                     anchors.horizontalCenter: parent.horizontalCenter
                     dockHeight: dock.height
-                    visible: !!button.modelData.id && dock.dockState.hasWindow(button.modelData.id)
+                    visible: !!button.modelData.id && dock.dockState.runningMark(button.modelData.id)
                 }
                 Rectangle {
                     anchors.centerIn: parent

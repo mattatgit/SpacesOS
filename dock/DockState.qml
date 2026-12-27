@@ -28,6 +28,10 @@ QtObject {
     property var homeWindowIds: []
     property bool studioRunning: false
     property bool chatRunning: false
+    property bool wormholeRunning: false
+    function runningMark(id: string): bool {
+        return hasWindow(id) || (personalTools && id === "org.spacesos.filedrop" && wormholeRunning);
+    }
     function hasWindow(id: string): bool {
         if (id === "org.spacesos.Materials") return personalTools && studioRunning;
         if (id === "chatgpt") return personalTools && chatRunning;

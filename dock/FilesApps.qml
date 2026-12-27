@@ -9,7 +9,7 @@ Rectangle {
     readonly property string family: desktop.fontFamily
     readonly property bool apps: desktop.managerMode === "apps"
     readonly property var active: apps ? installed : files
-    readonly property bool viewing: !apps && !!folder.preview?.image
+    readonly property bool viewing: !apps && !!(folder.preview?.image || folder.preview?.video)
     readonly property real scaleFactor: Math.max(0.78, Math.min(1, width / 1920, height / 1280))
     readonly property real inset: Math.round(16 * scaleFactor)
     readonly property int contentLeft: Math.max(nav.x + nav.width + 24, Math.round(width * 416 / 1920))

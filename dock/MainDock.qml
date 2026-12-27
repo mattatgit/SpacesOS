@@ -43,6 +43,19 @@ Item {
     implicitWidth: profile.width
     implicitHeight: dockState.profile
 
+    property int keyboardIndex: -1
+    signal keyboardMoved(int index)
+    function navigate(event): void {
+        if (keyboardIndex < 0) return;
+        switch (event.key) {
+        case Qt.Key_Left: case Qt.Key_Backtab: keyboardMoved((keyboardIndex + buttons.count - 1) % buttons.count); break;
+        case Qt.Key_Right: case Qt.Key_Tab: keyboardMoved((keyboardIndex + 1) % buttons.count); break;
+        case Qt.Key_Enter: case Qt.Key_Return: case Qt.Key_Space:
+            if (!event.isAutoRepeat) buttons.itemAt(keyboardIndex)?.click();
+            break;
+        }
+    }
+
     function focusPrimary(index: int): void { buttons.itemAt(index)?.forceActiveFocus(Qt.TabFocusReason); }
 
     function focusSpaces(reason: int): void {
@@ -119,7 +132,7 @@ Item {
             tooltipFont: dock.tooltipFont
             tooltipLayer: tooltips
             onVisualFocusChanged: if (visualFocus) dock.keyboardCue = true
-            tooltipVisible: !!notice || (dock.dockState.continuousDock
+            tooltipVisible: !!notice || (dock.keyboardIndex >= 0 ? index === dock.keyboardIndex : dock.dockState.continuousDock
                 ? (dock.keyboardCue ? visualFocus : hovered) : hovered || visualFocus)
 
             onMoveFocus: step => buttons.itemAt((index + step + buttons.count) % buttons.count)

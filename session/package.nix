@@ -61,11 +61,12 @@ ENTRY
       --set SPACES_KWIN_OUTPUTS "${loginKwin.libkscreen}/bin/kscreen-doctor" \
       --set SPACES_KWIN_CURSORS "${import ./kwin/cursors.nix { inherit pkgs; }}" \
       --set SPACES_LOCK_QML "${pkgs.lib.makeSearchPath "lib/qt-6/qml" (with loginKwin; [ plasma-desktop plasma-workspace libplasma kdeclarative kirigami ksvg kscreenlocker kcmutils ki18n ])}" \
-      --set SPACES_LOCK_PLUGINS "${loginKwin.plasma-workspace}/lib/qt-6/plugins" \
+      --set SPACES_LOCK_PLUGINS "${loginKwin.capture}/lib/qt-6/plugins:${loginKwin.plasma-workspace}/lib/qt-6/plugins" \
       --set SPACES_LOCK_DATA "$out/share:${pkgs.lib.makeSearchPath "share" (with loginKwin; [ lockShell plasma-workspace breeze breeze-icons libplasma ])}" \
       --set SPACES_KWIN_GREETER "${loginKwin.kscreenlocker}/libexec/kscreenlocker_greet" \
     ''}\
-    --prefix QML_IMPORT_PATH : "${import ./file-transfer.nix { inherit pkgs; }}" \
+    --prefix QML_IMPORT_PATH : "${import ./file-transfer.nix { inherit pkgs; }}:${pkgs.qt6.qtmultimedia}/lib/qt-6/qml" \
+    --prefix QT_PLUGIN_PATH : "${pkgs.qt6.qtmultimedia}/lib/qt-6/plugins" \
     --set SPACES_DOCK_DEVSHELL 1 \
     --set SPACES_TAPPING_CONFIG "${import ./tapping.nix { inherit pkgs; }}" \
     --set SPACES_IDLE_TIMER "${lock.timer}/bin/swayidle" \
@@ -84,7 +85,7 @@ ENTRY
     wrapSpacesSession ${python}/bin/python3 $out/libexec/check-kwin-login \
       --add-flags "-B $out/lib/spaces/session/kwin/check_login.py" \
       --set SPACES_POINTER "${src}/experiments/blur" \
-      --prefix PATH : "${pkgs.lib.makeBinPath (with pkgs; [ sway libxkbcommon wf-recorder ])}" \
+      --prefix PATH : "${pkgs.lib.makeBinPath (with pkgs; [ sway libxkbcommon wf-recorder ffmpeg-headless pulseaudio ])}" \
       --prefix PATH : "$out/lib/spaces/scripts"
   ''}
   makeWrapper $out/lib/spaces/scripts/chat $out/bin/spaces-chat \

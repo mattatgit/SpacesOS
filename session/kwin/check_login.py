@@ -20,6 +20,19 @@ import guard
 import rescue
 
 
+STUDIES = dict.fromkeys(("--media", "--look", "--scroll"), "check_media")
+
+
+CAPTURE = (
+    "--screenshots",
+    "--capture-lock",
+    "--capture-home",
+    "--capture-output",
+    "--receipts",
+)
+STUDIES.update(dict.fromkeys(CAPTURE, "check_screenshots"))
+
+
 class Virtual(login.Session):
     backend = ("--virtual", "--width", "1920", "--height", "1200")
 
@@ -230,9 +243,16 @@ def guest(action):
     with ExitStack() as stack:
         s = Displays(stack) if action == "outputs" else Virtual(stack)
         if action == "ui":
-            import check_ui
+            mode = os.environ["SPACES_UI_TEST"]
+            if mode in STUDIES:
+                from importlib import import_module
+                from check_interactions import StudyView
 
-            ui = check_ui.View(s, stack, wait)
+                ui = StudyView(s, stack, wait, import_module(STUDIES[mode]).Study)
+            else:
+                from check_ui import View
+
+                ui = View(s, stack, wait)
         stack.callback(s.await_greeter)  # runs after the compositor cleanup
 
         def drive():
@@ -259,7 +279,10 @@ def guest(action):
                 )
                 if action == "ui":
                     ui.exercise()
-                    (s.root / "sign-out").touch()
+                    if guard.locked(s.bus):
+                        s.exit_locked()
+                    else:
+                        (s.root / "sign-out").touch()
                 elif action == "downloads":
                     from check_downloads import exercise
 
@@ -410,6 +433,7 @@ def check(downloads=False, ui=None, mode="--ui"):
                     "LOCALE_ARCHIVE",
                     "GI_TYPELIB_PATH",
                     "QML_IMPORT_PATH",
+                    "QT_PLUGIN_PATH",
                     "XKB_CONFIG_ROOT",
                 )
             }
@@ -438,12 +462,23 @@ def check(downloads=False, ui=None, mode="--ui"):
                 ui.mkdir(mode=0o700, parents=True, exist_ok=False)
                 env["SPACES_EVIDENCE"] = str(ui.resolve())
                 env["SPACES_UI_TEST"] = mode
-            if downloads:
+            if downloads or mode in CAPTURE:
                 from check_downloads import prepare
 
                 prepare(env)
+                if mode == "--receipts":
+                    config = Path(env["XDG_CONFIG_HOME"]) / "user-dirs.dirs"
+                    with config.open("a") as dirs:
+                        dirs.write(
+                            'XDG_DESKTOP_DIR="$HOME/"\nXDG_PICTURES_DIR="$HOME/Pictures"\n'
+                        )
             sp.run(
                 [
+                    *(
+                        ["unshare", "--user", "--map-current-user", "--net", "--"]
+                        if mode == "--wormhole"
+                        else []
+                    ),
                     "dbus-run-session",
                     "--config-file=" + str(Path(__file__).with_name("bus.conf")),
                     "--",
@@ -454,14 +489,21 @@ def check(downloads=False, ui=None, mode="--ui"):
                 ],
                 check=True,
                 env=env,
-                timeout=120 if ui else 55,
+                timeout=170 if ui else 55,
             )
 
 
 if __name__ == "__main__":
     if len(sys.argv) == 1:
         check()
-    elif len(sys.argv) == 3 and sys.argv[1] in ("--ui", "--notices", "--arlo"):
+    elif len(sys.argv) == 3 and sys.argv[1] in (
+        *STUDIES,
+        "--tools",
+        "--ui",
+        "--notices",
+        "--arlo",
+        "--wormhole",
+    ):
         check(ui=Path(sys.argv[2]), mode=sys.argv[1])
     elif sys.argv[1:] == ["--downloads"]:
         check(downloads=True)

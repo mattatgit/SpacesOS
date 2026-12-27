@@ -2,80 +2,23 @@
 
 import json
 import os
-import signal
 from pathlib import Path
 import subprocess as sp
-import sys
 import time
 
+import check_interactions
 import login
 from check_downloads import instrument
 
 
-class View:
+class View(check_interactions.View):
     def __init__(self, s, stack, wait):
-        assert Path.home().name.startswith("spaces-login-check-")
-        assert s.env["DBUS_SYSTEM_BUS_ADDRESS"].endswith("/no-bus")
-        self.s, self.wait = s, wait
-        self.out = Path(os.environ["SPACES_EVIDENCE"])
-        runtime = Path.home() / "outer"
-        runtime.mkdir(mode=0o700)
-        config = runtime / "sway.conf"
-        config.write_text(
-            "output * mode 1920x1200 scale 1.5\nseat seat0 fallback true\ndefault_border none\n"
-        )
-        self.outer = dict(
-            os.environ,
-            XDG_RUNTIME_DIR=str(runtime),
-            WLR_BACKENDS="headless",
-            WLR_RENDERER="gles2",
-            WLR_LIBINPUT_NO_DEVICES="1",
-            WLR_RENDER_DRM_DEVICE="/dev/dri/renderD128",
-        )
-        parent = sp.Popen(["sway", "-c", config], env=self.outer)
-        stack.callback(login.stop, parent)
-        display = str(
-            wait(
-                lambda: next(
-                    (p for p in runtime.glob("wayland-*") if p.is_socket()), None
-                ),
-                6,
-            )
-        )
-        self.outer["WAYLAND_DISPLAY"] = display
-        sys.path.insert(0, os.environ["SPACES_POINTER"])
-        from pointer import virtual_keyboard, virtual_pointer
-
-        self.key = virtual_keyboard(runtime, display)
-        self.click = virtual_pointer(runtime, display)
-        s.backend = (
-            "--wayland-display",
-            display,
-            "--width",
-            "1280",
-            "--height",
-            "800",
-            "--scale",
-            "1.5",
-        )
-
-        def configure():
-            time.sleep(1)
-            login.run(
-                [os.environ["SPACES_KWIN_OUTPUTS"], "output.WL-0.scale.1.5"], s.env
-            )
-            time.sleep(0.5)
-            # The nested WL backend omits "enabled". Check the one actual
-            # mode here and the configured shell geometry after mapping.
-            (output,) = json.loads(
-                login.run([os.environ["SPACES_KWIN_OUTPUTS"], "-j"], s.env)
-            )["outputs"]
-            assert output["name"] == "WL-0" and output["connected"], output
-            return output["name"]
-
-        s.configure_display = configure
+        super().__init__(s, stack, wait)
         instrument("""
             function inspectUi(): string { return JSON.stringify({
+                stripActive:strip.contentItem.Window.active, dockKeyCount:desktop.dockKeyCount,
+                navigating:desktop.toolsNavigating, editing:dock.editingTools, step:dock.stepping,
+                keyboardItem:dock.currentDock.keyboardItem ?? "",
                 heading:bar.appHeading, menu:bar.showingMenu, managing:bar.managing,
                 safe:desktop.loginFocus.safe, ids:desktop.loginFocus.ids,
                 picker:desktop.spacesOpen, arlo:desktop.arloOpen, tools:desktop.toolsOpen, live:desktop.library.live,
@@ -113,6 +56,12 @@ class View:
             }
             function conceal(): void { desktop.loginFocus.safe=false; }
             function reveal(): void { desktop.loginFocus.safe=true; }
+            function focusDock(): void { bar.focusDock(); }
+            function firstPin(): string {
+                const row = dock.currentDock;
+                const p = row.mapToItem(null,row.pinBoundary(0)+row.slotWidth/2,row.height/2);
+                return JSON.stringify([p.x,p.y]);
+            }
             function day(): void { desktop.library.appearance="light"; }
             function reduce(): void { desktop.reducedMotion=true; }
             function reverseSidebar(): void {
@@ -144,7 +93,13 @@ class View:
         login.SHELL.write_text(
             login.SHELL.read_text().replace(
                 "DesktopState { id: desktop; independent: true }",
-                'DesktopState { id: desktop; independent: true; portrait: ""; property var poses: [] }',
+                'DesktopState { id: desktop; independent: true; portrait: ""; property var poses: []; property int dockKeyCount: 0 }',
+            )
+        )
+        login.SHELL.write_text(
+            login.SHELL.read_text().replace(
+                "id: dock\n",
+                "id: dock\n            Keys.onPressed: event => { desktop.dockKeyCount++; event.accepted = false; }\n",
             )
         )
         # Never wire any power operation in this test copy.
@@ -162,6 +117,10 @@ class View:
             from check_arlo import prepare
 
             prepare(login.SHELL.parent.parent, desktop)
+        if os.getenv("SPACES_UI_TEST") == "--wormhole":
+            from check_wormhole import Receiver
+
+            self.receiver = Receiver(self, desktop)
         self.proof = Path.home() / "text"
         editor = (
             (login.BASE / "session/notes.js")
@@ -177,20 +136,103 @@ class View:
     def state(self):
         return json.loads(self.s.shell_call("inspectUi"))
 
-    def capture(self, name):
-        time.sleep(0.26)
-        sp.run(
-            ["grim", self.out / (name + ".png")], env=self.outer, check=True, timeout=5
-        )
-
-    def press(self, x, y):
-        self.click.position(round(x * 1.5) + 3, round(y * 1.5))
-        time.sleep(0.12)
-        self.click(round(x * 1.5), round(y * 1.5))
-
     def type_text(self, text):
         for c in text:
             self.key("Space" if c == " " else c, 0.005, 0.019)
+
+    def check_tools(self):
+        self.key("Left")
+        self.key("Left")
+        prefix = "hel"
+        for how, marker in [
+            ("pointer", "abc"),
+            ("keyboard", "def"),
+            ("editing", "ghi"),
+        ]:
+            if how == "keyboard":
+                self.click.position(240, 700)
+                self.s.shell_call("focusDock")
+                self.wait(lambda: self.state()["step"], 3)
+                self.key("Return")
+            else:
+                self.press(644, 762)
+            self.wait(lambda: self.state()["navigating"], 3)
+            time.sleep(0.32)
+            if how == "keyboard":
+                self.key("Right")
+                self.wait(lambda: self.state()["keyboardItem"].startswith("launch-"), 2)
+                self.key("Left")
+                assert self.state()["keyboardItem"] == "apps-grid"
+            if how == "editing":
+                pins = self.state()["pins"]
+                x, y = json.loads(self.s.shell_call("firstPin"))
+                self.click.position(round(x * 1.5), round(y * 1.5))
+                time.sleep(0.1)
+                self.click.state(1)
+                time.sleep(0.1)
+                self.click.position(round(x * 1.5) + 42, round(y * 1.5))
+                self.wait(lambda: self.state()["editing"], 3)
+                self.key("Escape")
+                self.click.state(0)
+                state = self.state()
+                assert state["tools"] and not state["editing"] and state["pins"] == pins
+            before = self.state()["dockKeyCount"]
+            # No click, IPC or settle between the escape and the marker.
+            self.key("Escape", 0, 0.033)
+            self.type_text(marker)
+            prefix += marker
+            time.sleep(0.2)
+            state = self.state()
+            print(
+                "TOOLS return",
+                how,
+                self.proof.read_text(),
+                state["stripActive"],
+                state["dockKeyCount"],
+                state["heading"],
+                state["ids"],
+                state["tools"],
+                state["step"],
+                state["navigating"],
+                flush=True,
+            )
+            assert (
+                not state["tools"]
+                and not state["step"]
+                and self.proof.read_text() == prefix + "lo"
+            )
+            assert not state["stripActive"] and state["dockKeyCount"] == before
+        self.capture("tools-return")
+        self.press(644, 762)
+        self.wait(lambda: self.state()["navigating"], 3)
+        self.press(80, 510)
+        self.key("Escape", 0, 0.033)
+        self.wait(lambda: not self.state()["heading"], 3)
+        self.type_text("abc")
+        time.sleep(0.2)
+        assert self.proof.read_text() == prefix + "lo"
+        if self.state()["tools"]:
+            self.s.shell_call("focusDock")
+        else:
+            self.press(644, 762)
+        self.wait(lambda: self.state()["navigating"], 3)
+        other = Path.home() / "other.js"
+        other.write_text(
+            self.notes.read_text()
+            .replace("org.spacesos.Notes", "org.spacesos.Other")
+            .replace('"/text"', '"/other-text"')
+        )
+        self.s.start(["gjs", other])
+        time.sleep(0.8)
+        self.key("Escape", 0, 0.033)
+        self.type_text("xyz")
+        time.sleep(0.2)
+        assert self.proof.read_text() == prefix + "lo"
+        assert (Path.home() / "other-text").read_text() == "xyz", self.state()
+        print(
+            "PASS Tools pointer, keyboard, editing, immediate mid-line typing and newer choices",
+            flush=True,
+        )
 
     def check_poses(self):
         # Only the disposable shell records opacity changes. Sample the
@@ -233,39 +275,20 @@ class View:
                 time.sleep(0.52)
                 returned = self.state()
                 assert returned["icons"][index] == rest, returned
-                if target == "arlo":
-                    assert returned["heading"] == "Notes", returned
+                assert returned["heading"] == "Notes", returned
         print(
             "PASS first to last visible pose, hidden reset and stationary return",
             flush=True,
         )
         self.click.position(220, 700)
 
-    def exercise(self):
+    def run(self):
         s = self.s
-        time.sleep(0.7)
         print("UI", self.state(), flush=True)
         assert self.state()["safe"] and self.state()["live"]
-        if os.getenv("SPACES_RECORD_UI") == "1":
-            video = sp.Popen(
-                [
-                    "wf-recorder",
-                    "-c",
-                    "libx264",
-                    "-p",
-                    "preset=ultrafast",
-                    "-f",
-                    str(self.out / "preview.mkv"),
-                ],
-                env=self.outer,
-            )
-
-            def finish_recording():
-                if video.poll() is None:
-                    video.send_signal(signal.SIGINT)
-                    video.wait(timeout=8)
-
-            s.stack.callback(finish_recording)
+        if os.getenv("SPACES_UI_TEST") == "--wormhole":
+            self.receiver.exercise()
+            return
         s.start(["gjs", self.notes])
         time.sleep(0.8)
         print("FOCUS", self.state(), flush=True)
@@ -273,6 +296,9 @@ class View:
         self.type_text("hello")
         self.wait(lambda: self.proof.exists() and self.proof.read_text() == "hello", 3)
         self.capture("notes")
+        if os.getenv("SPACES_UI_TEST") == "--tools":
+            self.check_tools()
+            return
         if os.getenv("SPACES_UI_TEST") == "--arlo":
             from check_arlo import exercise
 

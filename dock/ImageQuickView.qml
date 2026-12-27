@@ -4,7 +4,8 @@ import QtQuick.Window
 
 Rectangle {
     id: viewer
-    required property LocalFolder files
+    required property var files
+    property bool windowed: false
     readonly property var row: files.preview
     readonly property string family: files.desktop.fontFamily
     readonly property real density: Screen.devicePixelRatio || 1
@@ -66,7 +67,7 @@ Rectangle {
     }
     onRowChanged: { manual = 0; pan.contentX = pan.contentY = 0; }
     MouseArea { anchors.fill: parent; onWheel: e => e.accepted = true }
-    component Key: Shortcut { enabled: viewer.visible && viewer.files.desktop.managerMode === "files" }
+    component Key: Shortcut { enabled: viewer.visible && (viewer.windowed || viewer.files.desktop.managerMode === "files") }
     Key { sequence: "Left"; onActivated: viewer.files.step(-1) }
     Key { sequence: "Right"; onActivated: viewer.files.step(1) }
     Key { sequence: "Ctrl+0"; onActivated: viewer.magnify(0) }

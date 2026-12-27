@@ -17,7 +17,7 @@ function sharedOnly(q) { return candidate && q.context !== 'home'; }
 const fixture = state.get_child('files-fixture');
 const attrs = 'standard::name,standard::display-name,standard::type,standard::is-hidden,' +
     'standard::fast-content-type,standard::size,access::can-read,unix::device,unix::inode,' +
-    'unix::uid,unix::mode,time::created,time::created-usec,time::modified,time::modified-usec';
+    'unix::uid,unix::mode,time::changed,time::changed-usec,time::created,time::created-usec,time::modified,time::modified-usec';
 
 function readJson(file) {
     return JSON.parse(new TextDecoder().decode(file.load_contents(null)[1]));
@@ -72,8 +72,14 @@ function describe(file, info, space) {
     const key = [space, identity, info.get_attribute_uint64('time::created'),
         info.get_attribute_uint32('time::created-usec')].join(':');
     const modified = info.get_attribute_uint64('time::modified') + info.get_attribute_uint32('time::modified-usec') / 1e6;
+    // A poster key is a versioned reference, never an image preview or a path.
+    const video = !directory && space === 'home' && info.get_size() > 0 &&
+        /\.mp4$/i.test(id) && mime === 'video/mp4';
+    const poster = video ? [key, info.get_size(), info.get_attribute_uint64('time::modified'),
+        info.get_attribute_uint32('time::modified-usec'), info.get_attribute_uint64('time::changed'),
+        info.get_attribute_uint32('time::changed-usec')].join(':') : '';
     const image = /^image\/(png|jpeg|webp|gif|bmp)$/.test(mime) && info.get_size() <= 64000000;
-    return {id, key, identity, space, directory, name: info.get_display_name(), mime,
+    return {id, key, identity, space, video, poster, directory, name: info.get_display_name(), mime,
         owner: info.get_attribute_uint32('unix::uid'), readable: true, modified,
         icon: iconFor(directory, mime), image: image ? file.get_uri() : '',
         detail: directory ? 'Folder' : GLib.format_size(info.get_size())};
@@ -232,6 +238,52 @@ function completed(file) {
     print(JSON.stringify({downloadsChanged:true}));
 }
 
+// Only the login supervisor publishes these receipts. No scan of old PNGs,
+// Pictures watch, clipboard action or request to the compositor is involved.
+let captureMonitor = null;
+function watchCaptures() {
+    const runtime = GLib.getenv('SPACES_LOGIN_RUNTIME');
+    if (!runtime) return;
+    const dir = Gio.File.new_for_path(runtime).get_child('capture-events');
+    const pictures = Gio.File.new_for_path(GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES)
+        || GLib.build_filenamev([root.get_path(), 'Pictures'])).get_child('Screenshots');
+    function drain() {
+        const events = [];
+        const reader = dir.enumerate_children('standard::name,standard::type', flags, null);
+        try {
+            for (let entry; (entry = reader.next_file(null));)
+                if (/^\d+$/.test(entry.get_name()) && entry.get_file_type() === Gio.FileType.REGULAR)
+                    events.push(entry.get_name());
+        } finally { reader.close(null); }
+        for (const id of events.sort((a,b) => Number(a)-Number(b))) {
+            const marker = dir.get_child(id);
+            let saved = false;
+            try {
+                const name = new TextDecoder().decode(marker.load_contents(null)[1]);
+                marker.delete(null);
+                if (!inHome()) continue;
+                if (name === 'error') { print(JSON.stringify({capture:'failed'})); continue; }
+                if (!/^Screenshot \d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d\.\d{3} [0-9a-f]{10}\.png$/.test(name)) continue;
+                const relative = root.get_relative_path(pictures.get_child(name));
+                if (!relative) continue;
+                const target = resolve(relative, 'home', true);
+                const info = target.query_info(attrs, flags, null);
+                const row = describe(target, info, 'home');
+                if (!row?.image || !info.get_size() || row.directory) throw Error('Missing image');
+                saved = true;
+                const data = library({context:'home'});
+                if (!data.recent.some(ref => ref.key === row.key)) use(data,row);
+                print(JSON.stringify({capture:'saved', downloadsChanged:true}));
+            } catch (_) { print(JSON.stringify({capture:saved ? 'unlisted' : 'unavailable'})); }
+        }
+    }
+    captureMonitor = dir.monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, null);
+    captureMonitor.connect('changed', (_, source, dest, event) => {
+        if (event === Gio.FileMonitorEvent.RENAMED && dest) drain();
+    });
+    drain();
+}
+
 function destination(name) {
     if (!downloads || !name || /[\\/\x00-\x1f\x7f]/.test(name) || name.startsWith('.'))
         throw Error('Invalid name');
@@ -301,7 +353,7 @@ function action(q, data) {
                 return {preview:{...row, image:'', problem:'Damaged image or dimensions too large.'}};
             Object.assign(row, {width,height});
         }
-        if (text || row.image) use(data,row);
+        if (text || row.image || row.video) use(data,row);
         return {preview: {...row, text}};
     }
     }
@@ -325,7 +377,7 @@ function snapshot(q) {
     if (q.preview && !extra.preview && !extra.error) {
         try {
             const current = checked(q.preview);
-            if (current.modified !== q.preview.modified) extra.clearPreview = true;
+            if (current.modified !== q.preview.modified || (q.preview.poster && current.poster !== q.preview.poster)) extra.clearPreview = true;
         } catch (_) { extra.clearPreview = true; }
     }
     if (q.validate) extra.validated = validRefs(q.validate);
@@ -362,7 +414,13 @@ function search(q) {
 function serve() {
     const loop = new GLib.MainLoop(null, false);
     if (login) {
+        const locker = 'org.freedesktop.ScreenSaver';
+        Gio.DBus.session.signal_subscribe(locker, locker, 'ActiveChanged', '/ScreenSaver', null,
+            Gio.DBusSignalFlags.NONE, (_bus, _name, _path, _interface, _signal, args) => {
+                if (args.deep_unpack()[0]) print(JSON.stringify({locked:true}));
+            });
         try { watchDownloads(); } catch (_) { /* Other locations remain usable. */ }
+        try { watchCaptures(); } catch (_) { /* No channel in older test harnesses. */ }
     }
     const input = new Gio.DataInputStream({base_stream:new GioUnix.InputStream({fd:0})});
     function read() {
@@ -372,6 +430,26 @@ function serve() {
             let q;
             try {
                 q = JSON.parse(line);
+                // A kept viewer outlives the browser. Its replies must neither
+                // supersede a search nor reuse the browser's preview slot.
+                if (q.viewer) {
+                    try {
+                        if (!login || q.context !== 'home' || q.ref.space !== 'home')
+                            throw Error('Inactive viewer');
+                        const row = checked(q.ref);
+                        if (!(row.image || row.video)) throw Error('Unsupported preview');
+                        if (q.op === 'watch') {
+                            if (row.modified !== q.ref.modified || row.poster !== q.ref.poster)
+                                throw Error('Replaced file');
+                        } else {
+                            if (!['preview','star'].includes(q.op) || !inHome()) throw Error('Inactive Home');
+                            const data = library(q);
+                            const result = action(q, data);
+                            print(JSON.stringify({...result, viewer:q.viewer, favourites:validRefs(data.favourites)}));
+                        }
+                    } catch (_) { print(JSON.stringify({viewer:q.viewer, failed:true})); }
+                    read(); return;
+                }
                 if (q.op === 'destination') {
                     let url = '';
                     try { if (login && q.context === 'home') url = destination(q.name); } catch (_) {}

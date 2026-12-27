@@ -25,6 +25,42 @@ Process {
     property var results: []
     property var preview: null
     property var openingRect: null
+    // Only the single, confirmed Home login may own independent clients.
+    // The nested two-desktop experiment has a different admission policy.
+    readonly property bool viewersAllowed: desktop.kwinLogin && desktop.oneOutput && context === "home"
+    property var viewers: []
+    property var temporary: null
+    property int viewerSerial: 0
+    signal restoreSelection(string collection)
+    readonly property Component viewerComponent: Component { QuickLook {} }
+    function quickLook(row, collection) {
+        if (!row || temporary) return;
+        if (!viewersAllowed || row.space !== "home" || !(row.image || row.video)) {
+            choose(row, collection);
+            return;
+        }
+        selected = row.key;
+        const order = rows(collection).filter(r => r.space === "home" && (r.image || r.video))
+            .map(r => ({id:r.id, key:r.key, space:r.space}));
+        const win = viewerComponent.createObject(files, {folder:files, collection, sequence:order});
+        if (!win) return;
+        viewerFavourites = favourites;
+        viewers = viewers.concat([win]);
+        temporary = win;
+        win.request("preview",row);
+    }
+    function endViewers() {
+        for (const win of viewers.slice()) win.finish(false);
+    }
+    onViewersAllowedChanged: if (!viewersAllowed) endViewers()
+    readonly property Timer checkViewers: Timer {
+        running: files.viewers.length > 0 && files.connected
+        interval: 1450; repeat: true
+        onTriggered: {
+            for (const win of files.viewers)
+                if (win.preview && !win.waiting) win.request("watch",win.preview);
+        }
+    }
     signal locateImage(string key, var result)
     function artwork(row) {
         if (!row) return "";
@@ -80,8 +116,10 @@ Process {
     property bool connected: false
     property var pointer: null
     property string offerToken: ""
+    readonly property PosterStore posters: PosterStore {}
     readonly property FileTransfer transfer: FileTransfer {}
-    readonly property var favourites: snapshot.favourites ?? []
+    property var viewerFavourites: []
+    readonly property var favourites: snapshot.favourites ?? viewerFavourites
     readonly property var places: snapshot.places ?? []
     readonly property string title: searching ? (limited ? qsTr("First 500 matches") : qsTr("Search"))
         : section === "All files" ? ((location === "home" ? qsTr("Home") : qsTr("Ithos Studio"))
@@ -113,7 +151,7 @@ Process {
         write(JSON.stringify({op, serial: ++serial, context, relative:path, location,
             browse:section === "All files", search:searching, here, query:query.trim(),
             validate:op === "validate" ? results.map(r => ({id:r.id, key:r.key, space:r.space})) : undefined,
-            ref:row, preview:preview ? {id:preview.id,key:preview.key,space:preview.space,modified:preview.modified} : null}) + "\n");
+            ref:row, preview:preview ? {id:preview.id,key:preview.key,space:preview.space,poster:preview.poster,modified:preview.modified} : null}) + "\n");
     }
     function invalidate() {
         ++serial;
@@ -128,7 +166,9 @@ Process {
         invalidate();
         results = [];
         limited = false;
-        busy = searching;
+        // A property change handler can run before the derived searching
+        // binding updates. A cleared search must release live Recent updates.
+        busy = !!query.trim() || here;
         debounce.restart();
     }
     onQueryChanged: searchChanged()
@@ -195,7 +235,10 @@ Process {
             write(JSON.stringify({op:"saved", context, url}) + "\n");
     }
     Component.onCompleted: if (desktop.kwinLogin) running = true
+    signal screenshot(string result)
     function receive(data) {
+        if (data.capture && desktop.kwinLogin && context === "home") screenshot(data.capture);
+        if (data.capture && !data.downloadsChanged) return;
         if (data.downloadsChanged) {
             if (showing && context === "home" && !busy && !awaiting && !pointer && !offerToken)
                 request(searching ? "validate" : "refresh");
@@ -203,6 +246,18 @@ Process {
         }
         if (data.destination) {
             if (context === "home") destinationReady(data.destination, data.url);
+            return;
+        }
+        if (data.viewer) {
+            const win = viewers.find(w => w.token === data.viewer);
+            if (win && viewersAllowed) win.receive(data);
+            return;
+        }
+        if (data.locked) {
+            endViewers();
+            if (viewers.length) viewerFavourites = favourites;
+            invalidate();
+            posters.clear();
             return;
         }
         if (data.serial !== serial || !showing) return;
@@ -230,6 +285,8 @@ Process {
         if (Object.keys(next).some(key => next[key] !== snapshot[key])) snapshot = next;
     }
     onContextChanged: {
+        viewerFavourites = [];
+        posters.clear();
         invalidate();
         snapshot = {}; results = []; message = ""; selected = "";
         backward = []; forward = []; positions = {};
@@ -248,6 +305,7 @@ Process {
             request("view");
         } else {
             invalidate();
+            posters.clear();
             if (connected) write(JSON.stringify({op:"pause"}) + "\n");
             snapshot = {}; results = [];
         }
@@ -257,7 +315,7 @@ Process {
     onStarted: { connected = true; request("view"); }
     stdout: SplitParser { onRead: line => files.receive(JSON.parse(line)) }
     onExited: {
-        connected = false; invalidate(); snapshot = {}; results = [];
+        endViewers(); connected = false; invalidate(); snapshot = {}; results = [];
         if (showing) notice(qsTr("Reopen Files to reconnect."));
     }
 }

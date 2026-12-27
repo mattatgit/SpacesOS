@@ -8,6 +8,23 @@ Flickable {
     required property bool permitted
     required property int limit
     required property bool expanded
+    // Keep local capture results out of the public notification service and
+    // its history. There is only one passive slot, even for rapid presses.
+    property string receipt: ""
+    Timer { id: receiptLife; onTriggered: stack.receipt = "" }
+    onPermittedChanged: if (!permitted) {
+        receiptLife.stop();
+        receipt = "";
+    }
+    Connections {
+        target: stack.desktop.files
+        function onScreenshot(result: string): void {
+            if (!stack.permitted) return;
+            stack.receipt = result;
+            receiptLife.interval = result === "saved" ? 1650 : 3200;
+            receiptLife.restart();
+        }
+    }
     function focusNewest(): void {
         if (count && expanded) cards[0].forceActiveFocus(Qt.TabFocusReason);
     }

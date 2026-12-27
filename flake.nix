@@ -117,7 +117,7 @@
         pkgs = nixpkgs.legacyPackages.x86_64-linux;
       in
       pkgs.mkShell {
-        QML_IMPORT_PATH = "${import ./session/file-transfer.nix { inherit pkgs; }}";
+        QML_IMPORT_PATH = "${import ./session/file-transfer.nix { inherit pkgs; }}:${pkgs.qt6.qtmultimedia}/lib/qt-6/qml";
         SPACES_DOCK_DEVSHELL = "1";
         SPACES_TAPPING_CONFIG = import ./session/tapping.nix { inherit pkgs; };
         SPACES_IDLE_TIMER = "${(import ./session/lock { inherit pkgs; }).timer}/bin/swayidle";
@@ -132,6 +132,7 @@
         SPACES_DOCK_TEST_PLUGINS = pkgs.lib.makeSearchPath "lib/qt-6/plugins" [
           pkgs.qt6.qtbase
           pkgs.qt6.qtsvg
+          pkgs.qt6.qtmultimedia
           pkgs.qt6.qtwayland
         ];
 
@@ -151,6 +152,7 @@
           ninja
           pkg-config
           qt6.qtdeclarative
+          qt6.qtmultimedia
           qt6.qttools
           quickshell
           (python3.withPackages (p: [ p.pyjwt p.cryptography p.pygobject3 ])) (import ./arlo/model.nix { inherit pkgs; })

@@ -26,6 +26,7 @@ scaleEnabled=false
 slideEnabled=false
 screencastEnabled=false
 screenshotEnabled=false
+spacesf11Enabled=true
 eisEnabled=false
 [Effect-overview]
 BorderActivate=
@@ -304,8 +305,8 @@ class Session:
         self.rescue.listen(1)
         self.rescue.setblocking(False)
 
-    def start(self, args, env=None):
-        process = sp.Popen(args, env=env or self.env)
+    def start(self, args, env=None, pass_fds=()):
+        process = sp.Popen(args, env=env or self.env, pass_fds=pass_fds)
         self.stack.callback(stop, process)
         self.clients.append(process)
         return process
@@ -420,6 +421,70 @@ class Session:
         self.start([self.env["SPACES_POLKIT_AGENT"]])
         # The login shell owns the notification bus name. No second renderer.
 
+    def enable_f11(self, home):
+        # One configuration packet to a compositor-only descriptor. No app
+        # address, request method or ability to ask the plugin for a frame.
+        pictures = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES)
+        folder = Path(pictures) if pictures else Path.home() / "Pictures"
+        desktop = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DESKTOP)
+        target = folder / "Screenshots"
+        path = ""
+        if (
+            folder != Path.home()
+            and folder.is_relative_to(Path.home())
+            and not (
+                desktop
+                and Path(desktop) != Path.home()
+                and target.is_relative_to(desktop)
+            )
+            and all(
+                not part.startswith(".")
+                for part in folder.relative_to(Path.home()).parts
+            )
+        ):
+            path = str(target.relative_to(Path.home()))
+        self.f11.send(
+            json.dumps(
+                dict(
+                    panel=self.env["SPACES_KWIN_PANEL"],
+                    home=home,
+                    shell=self.shell.pid,
+                    path=path,
+                    guest=self.backend[0] == "--wayland-display",
+                )
+            ).encode()
+        )
+        self.f11.shutdown(socket.SHUT_WR)
+        self.f11.settimeout(3)
+        if self.f11.recv(64) != b"ready":
+            raise RuntimeError("Private F11 channel unavailable")
+        self.f11.setblocking(False)
+        self.capturing = True
+
+    def collect_f11(self):
+        try:
+            event = self.f11.recv(256)
+        except BlockingIOError:
+            return
+        if not event:
+            self.capturing = False
+            return
+        # Only a completed basename or error reaches the Files worker.
+        # Atomic markers keep the event off the application bus.
+        try:
+            out = tempfile.NamedTemporaryFile(
+                dir=self.events, prefix=".new-", delete=False
+            )
+            marker = Path(out.name)
+            try:
+                with out:
+                    out.write(event)
+                marker.rename(self.events / str(time.monotonic_ns()))
+            finally:
+                marker.unlink(missing_ok=True)
+        except OSError:
+            print("Unable to deliver screenshot status", file=sys.stderr)
+
     def run(self):
         cfg = Path(self.env.get("XDG_CONFIG_HOME") or Path.home() / ".config")
         path = config(
@@ -427,11 +492,18 @@ class Session:
             (cfg / "SpacesOS/trackpad-tapping").is_file(),
             lock_background(cfg / "SpacesOS"),
         )
+        self.capturing = False
+        self.events = self.root / "capture-events"
+        self.events.mkdir(mode=0o700)
+        parent, child = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        self.f11 = self.stack.enter_context(parent)
+        self.stack.enter_context(child)
         self.kwin = self.start(
             [os.environ["SPACES_KWIN_BINARY"], *self.backend, "--socket", self.display],
             self.env
             | {
                 "XDG_CONFIG_HOME": path,
+                "SPACES_F11_FD": str(child.fileno()),
                 # KScreenLocker needs both Qt imports and separately discovered
                 # KPackages. Keep these paths out of Quickshell and applications.
                 "QT_PLUGIN_PATH": os.environ["SPACES_LOCK_PLUGINS"],
@@ -441,7 +513,9 @@ class Session:
                 "QML_IMPORT_PATH": os.environ["SPACES_LOCK_QML"],
                 "QML2_IMPORT_PATH": os.environ["SPACES_LOCK_QML"],
             },
+            pass_fds=(child.fileno(),),
         )
+        child.close()
         deadline = time.monotonic() + 18
         while time.monotonic() < deadline and self.kwin.poll() is None:
             if self.exit_requested():
@@ -494,8 +568,15 @@ class Session:
                     if not self.ready and time.monotonic() >= deadline:
                         raise RuntimeError("Shell did not confirm Home")
                     if self.ready:
+                        if self.backend[0] in ("--drm", "--wayland-display"):
+                            try:
+                                self.enable_f11(home)
+                            except (OSError, RuntimeError):
+                                print("F11 unavailable for this login", file=sys.stderr)
                         print("Spaces KWin ready", flush=True)
                 check = time.monotonic() + (2 if self.ready else 0.25)
+            if self.capturing:
+                self.collect_f11()
             time.sleep(0.08)
 
 

@@ -1,5 +1,7 @@
 """Policy tests only. No calls to logind, PAM or hardware."""
 
+import json
+import socket
 import tempfile
 import unittest
 from pathlib import Path
@@ -164,6 +166,58 @@ class Policy(unittest.TestCase):
         watcher.sleep(None, None, None, None, None, GLib.Variant("(b)", (True,)))
         watcher.release.assert_not_called()
         self.assertTrue(watcher.error)
+
+    def test_one_failed_marker_does_not_replay_or_silence_the_next(self):
+        session = login.Session.__new__(login.Session)
+        session.f11 = Mock()
+        session.f11.recv.side_effect = [b"error", b"next.png", BlockingIOError()]
+        with tempfile.TemporaryDirectory() as events:
+            session.events = Path(events)
+            with (
+                patch.object(Path, "rename", side_effect=OSError()),
+                patch("builtins.print"),
+            ):
+                session.collect_f11()
+            self.assertEqual(list(session.events.iterdir()), [])
+            session.collect_f11()
+            session.collect_f11()
+            (marker,) = session.events.iterdir()
+            self.assertTrue(marker.name.isdigit())
+            self.assertEqual(marker.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(marker.read_bytes(), b"next.png")
+
+    def test_f11_sends_only_initial_login_identity_and_local_destination(self):
+        session = login.Session.__new__(login.Session)
+        session.f11 = Mock()
+        session.f11.recv.return_value = b"ready"
+        session.env = {"SPACES_KWIN_PANEL": "eDP-1"}
+        session.shell = Mock(pid=23)
+        home = Path.home()
+        for pictures, desktop, expected in (
+            (None, home / "Desktop", "Pictures/Screenshots"),
+            (home / "Pictures", home, "Pictures/Screenshots"),
+            (home / "Desktop" / "Photos", home / "Desktop", ""),
+            (home / "Photos", home / "Desktop", "Photos/Screenshots"),
+            (home, home / "Desktop", ""),
+            (home / "Desktop", home / "Desktop", ""),
+            (home / "Pictures", home / "Pictures/Screenshots", ""),
+            (home / ".hidden", home / "Desktop", ""),
+            (home / "Pictures/../Desktop", home / "Desktop", ""),
+            (home.parent, home / "Desktop", ""),
+        ):
+            session.f11.reset_mock()
+            with patch.object(
+                GLib, "get_user_special_dir", side_effect=[pictures, desktop]
+            ):
+                session.enable_f11("primary")
+            session.f11.send.assert_called_once()
+            self.assertEqual(
+                json.loads(session.f11.send.call_args.args[0]),
+                dict(
+                    panel="eDP-1", home="primary", shell=23, guest=False, path=expected
+                ),
+            )
+            session.f11.shutdown.assert_called_once_with(socket.SHUT_WR)
 
     def test_capture_plugin_is_a_startup_failure(self):
         instance = login.Session.__new__(login.Session)

@@ -106,6 +106,9 @@ def virtual_keyboard(folder, display):
         "F6": 64,
         "F11": 87,
         "Right": 106,
+        "Left": 105,
+        "Down": 108,
+        "End": 107,
     }
 
     for start, row in [(16, "qwertyuiop"), (30, "asdfghjkl"), (44, "zxcvbnm")]:

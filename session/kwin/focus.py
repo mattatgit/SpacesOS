@@ -50,6 +50,14 @@ def main():
         Gio.DBusSignalFlags.NONE,
         publish,
     )
+    # The registered GTK application outlives its window. Observe only,
+    # without auto-start or any authority to act on the name's owner.
+    def running(_bus, _name, owner=None):
+        print(json.dumps({"wormhole": bool(owner)}), flush=True)
+
+    Gio.bus_watch_name_on_connection(
+        bus, "org.spacesos.filedrop", Gio.BusNameWatcherFlags.NONE, running, running
+    )
     path = Path(os.environ["SPACES_LOGIN_RUNTIME"]) / "focus.js"
     path.write_text(
         Path(__file__)
