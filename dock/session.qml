@@ -298,7 +298,7 @@ ShellRoot {
             PanelRegion { target: shelf.sample ? samples.files : sidebar.filesTarget; input: true }
         }
         exclusionMode: ExclusionMode.Ignore
-        visible: layers.online && (desktop.sidebarOpen || (!sample && sidebar.showing))
+        visible: layers.online && !desktop.files.temporary && (desktop.sidebarOpen || (!sample && sidebar.showing))
         WlrLayershell.namespace: "spaces-sidebar"
         WlrLayershell.keyboardFocus: desktop.sidebarOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
         color: "transparent"

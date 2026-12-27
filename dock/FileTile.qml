@@ -39,6 +39,16 @@ Item {
         files.choose(row, collection, !compact && w && h ? Qt.rect(p.x, p.y, w, h) : null);
     }
     Accessible.onPressAction: openTile()
+    activeFocusOnTab: true
+    Keys.onSpacePressed: event => { if (!event.isAutoRepeat) files.quickLook(row,collection); }
+    Keys.onReturnPressed: openTile()
+    Connections {
+        target: tile.files
+        function onRestoreSelection(collection: string): void {
+            if (tile.files.section === "Overview" && !tile.compact && tile.selected && tile.collection === collection)
+                Qt.callLater(() => { if (tile.visible) tile.forceActiveFocus(); });
+        }
+    }
     Rectangle {
         id: box
         width: parent.width
@@ -46,7 +56,7 @@ Item {
         radius: tile.compact ? 8 : 12
         color: tile.selected ? "#ebebeb" : hover.hovered ? "#efefef"
             : tile.list ? "transparent" : tile.compact ? "white" : "#f3f3f3"
-        border.color: tile.keyboard ? "#818981" : "transparent"
+        border.color: tile.keyboard || tile.activeFocus ? "#818981" : "transparent"
         Image {
             id: thumbnail
             anchors.verticalCenter: parent.verticalCenter
@@ -115,7 +125,13 @@ Item {
                 tile.files.offer(pointer,tile.row);
             }
         }
-        onClicked: if (!moved) tile.openTile()
+        onClicked: mouse => {
+            if (moved) return;
+            if (mouse.modifiers & Qt.ControlModifier) {
+                tile.files.selected = tile.row.key;
+                tile.forceActiveFocus();
+            } else tile.openTile();
+        }
         // The shared Qt tooltip may still be waiting to show when a
         // thumbnail opens. File names stay on the tile and Accessible.name.
     }

@@ -20,7 +20,7 @@ import guard
 import rescue
 
 
-STUDIES = {"--media": "check_media"}
+STUDIES = dict.fromkeys(("--media", "--look", "--scroll"), "check_media")
 
 
 class Virtual(login.Session):
