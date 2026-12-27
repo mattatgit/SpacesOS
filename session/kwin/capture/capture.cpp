@@ -39,9 +39,24 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <vector>
 
 namespace KWin {
 enum ScreenShotFlags { ScreenShotIncludeCursor = 2, ScreenShotNativeResolution = 4 };
+// Leave the physical display treatment out of a document capture, just
+// like the cursor. Exclusions exist only on the offscreen view.
+static auto excludeDisplayCorners(SceneView &view, LogicalOutput *screen)
+{
+    std::vector<std::unique_ptr<ItemTreeView>> exclusions;
+    for (auto *item : kwinApp()->scene()->overlayItem()->childItems()) {
+        if (item->objectName() != QStringLiteral("spaces-display-corner")) continue;
+        auto part = std::make_unique<ItemTreeView>(&view, item, screen, nullptr, nullptr);
+        part->setExclusive(true);
+        exclusions.push_back(std::move(part));
+    }
+    return exclusions;
+}
+
 #include "renderer.inc"
 
 // The supervisor passes the one approved output, desktop and destination

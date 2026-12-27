@@ -20,6 +20,7 @@ pkgs.stdenv.mkDerivation {
     sed -n '1,9p; /^static bool shouldFilterWindowFromCapture/,/^}/p; /^std::optional<QImage> ScreenShotManager::takeScreenShot(LogicalOutput/,/^}/p' screenshot.cpp > renderer.inc
     substituteInPlace renderer.inc \
       --replace-fail 'ScreenShotManager::takeScreenShot' 'renderOutput' \
+      --replace-fail 'sceneView.prePaint();' 'const auto corners = excludeDisplayCorners(sceneView, screen); sceneView.prePaint();' \
       --replace-fail 'window->pid() == *pidToHide' '(window->isOnScreenDisplay() && window->pid() == *pidToHide)'
     grep -q 'return snapshot;' renderer.inc
   '';

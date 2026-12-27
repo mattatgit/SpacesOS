@@ -55,6 +55,9 @@ STUDIES["--notes-art"] = "check_note_art"
 
 SHADOWS = ("--shadows", "--shadow-uniform", "--shadow-before")
 STUDIES.update(dict.fromkeys(SHADOWS, "check_shadows"))
+STUDIES.update(
+    dict.fromkeys(("--corners", "--corners-100", "--corners-125"), "check_corners")
+)
 
 CAPTURE = (
     "--screenshots",

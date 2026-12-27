@@ -18,6 +18,7 @@ kde // {
     chmod u+w . LockScreenUi.qml
     patch --fuzz=0 -p1 < ${./lockscreen-delay.patch}
   '';
+  corners = import ./corners { inherit pkgs; };
   kscreenlocker = locker;
   shadows = import ./shadows { inherit pkgs; };
   saver = import ./saver { inherit pkgs locker; };

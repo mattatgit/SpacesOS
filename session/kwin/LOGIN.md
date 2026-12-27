@@ -13,6 +13,14 @@ The shared corrections are in #60 on #57. KWin builds on #58 with those correcti
 - Pango resolved a Notes text run to Inter Tight. The private cursor theme retains the arrow for grabbing and supplies four double-headed resize shapes. The folded header loses the extra bottom edge. Pointer clicks no longer focus the Fold button and Tab can still reach it.
 - Everyday checks covered a delayed control, Escape, grid gaps and outer margins, a file drag released outside its tile and whole-image fit with 24 px margins. Automatic routes recheck cancellation after reads. Manual writes share the single queue with the automatic route. #35 and #56 retain wider Files and design work.
 
+## Display corner comparison (#98)
+
+The ordinary login stays square. Only the isolated comparison loads the optional `spacescorners` KWin plugin. Each output corner is a small antialiased black image on KWin’s overlay, below the pointer. It has no surface, input, exclusive zone, animation or polling loop. The four images are rebuilt on output geometry and scale changes. A second output disables them. Fullscreen clients and lock hide them. F11 excludes them from the offscreen view. Disable or unload the plugin for physically rounded displays.
+
+The comparison places a native 16 px Notes frame four logical pixels from the bottom and left edges. These positions belong to the fixture alone. Compare the square and 20 px captures in the same light and dark scenes. At 150% the radii are 24 and 30 physical pixels with a six-pixel gap. The synthetic count checks the Sidebar button. The 150% run also checks pointer travel, resize, active focus, two top-edge clicks, screenshot shape, app and MP4 fullscreen, Ridgeline wake, idle damage and lock. The 100% and 125% runs check geometry only.
+
+The virtual output has no physical scanout plane. Visible overlay images may require composition. The compositor skips hidden items when considering fullscreen scanout. Confirm direct scanout, power use and the physical panel edges separately before any default decision. This study does not change login setup or recovery.
+
 ## Login boundary
 
 The opt-in module adds a separately named GDM entry, an emergency command, the password PAM service for KDE and a dedicated portal policy. The KWin login uses the nested candidate’s locked KDE revision with two [login-only locker fixes](locker.nix) and private Plasma lock-screen resources. No Plasma desktop starts. Only the compositor receives the private KWin configuration. Real applications use their normal profiles. The shell uses the real catalogue, Files, Arlo service, hardware controls and user data. No demo adapter, fixture flags, fake replies, candidate IPC, disposable home cleanup or client-side lock are used by the installed login.
@@ -73,6 +81,9 @@ SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --writing "$checks/writing"
 # Two overlapping Notes windows, light and dark, synthetic text and a test-only
 # close refusal. The private recording includes only the disposable desktop.
 SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --notes "$checks/notes"
+for mode in corners corners-100 corners-125; do
+    "$login/libexec/check-kwin-login" "--$mode" "$checks/$mode"
+done
 # Dwell over each control, exercise the parked pointer, move the folded
 # window and restore from the keyboard. Includes both appearances.
 SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --notes-focus "$checks/notes-focus"
