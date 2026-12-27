@@ -28,6 +28,7 @@ DockState {
     }
     navigation.homeOnly: kwinLogin
     continuousDock: kwin
+    readonly property LoginFocus loginFocus: LoginFocus { desktop: desktop }
     readonly property KWinBridge compositor: KWinBridge { desktop: desktop }
     readonly property MaterialLibrary library: MaterialLibrary { desktop: desktop }
     materials: kwin ? library : null

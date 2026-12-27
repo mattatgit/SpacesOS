@@ -85,6 +85,7 @@ ShellRoot {
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.namespace: "spaces-wallpaper"
         WlrLayershell.layer: WlrLayer.Background
+        WlrLayershell.keyboardFocus: desktop.kwinLogin ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
         // Pass only the bare wallpaper through to labwc's Desktop context.
         mask: Region { width: desktop.kwin ? wallpaper.width : 0; height: wallpaper.height }
         color: "#242725"
@@ -108,7 +109,10 @@ ShellRoot {
         MouseArea {
             anchors.fill: parent
             enabled: desktop.kwin
-            onClicked: desktop.compositor.dispatch({op:"background"})
+            onClicked: {
+                if (desktop.kwinLogin) desktop.loginFocus.background = true;
+                else desktop.compositor.dispatch({op:"background"});
+            }
         }
     }
     PanelWindow {

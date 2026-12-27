@@ -224,13 +224,23 @@ def guest(action):
     errors = []
     with ExitStack() as stack:
         s = Displays(stack) if action == "outputs" else Virtual(stack)
+        if action == "ui":
+            import check_ui
+
+            ui = check_ui.View(s, stack, wait)
         stack.callback(s.await_greeter)  # runs after the compositor cleanup
 
         def drive():
             try:
                 wait(lambda: s.ready)
                 assert rescue.request("--status") == "supervisor running, shell ready"
-                assert login.outputs(s.env)[0]["scale"] == 1.5
+                if action == "ui":
+                    assert json.loads(s.shell_call("surfaces"))["panels"][0][2:] == [
+                        1280,
+                        800,
+                    ], s.shell_call("surfaces")
+                else:
+                    assert login.outputs(s.env)[0]["scale"] == 1.5
                 assert s.health() == s.env["SPACES_KWIN_HOME"]
                 assert not any(
                     k in s.env
@@ -242,7 +252,10 @@ def guest(action):
                         "SPACES_STUDIO",
                     )
                 )
-                if action == "downloads":
+                if action == "ui":
+                    ui.exercise()
+                    (s.root / "sign-out").touch()
+                elif action == "downloads":
                     from check_downloads import exercise
 
                     exercise(s, wait)
@@ -361,9 +374,11 @@ def guest(action):
     print("PASS virtual login", action, "→ simulated greeter", flush=True)
 
 
-def check(downloads=False):
+def check(downloads=False, ui=None):
     for action in (
-        ("downloads",)
+        ("ui",)
+        if ui
+        else ("downloads",)
         if downloads
         else (
             "outputs",
@@ -414,6 +429,9 @@ def check(downloads=False):
                 directory.mkdir(mode=0o700)
                 env["XDG_" + key] = str(directory)
             env["XDG_DATA_DIRS"] = env["XDG_DATA_HOME"]
+            if ui:
+                ui.mkdir(mode=0o700, parents=True, exist_ok=False)
+                env["SPACES_EVIDENCE"] = str(ui.resolve())
             if downloads:
                 from check_downloads import prepare
 
@@ -430,13 +448,15 @@ def check(downloads=False):
                 ],
                 check=True,
                 env=env,
-                timeout=55,
+                timeout=120 if ui else 55,
             )
 
 
 if __name__ == "__main__":
     if len(sys.argv) == 1:
         check()
+    elif len(sys.argv) == 3 and sys.argv[1] == "--ui":
+        check(ui=Path(sys.argv[2]))
     elif sys.argv[1:] == ["--downloads"]:
         check(downloads=True)
     else:

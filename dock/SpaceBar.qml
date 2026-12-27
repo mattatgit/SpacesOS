@@ -7,6 +7,8 @@ Rectangle {
     id: bar
     required property DesktopState desktop
     property var applicationMenu: null
+    readonly property string appHeading: desktop.kwinLogin ? desktop.loginFocus.heading : applicationMenu?.identity ?? ""
+    readonly property bool managing: spaceStatus.managing
     readonly property bool showingMenu: systemMenu.visible
     readonly property bool showingSettings: settingsMenu.visible
     readonly property real editCentre: exports.count ? exports.itemAt(0).x + exports.itemAt(0).width / 2 + 16 : 0
@@ -218,6 +220,7 @@ Rectangle {
             }
         }
         BarButton {
+            visible: !bar.desktop.kwin
             text: bar.desktop.navigation.inside ? bar.desktop.navigation.activeSpace.title : qsTr("Spaces")
             font: menuType.heading
             checked: bar.desktop.spacesOpen
@@ -225,7 +228,7 @@ Rectangle {
         }
         BarButton {
             id: recentButton
-            visible: !bar.applicationMenu?.identity && bar.width > 540
+            visible: !bar.appHeading && bar.width > 540
             text: qsTr("Recents")
             onActivated: recents.open()
             BarMenu {
@@ -246,7 +249,7 @@ Rectangle {
         }
         BarButton {
             id: helpButton
-            visible: !bar.applicationMenu?.identity && bar.width > 630
+            visible: !bar.appHeading && bar.width > 630
             text: qsTr("Help")
             onActivated: help.open()
             BarMenu {
@@ -268,7 +271,11 @@ Rectangle {
             id: appButton
             property var ownerWindow: null
             visible: !!text && bar.width > 600
-            text: bar.applicationMenu?.identity ?? ""
+            text: bar.appHeading
+            // A login observation conveys no permission to act on a window.
+            enabled: !bar.desktop.kwinLogin
+            opacity: 1
+            Accessible.role: bar.desktop.kwinLogin ? Accessible.StaticText : Accessible.Button
             width: Math.min(170, implicitWidth)
             font: menuType.heading
             contentItem: Text {
@@ -436,20 +443,16 @@ Rectangle {
             text: Qt.formatTime(clock.date, bar.desktop.arlo.clockFormat === 24 ? "HH:mm" : "h:mm ap")
             font: menuType.label; color: bar.ink
         }
-        Item {
-            width: 80; height: 32
-            anchors.verticalCenter: parent.verticalCenter
-            visible: bar.desktop.navigation.inside
-            Rectangle {
-                x: 8; anchors.verticalCenter: parent.verticalCenter
-                width: 8; height: 8; radius: 4
-                color: bar.desktop.personal ? "#17b239" : "#ffb020"
-            }
-            Text {
-                x: 24; anchors.verticalCenter: parent.verticalCenter
-                text: bar.desktop.independent && !bar.desktop.workspaceConfirmed ? "…" : bar.desktop.personal ? qsTr("Private") : qsTr("Shared")
-                font: menuType.privacy; color: bar.ink
-            }
+        SpaceStatus {
+            id: spaceStatus
+            objectName: "spaceStatus"
+            ink: bar.ink; font: menuType.privacy; heading: menuType.heading
+            dismissed: bar.dismissedAnchor
+            height: bar.height
+            space: bar.desktop.navigation.activeSpace
+            confirmed: bar.desktop.navigation.inside && (!bar.desktop.independent || bar.desktop.workspaceConfirmed)
+                && (!bar.desktop.kwinLogin || bar.desktop.loginFocus.safe)
+            surface: bar.menuSurface
         }
         BarButton {
             width: 32

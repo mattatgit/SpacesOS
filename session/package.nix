@@ -83,6 +83,8 @@ ENTRY
     mkdir -p $out/libexec
     wrapSpacesSession ${python}/bin/python3 $out/libexec/check-kwin-login \
       --add-flags "-B $out/lib/spaces/session/kwin/check_login.py" \
+      --set SPACES_POINTER "${src}/experiments/blur" \
+      --prefix PATH : "${pkgs.lib.makeBinPath (with pkgs; [ sway libxkbcommon ])}" \
       --prefix PATH : "$out/lib/spaces/scripts"
   ''}
   makeWrapper $out/lib/spaces/scripts/chat $out/bin/spaces-chat \

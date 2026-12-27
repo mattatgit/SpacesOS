@@ -98,13 +98,25 @@ def virtual_keyboard(folder, display):
         keymap.write(layout)
         keymap.flush()
         packet(6, 0, pack(1, len(layout)), keymap.fileno())
-    codes = {"Escape": 1, "Tab": 15, "Return": 28, "a": 30, "F6": 64, "F11": 87, "Right": 106}
+    codes = {
+        "Escape": 1,
+        "Tab": 15,
+        "Return": 28,
+        "a": 30,
+        "F6": 64,
+        "F11": 87,
+        "Right": 106,
+    }
 
-    def key(name):
-        time.sleep(0.15)
+    for start, row in [(16, "qwertyuiop"), (30, "asdfghjkl"), (44, "zxcvbnm")]:
+        codes.update((c, start + i) for i, c in enumerate(row))
+    codes.update({"Space": 57, "BackSpace": 14})
+
+    def key(name, delay=0.15, hold=0.09):
+        time.sleep(delay)
         for down in (1, 0):
             packet(6, 1, pack(int(time.monotonic() * 1000) % 2**32, codes[name], down))
-            time.sleep(0.09)
+            time.sleep(hold)
 
     return key
 
