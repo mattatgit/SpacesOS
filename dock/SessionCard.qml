@@ -7,6 +7,7 @@ FocusScope {
     property url portrait
     property bool translucent: false
     property real textScale: 1
+    property bool reducedMotion: false
     property string action: ""
     readonly property bool opened: action !== ""
     readonly property bool confirming: proceed.activeFocus
@@ -133,10 +134,19 @@ FocusScope {
         Accessible.onPressAction: card.choose(primary)
         Rectangle {
             anchors.fill: parent; anchors.margins: 4; radius: 16
-            color: choice.primary ? (pointer.pressed ? "#000000" : pointer.containsMouse ? "#323232" : "#171717")
-                : (pointer.pressed ? "#cccccc" : pointer.containsMouse ? "#dedede" : "#ebebeb")
-            border.width: choice.activeFocus ? 1.5 : 0
-            border.color: choice.primary ? "#bbbbbb" : "#7b7b7b"
+            color: choice.primary ? "#171717" : "#ebebeb"
+            scale: pointer.pressed ? 0.98 : pointer.containsMouse ? 1.04 : 1
+            Behavior on scale {
+                enabled: !card.reducedMotion
+                NumberAnimation { duration: 95; easing.type: Easing.OutCubic }
+            }
+            Rectangle {
+                visible: choice.activeFocus
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom; anchors.bottomMargin: 7
+                width: 24; height: 2; radius: 1
+                color: choice.primary ? "#ddd6ff" : "#674be0"
+            }
             Text {
                 id: caption
                 anchors.centerIn: parent

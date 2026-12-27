@@ -32,6 +32,7 @@ PanelWindow {
         id: card
         anchors.centerIn: parent
         family: prompt.desktop.fontFamily
+        reducedMotion: prompt.desktop.reducedMotion
         textScale: Math.max(1, Math.min(2, Number(Quickshell.env("SPACES_TEXT_SCALE")) || 1))
         portrait: prompt.fixture ? "" : prompt.desktop.portrait
         translucent: prompt.desktop.library.live && Quickshell.env("SPACES_REDUCED_TRANSPARENCY") !== "1"
