@@ -42,6 +42,14 @@ Item {
     }
     Connections {
         target: browser.files
+        function onRestoreSelection(collection: string): void {
+            if (browser.overview || collection !== browser.section) return;
+            Qt.callLater(() => {
+                if (!browser.visible || !grid.visible) return;
+                browser.restore();
+                grid.forceActiveFocus();
+            });
+        }
         function onPreviewChanged(): void { if (!browser.files.preview) Qt.callLater(browser.restore); }
     }
     onVisibleChanged: if (visible) Qt.callLater(restore)
@@ -182,7 +190,13 @@ Item {
         onWidthChanged: Qt.callLater(browser.restore)
         onVisibleChanged: if (visible) Qt.callLater(browser.restore)
         Keys.onReturnPressed: if (currentIndex >= 0) browser.files.choose(browser.rows[currentIndex])
-        Keys.onSpacePressed: if (currentIndex >= 0) browser.files.choose(browser.rows[currentIndex])
+        Keys.onSpacePressed: event => {
+            if (currentIndex < 0 || event.isAutoRepeat) return;
+            selectCurrent();
+            browser.files.positions[browser.positionKey] = {
+                width, offset:contentY-originY, selected:browser.files.selected};
+            browser.files.quickLook(browser.rows[currentIndex],browser.section);
+        }
         Keys.onPressed: event => {
             if (event.key === Qt.Key_F && event.modifiers === Qt.ControlModifier) {
                 browser.focusSearch(); event.accepted = true;
@@ -238,15 +252,16 @@ Item {
     }
     Loader {
         id: detailLoader
-        readonly property bool wide: !!browser.files.preview?.image && !browser.compact
+        readonly property bool wide: !!(browser.files.preview?.image || browser.files.preview?.video) && !browser.compact
         x: wide ? browser.previewLeft : 0
         width: browser.width - x + (wide ? browser.previewRight : 0)
         height: browser.height
         active: !!browser.files.preview && !browser.collapsed && (browser.compact
             ? browser.files.desktop.sidebarOpen && !browser.files.desktop.managerMode
             : browser.files.desktop.managerMode === "files")
-        sourceComponent: browser.files.preview?.image && !browser.compact ? imageViewer : detail
+        sourceComponent: browser.files.preview?.video ? videoViewer : wide ? imageViewer : detail
     }
+    Component { id: videoViewer; VideoPreview { files: browser.files; compact: browser.compact } }
     Component { id: imageViewer; ImageQuickView { files: browser.files } }
     Component {
         id: detail

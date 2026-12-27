@@ -11,7 +11,7 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
     property bool online: true
-    visible: online && desktop.filesAvailable && !!desktop.managerMode
+    visible: online && desktop.filesAvailable && !!desktop.managerMode && !desktop.files.temporary
     // All candidate layers share KWinBridge's checked focus return.
     Loader {
         anchors.fill: parent

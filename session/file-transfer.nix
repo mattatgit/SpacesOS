@@ -8,8 +8,11 @@ pkgs.stdenv.mkDerivation {
   dontWrapQtApps = true;
   buildPhase = ''
     cp ${./file-transfer.cpp} transfer.cpp
+    cp ${./media.h} media.h
+    substituteInPlace media.h --replace-fail '@ffmpeg@' '${pkgs.ffmpeg-headless}/bin/ffmpeg'
+    ${pkgs.qt6.qtbase}/libexec/moc $(pkg-config --cflags-only-I Qt6Quick) media.h -o moc_media.cpp
     ${pkgs.qt6.qtbase}/libexec/moc $(pkg-config --cflags-only-I Qt6Quick) transfer.cpp -o transfer.moc
-    $CXX -std=c++20 -shared -fPIC transfer.cpp -o libtransfer.so $(pkg-config --cflags --libs Qt6Quick)
+    $CXX -std=c++20 -shared -fPIC transfer.cpp moc_media.cpp -o libtransfer.so $(pkg-config --cflags --libs Qt6Quick)
   '';
   installPhase = ''
     mkdir -p $out/Spaces/Transfer

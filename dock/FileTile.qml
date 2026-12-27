@@ -8,6 +8,17 @@ Item {
     required property bool compact
     required property bool list
     property string collection: files.section
+    property string poster: ""
+    function loadPoster(): void {
+        poster = visible && row?.video ? files.posters.request(row) : "";
+    }
+    Component.onCompleted: loadPoster()
+    onRowChanged: if (files) loadPoster()
+    onVisibleChanged: if (files) loadPoster()
+    Connections {
+        target: tile.files.posters
+        function onReady(key, url) { if (key === tile.row?.poster) tile.poster = url; }
+    }
     property bool keyboard: false
     property color shelfInk: "#171717"
     readonly property bool showStar: hover.hovered || keyboard || star.visualFocus || star.pressed
@@ -28,6 +39,16 @@ Item {
         files.choose(row, collection, !compact && w && h ? Qt.rect(p.x, p.y, w, h) : null);
     }
     Accessible.onPressAction: openTile()
+    activeFocusOnTab: true
+    Keys.onSpacePressed: event => { if (!event.isAutoRepeat) files.quickLook(row,collection); }
+    Keys.onReturnPressed: openTile()
+    Connections {
+        target: tile.files
+        function onRestoreSelection(collection: string): void {
+            if (tile.files.section === "Overview" && !tile.compact && tile.selected && tile.collection === collection)
+                Qt.callLater(() => { if (tile.visible) tile.forceActiveFocus(); });
+        }
+    }
     Rectangle {
         id: box
         width: parent.width
@@ -35,17 +56,27 @@ Item {
         radius: tile.compact ? 8 : 12
         color: tile.selected ? "#ebebeb" : hover.hovered ? "#efefef"
             : tile.list ? "transparent" : tile.compact ? "white" : "#f3f3f3"
-        border.color: tile.keyboard ? "#818981" : "transparent"
+        border.color: tile.keyboard || tile.activeFocus ? "#818981" : "transparent"
         Image {
             id: thumbnail
             anchors.verticalCenter: parent.verticalCenter
             x: tile.list ? 12 : (parent.width - width) / 2
-            width: tile.list ? 38 : tile.row.image ? parent.width * 0.88 : parent.width * 0.49
+            width: tile.list ? 38 : (tile.row.image || tile.poster) ? parent.width * 0.88 : parent.width * 0.49
             height: width
-            source: tile.row.image || tile.files.artwork(tile.row)
+            source: tile.poster || tile.row.image || tile.files.artwork(tile.row)
             fillMode: Image.PreserveAspectFit
             sourceSize: Qt.size(360,360)
             asynchronous: true; cache: false; autoTransform: true; mipmap: true
+        }
+        Rectangle {
+            anchors.centerIn: thumbnail
+            visible: !!tile.row.video
+            width: tile.list ? 18 : 30; height: width; radius: width/2
+            color: "#80000000"; border.color: "#6cffffff"
+            Text {
+                anchors.centerIn: parent; anchors.horizontalCenterOffset: 1
+                font.pixelSize: tile.list ? 10 : 15; text: "▶"; color: "white"
+            }
         }
     }
     Connections {
@@ -94,7 +125,13 @@ Item {
                 tile.files.offer(pointer,tile.row);
             }
         }
-        onClicked: if (!moved) tile.openTile()
+        onClicked: mouse => {
+            if (moved) return;
+            if (mouse.modifiers & Qt.ControlModifier) {
+                tile.files.selected = tile.row.key;
+                tile.forceActiveFocus();
+            } else tile.openTile();
+        }
         // The shared Qt tooltip may still be waiting to show when a
         // thumbnail opens. File names stay on the tile and Accessible.name.
     }
