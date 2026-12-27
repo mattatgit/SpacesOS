@@ -1,0 +1,28 @@
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g clip-path="url(#clip0_2449_3412)">
+<g filter="url(#filter0_d_2449_3412)">
+<use xlink:href="#stroke0_2449_3412" fill="black"/>
+<mask id="stroke1_2449_3412" maskUnits="userSpaceOnUse" x="-0.48435" y="-0.359281" width="24.0416" height="24.0416" fill="black">
+<rect fill="white" x="-0.48435" y="-0.359281" width="24.0416" height="24.0416"/>
+<use xlink:href="#stroke0_2449_3412"/>
+</mask>
+<path d="M19.1807 18.5558C19.1807 18.97 18.845 19.3057 18.4308 19.3057H13.1275C12.7133 19.3057 12.3775 18.97 12.3775 18.5558C12.3775 18.1416 12.7133 17.8059 13.1275 17.8059H16.6216L5.56887 6.75322V10.2473C5.56887 10.6615 5.23316 10.9972 4.81895 10.9972C4.40477 10.9972 4.06903 10.6615 4.06903 10.2473V4.94402C4.06903 4.52983 4.40477 4.19414 4.81895 4.1941H10.1223C10.5365 4.1941 10.8722 4.52981 10.8722 4.94402C10.8722 5.35823 10.5365 5.69394 10.1223 5.69394H6.63091L17.6808 16.7439V13.2525C17.6808 12.8383 18.0166 12.5026 18.4308 12.5026C18.845 12.5026 19.1807 12.8383 19.1807 13.2525V18.5558Z" stroke-linecap="round" stroke-linejoin="round" stroke="white" mask="url(#stroke1_2449_3412)"/>
+</g>
+</g>
+<defs>
+<filter id="filter0_d_2449_3412" x="-0.430664" y="-0.305908" width="24.1113" height="24.1116" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset/>
+<feGaussianBlur stdDeviation="2"/>
+<feComposite in2="hardAlpha" operator="out"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.25 0"/>
+<feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_2449_3412"/>
+<feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_2449_3412" result="shape"/>
+</filter>
+<clipPath id="clip0_2449_3412">
+<rect width="24" height="24" fill="white"/>
+</clipPath>
+<path id="stroke0_2449_3412" d="M19.1807 18.5558C19.1807 18.97 18.845 19.3057 18.4308 19.3057H13.1275C12.7133 19.3057 12.3775 18.97 12.3775 18.5558C12.3775 18.1416 12.7133 17.8059 13.1275 17.8059H16.6216L5.56887 6.75322V10.2473C5.56887 10.6615 5.23316 10.9972 4.81895 10.9972C4.40477 10.9972 4.06903 10.6615 4.06903 10.2473V4.94402C4.06903 4.52983 4.40477 4.19414 4.81895 4.1941H10.1223C10.5365 4.1941 10.8722 4.52981 10.8722 4.94402C10.8722 5.35823 10.5365 5.69394 10.1223 5.69394H6.63091L17.6808 16.7439V13.2525C17.6808 12.8383 18.0166 12.5026 18.4308 12.5026C18.845 12.5026 19.1807 12.8383 19.1807 13.2525V18.5558Z"/>
+</defs>
+</svg>
