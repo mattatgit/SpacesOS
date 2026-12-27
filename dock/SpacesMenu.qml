@@ -5,6 +5,10 @@ Menu {
     id: spacesMenu
     property var material: null
     required property var entries
+    // Change pages within the same Wayland grab. A second popup opened
+    // from a dismissed popup can immediately receive popup_done.
+    property string pageAction: ""
+    signal pageRequested()
     signal chosen(string action)
     // Keep the visible edge at y=56 without an invisible popup surface
     // covering the bottom of neighbouring buttons.
@@ -39,6 +43,18 @@ Menu {
         height: 24
         leftPadding: 8
         Accessible.name: text
+        readonly property bool page: entry[1] === spacesMenu.pageAction
+        MouseArea {
+            anchors.fill: parent
+            enabled: option.page
+            onClicked: spacesMenu.pageRequested()
+        }
+        Keys.onPressed: event => {
+            if (page && [Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter].includes(event.key)) {
+                event.accepted = true;
+                if (!event.isAutoRepeat) spacesMenu.pageRequested();
+            }
+        }
         onTriggered: spacesMenu.chosen(entry[1])
         background: Rectangle {
             radius: 4

@@ -10,8 +10,8 @@ Rectangle {
     property int notificationCount: 0
     readonly property string appHeading: desktop.kwinLogin ? desktop.loginFocus.heading : applicationMenu?.identity ?? ""
     readonly property bool managing: spaceStatus.managing
-    readonly property bool showingMenu: systemMenu.visible
-    readonly property bool showingSettings: settingsMenu.visible
+    readonly property bool showingMenu: systemMenu.visible && !systemMenu.inSettings
+    readonly property bool showingSettings: settingsMenu.visible || (systemMenu.visible && systemMenu.inSettings)
     readonly property real editCentre: exports.count ? exports.itemAt(0).x + exports.itemAt(0).width / 2 + 16 : 0
     property bool fullscreen: false
     signal toggleFullscreen()
@@ -162,10 +162,17 @@ Rectangle {
             SpacesMenu {
                 material: bar.menuSurface
                 id: systemMenu
-                onClosed: bar.rememberDismissal(mark)
+                property bool inSettings: false
+                pageAction: bar.desktop.kwinLogin && !inSettings ? "settings" : ""
+                onPageRequested: {
+                    inSettings = true;
+                    currentIndex = 0;
+                    itemAt(0).forceActiveFocus(Qt.TabFocusReason);
+                }
+                onClosed: { inSettings = false; bar.rememberDismissal(mark); }
                 font: menuType.row
                 width: bar.desktop.kwin ? 222 : bar.desktop.loginSession ? 128 : 160
-                entries: bar.desktop.kwinLogin ? [
+                entries: inSettings ? mark.workspaceActions : bar.desktop.kwinLogin ? [
                     [qsTr("About Spaces"), "about"], [qsTr("Settings"), "settings"],
                     [qsTr("Lock Screen"), "lock"], [qsTr("Sleep"), "suspend"],
                     [qsTr("Log out"), "logout"], [qsTr("Restart"), "reboot"],
