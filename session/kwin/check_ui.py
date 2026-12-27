@@ -19,6 +19,7 @@ class View(check_interactions.View):
                 stripActive:strip.contentItem.Window.active, dockKeyCount:desktop.dockKeyCount,
                 navigating:desktop.toolsNavigating, editing:dock.editingTools, step:dock.stepping,
                 keyboardItem:dock.currentDock.keyboardItem ?? "",
+                settings:bar.showingSettings, proceed:confirmation.confirming, confirmed:confirmation.simulated,
                 heading:bar.appHeading, menu:bar.showingMenu, managing:bar.managing,
                 safe:desktop.loginFocus.safe, ids:desktop.loginFocus.ids,
                 picker:desktop.spacesOpen, arlo:desktop.arloOpen, tools:desktop.toolsOpen, live:desktop.library.live,
@@ -87,6 +88,8 @@ class View(check_interactions.View):
                 desktop.poses = [];
                 return result;
             }
+            function logoutCard(): void { confirmation.request("logout"); }
+            function poweroffCard(): void { confirmation.request("poweroff"); }
             function restartCard(): void { confirmation.request("reboot"); }
         """)
         # Keep real account artwork out of disposable recordings.
@@ -132,6 +135,10 @@ class View(check_interactions.View):
         )
         self.notes = Path.home() / "test.js"
         self.notes.write_text(editor)
+        if os.getenv("SPACES_UI_TEST") == "--home":
+            from check_home import Home
+
+            self.home = Home(self, desktop)
 
     def state(self):
         return json.loads(self.s.shell_call("inspectUi"))
@@ -203,8 +210,21 @@ class View(check_interactions.View):
             )
             assert not state["stripActive"] and state["dockKeyCount"] == before
         self.capture("tools-return")
-        self.press(644, 762)
+        from check_windows import query
+
+        # Confirm the guest compositor received real pointer travel from
+        # the drag endpoint before pressing once. Never retry a click.
+        for step in range(1, 9):
+            self.click.position(round((x + 28 + (644 - x - 28) * step / 8) * 1.5), 1143)
+            time.sleep(0.024)
+        point = query(self, "return [workspace.cursorPos.x,workspace.cursorPos.y];")
+        print("TOOLS pre-click", point, flush=True)
+        assert abs(point[0] - 644) <= 2 and abs(point[1] - 762) <= 2, point
+        self.click.state(1)
+        time.sleep(0.1)
+        self.click.state(0)
         self.wait(lambda: self.state()["navigating"], 3)
+        assert not self.state()["picker"]
         self.press(80, 510)
         self.key("Escape", 0, 0.033)
         self.wait(lambda: not self.state()["heading"], 3)
@@ -289,6 +309,9 @@ class View(check_interactions.View):
         if os.getenv("SPACES_UI_TEST") == "--wormhole":
             self.receiver.exercise()
             return
+        if os.getenv("SPACES_UI_TEST") == "--home":
+            self.home.exercise()
+            return
         s.start(["gjs", self.notes])
         time.sleep(0.8)
         print("FOCUS", self.state(), flush=True)
@@ -296,6 +319,11 @@ class View(check_interactions.View):
         self.type_text("hello")
         self.wait(lambda: self.proof.exists() and self.proof.read_text() == "hello", 3)
         self.capture("notes")
+        if os.getenv("SPACES_UI_TEST") == "--access":
+            from check_access import exercise
+
+            exercise(self)
+            return
         if os.getenv("SPACES_UI_TEST") == "--tools":
             self.check_tools()
             return

@@ -1,9 +1,3 @@
-// Desktop IDs, per-person Home pins and observed window IDs are separate.
-// The packaged client may include its profile directory in its Wayland ID.
-function isClient(id, config) {
-    return id === "chatgpt" || id === "chatgpt (" + config + "/Codex)";
-}
-
 const categoryNames = {
     AudioVideo: "Media", Audio: "Audio", Video: "Video", Development: "Development",
     Education: "Education", Game: "Games", Graphics: "Graphics", Network: "Internet",

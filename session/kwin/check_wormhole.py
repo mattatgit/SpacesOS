@@ -124,7 +124,7 @@ class Receiver:
         v.capture("visible")
         v.s.start(["gjs", v.notes])
         v.wait(lambda: v.state()["heading"] == "Notes", 4)
-        print("Notes ordinary Home mark", self.read()["notes"], flush=True)
+        v.wait(lambda: self.read()["notes"], 3)
         assert self.windows() == [False]
         v.press(644, 762)
         time.sleep(0.45)

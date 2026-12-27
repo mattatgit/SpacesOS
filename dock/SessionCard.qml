@@ -12,6 +12,7 @@ FocusScope {
     readonly property bool opened: action !== ""
     readonly property bool confirming: proceed.activeFocus
     property int armedKey: 0
+    property bool keyboardCue: false
     signal confirmed(string command)
     signal cancelled()
     readonly property string label: action === "logout" ? qsTr("Log out")
@@ -25,6 +26,7 @@ FocusScope {
     function present(command: string): void {
         if (opened || !["logout", "reboot", "poweroff"].includes(command)) return;
         armedKey = 0;
+        keyboardCue = false;
         action = command;
         cancel.forceActiveFocus(Qt.TabFocusReason);
     }
@@ -41,8 +43,10 @@ FocusScope {
         if (event.isAutoRepeat) return;
         armedKey = 0;
         if (event.key === Qt.Key_Escape) choose(false);
-        else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab)
+        else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+            keyboardCue = true;
             (confirming ? cancel : proceed).forceActiveFocus(Qt.TabFocusReason);
+        }
         else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space)
             armedKey = event.key;
     }
@@ -141,11 +145,11 @@ FocusScope {
                 NumberAnimation { duration: 95; easing.type: Easing.OutCubic }
             }
             Rectangle {
-                visible: choice.activeFocus
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.bottom: parent.bottom; anchors.bottomMargin: 7
-                width: 24; height: 2; radius: 1
-                color: choice.primary ? "#ddd6ff" : "#674be0"
+                anchors.fill: parent; anchors.margins: 4; radius: 12
+                visible: card.keyboardCue && choice.activeFocus
+                color: "transparent"
+                border.width: 2
+                border.color: choice.primary ? "#ffffff" : "#343434"
             }
             Text {
                 id: caption

@@ -125,17 +125,27 @@ Item {
             source: "assets/" + Profiles.atHeight(dock.height).divider
         }
     }
+    readonly property var controller: dockState.windowController
     SpacesMenu {
         id: actions
+        material: dock.controller ? dock.dockState.materials?.paint("menu", true) ?? null : null
+        property var selected: null
+        property bool legacy: false
         property var app: null
         property string revision: ""
         width: 190; font.family: dock.tooltipFont; font.pixelSize: 14
-        entries: [[qsTr("Bring to Front"), "front"],
-            [app?.temporary ? qsTr("Keep in Tools") : qsTr("Remove from Tools"), "pin"],
-            [qsTr("Quit"), "quit"]]
+        entries: {
+            const rows = [[app?.temporary ? qsTr("Keep in Tools") : qsTr("Remove from Tools"), "pin"]];
+            if (legacy || selected) rows.unshift([qsTr("Bring to Front"), "front"]);
+            if (legacy || selected?.closeable) rows.push([qsTr("Quit"), "quit"]);
+            return rows;
+        }
         onChosen: choice => {
-            if (!app || !dock.dockState.hasWindow(app.id) || !dock.dockState.personalTools) return;
+            if (!app || !dock.dockState.personalTools || !dock.dockState.toolsOpen
+                    || (dock.controller && !dock.controller.safe)) return;
             if (choice === "pin") dock.editor.commit(revision, app.id, !app.temporary, null);
+            else if (dock.controller) dock.controller.perform(choice, app.id, selected);
+            else if (!legacy || !dock.dockState.hasWindow(app.id)) return;
             else if (choice === "quit") dock.dockState.quitRequested(app.id);
             else {
                 if (dock.dockState.continuousDock) dock.dockState.yieldTools();
@@ -170,9 +180,12 @@ Item {
             opacity: dock.editing && index > 0 && index - 1 === dock.sourceIndex ? 0 : 1
             TapHandler {
                 acceptedButtons: Qt.RightButton
-                enabled: !!dock.editor && !dock.editing && dock.dockState.hasWindow(button.modelData.id ?? "")
+                enabled: !!dock.editor && dock.dockState.personalTools && !dock.editing && !!button.modelData.id
+                    && (!dock.controller || dock.controller.safe)
                 onTapped: {
                     actions.app = button.modelData;
+                    actions.selected = dock.controller?.target(button.modelData.id) ?? null;
+                    actions.legacy = !dock.controller && dock.dockState.hasWindow(button.modelData.id);
                     actions.revision = dock.editor.editToken;
                     actions.popup(button, (button.width - actions.width)/2, -actions.implicitHeight - 6);
                 }
@@ -193,7 +206,7 @@ Item {
             onClicked: {
                 if (!index) dock.dockState.appsRequested();
                 else if (bin) dock.dockState.activate("bin");
-                else if (modelData.temporary && !["chatgpt","org.spacesos.Materials"].includes(modelData.id))
+                else if (!dock.controller && modelData.temporary && !["chatgpt","org.spacesos.Materials"].includes(modelData.id))
                     dock.dockState.runningRequested(modelData.id);
                 else dock.dockState.applicationRequested(modelData.id);
             }

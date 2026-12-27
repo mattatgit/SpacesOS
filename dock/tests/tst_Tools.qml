@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import "../PersonalTools.js" as PersonalTools
+import "../WindowIdentity.js" as Identity
 
 TestCase {
     name: "PersonalTools"
@@ -8,6 +9,34 @@ TestCase {
     function defaults(entries, login = false) {
         const rows = PersonalTools.installed(entries, login);
         return PersonalTools.pins(rows, PersonalTools.homeDefaults(rows, login), login);
+    }
+
+    function test_homeIdentity() {
+        const apps = [{id:"browser",wmClass:"firefox"}, {id:"org.gnome.Console"},
+            {id:"org.spacesos.filedrop"}];
+        const id = (app, desktop = "") => Identity.identify({app,desktop}, Identity.catalogue(apps, "/test")).app;
+        compare(id("org.gnome.Console", "org.gnome.Console.desktop"), "org.gnome.Console");
+        compare(id("org.spacesos.Notes"), "org.spacesos.Notes");
+        compare(id("Firefox"), "browser");
+        compare(id("firefox", "org.gnome.Console"), "");
+        compare(id("org.spacesos.filedrop"), "");
+        compare(id("Console – test"), "");
+        apps.push({id:"second",wmClass:"firefox"});
+        compare(id("Firefox"), "");
+    }
+
+    function test_homeTarget() {
+        const apps = Identity.catalogue([{id:"app.a", wmClass:"AliasA"}, {id:"app.b"}], "/test");
+        const window = (id, desktop, app) => Identity.identify({id, pid:id, desktop, app, closeable:true}, apps);
+        const a = window(1, "app.a", "Runtime");
+        const b = window(2, "app.b", "Runtime");
+        const selected = Identity.target([b, a], "app.a");
+        compare(selected.id, 1);
+        verify(selected.closeable);
+        verify(!Identity.target([a, window(3, "", "AliasA")], "app.a").closeable);
+        verify(!Identity.target([a, window(4, "app.b", "AliasA")], "app.a").closeable);
+        verify(selected.closeable);
+        compare(Identity.target([b], "app.a"), null);
     }
 
     function test_runningProjection() {
@@ -58,11 +87,11 @@ TestCase {
     }
 
     function test_windowIdentity() {
-        verify(PersonalTools.isClient("chatgpt", "/profile"));
-        verify(PersonalTools.isClient("chatgpt (/profile/Codex)", "/profile"));
+        verify(Identity.isClient("chatgpt", "/profile"));
+        verify(Identity.isClient("chatgpt (/profile/Codex)", "/profile"));
         for (const id of ["firefox", "ChatGPT", "org.spacesos.ChatElsewhere",
                           "chatgpt (/other/Codex)", "chatgpt (/profile/Codex) preview"])
-            verify(!PersonalTools.isClient(id, "/profile"));
+            verify(!Identity.isClient(id, "/profile"));
     }
 
     function test_deployedInkpad() {

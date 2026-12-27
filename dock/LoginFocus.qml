@@ -1,4 +1,5 @@
 import QtQuick
+import "WindowIdentity.js" as Identity
 import Quickshell
 import Quickshell.Io
 
@@ -9,6 +10,21 @@ Process {
     property bool ownsWormhole: false
     readonly property bool wormholeRunning: safe && desktop.kwinLogin && desktop.personal
         && desktop.oneOutput && ownsWormhole
+    property var clients: []
+    readonly property var catalogue: safe && desktop.kwinLogin && desktop.personal && desktop.oneOutput
+        ? Identity.catalogue(desktop.catalogue.installed, desktop.chatClient.config) : null
+    readonly property var identities: catalogue ? clients.map(w => Identity.identify(w, catalogue)) : []
+    readonly property var windows: identities.filter(w => !!w.app)
+    function target(id: string): var { return Identity.target(identities, id); }
+    function perform(action: string, id: string, selected: var): void {
+        if (!selected || operation.running || !["front", "quit"].includes(action)
+                || JSON.stringify(selected) !== JSON.stringify(target(id))) return;
+        desktop.yieldTools();
+        operation.command = ["python3", "-B", Quickshell.shellPath("../session/kwin/window_action.py"), action];
+        operation.running = true;
+        operation.write(JSON.stringify({selected, catalogue: feed.catalogue}) + "\n");
+    }
+    readonly property Process operation: Process { stdinEnabled: true }
     property var ids: []
     property bool background: false
     readonly property string heading: {
@@ -37,7 +53,14 @@ Process {
                 feed.ownsWormhole = event.wormhole;
                 return;
             }
+            const changed = feed.safe !== event.safe;
             feed.safe = event.safe;
+            if (JSON.stringify(feed.clients) !== JSON.stringify(event.clients))
+                feed.clients = event.clients;
+            if (!changed && JSON.stringify(feed.ids) === JSON.stringify(event.ids)) {
+                clear.stop();
+                return;
+            }
             clear.stop();
             if (!event.safe) feed.ids = [];
             else if (event.ids.some(id => !!id)) {
@@ -46,5 +69,5 @@ Process {
             } else clear.restart();
         }
     }
-    onExited: { safe = false; ids = []; ownsWormhole = false; }
+    onExited: { safe = false; clients = []; ids = []; ownsWormhole = false; }
 }

@@ -4,6 +4,7 @@ import "DockProfiles.js" as DockProfiles
 QtObject {
     id: state
 
+    property var windowController: null
     property var arlo: null
     property var materials: null
     property string arloUnavailable: qsTr("Switch to Home to use Arlo")
@@ -26,6 +27,7 @@ QtObject {
     property var pinEditor: null
     property var applications: []
     property var homeWindowIds: []
+    property var loginWindowIds: []
     property bool studioRunning: false
     property bool chatRunning: false
     property bool wormholeRunning: false
@@ -33,6 +35,7 @@ QtObject {
         return hasWindow(id) || (personalTools && id === "org.spacesos.filedrop" && wormholeRunning);
     }
     function hasWindow(id: string): bool {
+        if (personalTools && id && loginWindowIds.includes(id)) return true;
         if (id === "org.spacesos.Materials") return personalTools && studioRunning;
         if (id === "chatgpt") return personalTools && chatRunning;
         return personalTools && !!id && homeWindowIds.includes(id);

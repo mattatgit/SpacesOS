@@ -28,6 +28,7 @@ DockState {
     }
     navigation.homeOnly: kwinLogin
     continuousDock: kwin
+    windowController: kwinLogin ? loginFocus : null
     readonly property LoginFocus loginFocus: LoginFocus { desktop: desktop }
     readonly property KWinBridge compositor: KWinBridge { desktop: desktop }
     readonly property MaterialLibrary library: MaterialLibrary { desktop: desktop }
@@ -48,7 +49,8 @@ DockState {
     readonly property bool candidate: independent && Quickshell.env("SPACES_CANDIDATE") === "1"
     readonly property string returnLabel: candidate ? qsTr("Return to Spaces") : qsTr("Return to GNOME")
     readonly property StudioLauncher studio: StudioLauncher { desktop: desktop }
-    studioRunning: studio.verified
+    loginWindowIds: loginFocus.windows.map(w => w.app)
+    studioRunning: kwinLogin ? loginFocus.safe && oneOutput && library.editorOpen : studio.verified
     readonly property ChatClient chatClient: ChatClient { desktop: desktop }
     chatRunning: chatClient.available
     readonly property AppCatalogue catalogue: AppCatalogue { desktop: desktop }
@@ -115,6 +117,8 @@ DockState {
         if (kwinLogin) {
             if (desktopId === "org.spacesos.Materials") library.showEditor();
             else if (desktopId === "chatgpt") chatClient.present();
+            else if (loginFocus.windows.some(w => w.app === desktopId))
+                loginFocus.perform("front", desktopId, loginFocus.target(desktopId));
             else catalogue.launch(desktopId);
         } else if (kwin) compositor.launch(desktopId);
         else if (desktopId === "org.spacesos.Materials") {
