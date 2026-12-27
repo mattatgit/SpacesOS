@@ -95,6 +95,10 @@ function checked(ref) {
     return row;
 }
 
+function distinguishNotes(rows) {
+    return login ? imports.noteFiles.distinguish(rows) : rows;
+}
+
 function entries(relative, space) {
     if (login && space === 'home' && relative === 'Notes' && !root.get_child('Notes').query_exists(null))
         return [];
@@ -107,7 +111,9 @@ function entries(relative, space) {
             if (row) rows.push(row);
         }
     } finally { iterator.close(null); }
-    return rows.sort((a,b) => Number(b.directory) - Number(a.directory) || a.name.localeCompare(b.name));
+    return distinguishNotes(rows).sort((a,b) => Number(b.directory) - Number(a.directory)
+        || a.name.localeCompare(b.name) || (a.note && b.note
+            ? a.modified - b.modified || a.note.localeCompare(b.note) : 0));
 }
 
 function places() {
@@ -146,7 +152,7 @@ function validRefs(refs) {
     for (const ref of refs) {
         try { rows.push({...checked(ref), used: ref.used}); } catch (_) {}
     }
-    return rows;
+    return distinguishNotes(rows);
 }
 
 function shared(access) {

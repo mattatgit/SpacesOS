@@ -60,6 +60,25 @@ function describe(id, file) {
     } catch (_) { return null; }
 }
 
+// A compact tile may show only the start of the excerpt. Number ambiguous
+// versions oldest first, independent of the listing order or recent use.
+// The reference breaks timestamp ties internally and never becomes a label.
+function distinguish(rows) {
+    const groups = new Map();
+    for (const row of rows) {
+        if (!row.note) continue;
+        const key = JSON.stringify([row.name, row.detail.slice(0, 8)]);
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(row);
+    }
+    for (const group of groups.values()) {
+        if (group.length < 2) continue;
+        group.sort((a, b) => a.modified - b.modified || a.note.localeCompare(b.note));
+        group.forEach((row, index) => row.noteNumber = index + 1);
+    }
+    return rows;
+}
+
 function target(id) {
     if (!GLib.uuid_string_is_valid(id)) throw Error('Invalid note');
     return root.get_child('Note-' + id + '.txt');
@@ -97,8 +116,13 @@ function save(id, prior, text) {
         const current = load(id);
         if (prior.id !== id || prior.stamp !== current.stamp || prior.text !== current.text)
             throw new Changed();
-        [, etag] = file.replace_contents(bytes, prior.etag, false,
-            Gio.FileCreateFlags.PRIVATE | Gio.FileCreateFlags.REPLACE_DESTINATION, null);
+        try {
+            [, etag] = file.replace_contents(bytes, prior.etag, false,
+                Gio.FileCreateFlags.PRIVATE | Gio.FileCreateFlags.REPLACE_DESTINATION, null);
+        } catch (error) {
+            if (error.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.WRONG_ETAG)) throw new Changed();
+            throw error;
+        }
     }
     const saved = load(id);
     if (saved.etag !== etag || saved.text !== text) throw new Changed();

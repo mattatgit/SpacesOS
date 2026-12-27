@@ -99,7 +99,7 @@ DockState {
     onFilesRequested: openManager("files")
     function iconFor(entry) {
         if (entry.id === "org.spacesos.Materials") return Qt.resolvedUrl("assets/materials.svg");
-        if (kwinLogin && entry.id === "org.spacesos.Notes") return Qt.resolvedUrl("assets/manager/note.svg");
+        if (kwinLogin && entry.id === "org.spacesos.Notes") return Qt.resolvedUrl("assets/notes.png");
         if (kwin && !kwinLogin) return "file://" + Quickshell.env("SPACES_CURSOR_PATH") + "/Adwaita/scalable/mimetypes/" + entry.icon + ".svg";
         if (entry.inkpad) return Qt.resolvedUrl("assets/menu-spaces.svg");
         if (entry.icon.startsWith("/")) return "file://" + entry.icon.split("/").map(encodeURIComponent).join("/");

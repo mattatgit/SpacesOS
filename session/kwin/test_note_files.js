@@ -12,6 +12,14 @@ function refuse(attempt) {
     throw Error('Unsafe operation succeeded');
 }
 
+const versions = ['b', 'a', 'c'].map(note => ({
+    note, name:'Workshop', detail:'The same opening line', modified:50
+}));
+files.distinguish(versions);
+assert(versions.map(v => v.noteNumber).join() === '2,1,3');
+files.distinguish(versions.reverse());
+assert(versions.map(v => v.noteNumber).join() === '3,1,2');
+
 const id = GLib.uuid_string_random();
 const file = files.target(id);
 const relative = 'Notes/' + file.get_basename();

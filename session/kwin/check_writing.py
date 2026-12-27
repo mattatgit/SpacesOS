@@ -51,6 +51,17 @@ class Study:
                 desktop.files.select("Recent");
                 desktop.sidebarOpen = true;
             }
+            function versionTiles(): string {
+                const result = [];
+                function collect(item) {
+                    if (!item || !item.visible) return;
+                    if (item instanceof FileTile && item.row.note && item.width > 0)
+                        result.push([item.row.id,item.detail,item.Accessible.name,item.compact]);
+                    for (const child of item.children) collect(child);
+                }
+                collect(desktop.managerMode ? testManager.contentItem : sidebar);
+                return JSON.stringify(result);
+            }
             function chooseNote(): string {
                 const manager = !!desktop.managerMode;
                 function find(item) {
@@ -110,7 +121,123 @@ class Study:
         )
         time.sleep(0.25)
 
+    def recover_copies(self):
+        v = self.v
+        original = "studio\nwindows facing east"
+        self.s.shell_call("startNote")
+        self.count(1)
+        self.type(original)
+        v.wait(lambda: any(self.folder.glob("*.txt")), 4)
+        (source,) = self.folder.glob("*.txt")
+        held = self.folder.with_name("Held")
+
+        def open_note(path):
+            process = sp.Popen(
+                ["gjs", login.BASE / "session/kwin/notes.js", "--home", path.stem[5:]],
+                env=self.s.env,
+            )
+            v.stack.callback(login.stop, process)
+
+        def failed_copy(edit):
+            self.folder.rename(held)
+            self.folder.write_text("unrelated")
+            v.key("Ctrl+End")
+            self.type(edit)
+            v.key("Ctrl+w")
+            self.count(2)
+            dialog = next(w for w in self.windows() if w["dialog"])
+            v.press(
+                dialog["x"] + dialog["width"] / 2, dialog["y"] + dialog["height"] - 20
+            )
+            time.sleep(0.45)
+            self.count(2)
+            assert self.folder.read_text() == "unrelated"
+            assert (held / source.name).read_text() == original
+
+        def unblock():
+            self.folder.unlink()
+            held.rename(self.folder)
+
+        failed_copy("\nfirst")
+        v.capture("retry-copy")
+        unblock()
+        v.key("Return")
+        self.count(0)
+        (retry,) = (p for p in self.folder.glob("*.txt") if p != source)
+        assert (
+            source.read_text() == original and retry.read_text() == original + "\nfirst"
+        )
+        print(
+            "PASS failed copy → Retry Copy closed only after publishing separately",
+            flush=True,
+        )
+
+        open_note(source)
+        self.count(1)
+        failed_copy("\nsecond")
+        v.key("Escape")
+        self.count(1)
+        assert self.windows()[0]["title"].startswith("Unsaved copy")
+        v.key("Ctrl+s")
+        self.count(2)
+        v.key("Escape")
+        self.count(1)
+        unblock()
+        self.type(" draft")
+        v.wait(lambda: len(list(self.folder.glob("*.txt"))) == 3, 4)
+        (kept,) = (p for p in self.folder.glob("*.txt") if p not in (source, retry))
+        assert kept.read_text() == original + "\nsecond draft"
+        self.type(" saved")
+        v.key("Ctrl+s")
+        v.key("Ctrl+w")
+        self.count(0)
+        assert source.read_text() == original
+        assert kept.read_text() == original + "\nsecond draft saved"
+        print(
+            "PASS Keep Editing, failed Save Now, autosave and close stayed on copy",
+            flush=True,
+        )
+
+        def versions():
+            tiles = json.loads(self.s.shell_call("versionTiles"))
+            if len(tiles) != 3:
+                return None
+            assert len({detail.split(" · ")[0] for _, detail, _, _ in tiles}) == 3, (
+                tiles
+            )
+            assert all(
+                detail in label and "Note-" not in label and file[11:47] not in label
+                for file, detail, label, _ in tiles
+            )
+            return {file: (label, compact) for file, _, label, compact in tiles}
+
+        self.s.shell_call("showNotes")
+        rows = v.wait(versions, 6)
+        v.capture("versions-files")
+        v.key("Escape")
+        time.sleep(0.4)
+        self.s.shell_call("showRecent")
+        compact = v.wait(versions, 6)
+        assert all(
+            compact[file] == (label, True) and not small
+            for file, (label, small) in rows.items()
+        )
+        v.capture("versions-shelf")
+        v.press(230, 410)
+        time.sleep(0.4)
+        for index, path in enumerate((source, retry, kept), 1):
+            open_note(path)
+            self.count(index)
+        assert len({w["pid"] for w in self.windows()}) == 3
+        assert source.read_text() == original
+        print(
+            "PASS distinct accessible versions in Files and Recents, three independent editors",
+            flush=True,
+        )
+
     def exercise(self):
+        if os.getenv("SPACES_UI_TEST") == "--writing-recovery":
+            return self.recover_copies()
         v = self.v
         v.click.position(1800, 940)
         self.s.shell_call("showApps")
@@ -240,8 +367,8 @@ class Study:
         v.key("Ctrl+s")
         v.wait(lambda: any(w["dialog"] for w in self.windows()), 5)
         time.sleep(0.3)
-        dialog = next(w for w in self.windows() if w["dialog"])
-        v.press(dialog["x"] + dialog["width"] / 2, dialog["y"] + dialog["height"] - 20)
+        # No Retry for a confirmed conflict. The default is Save a Copy.
+        v.key("Return")
         self.count(1)
         assert garden.read_text() == "from another editor"
         (copy,) = (p for p in self.folder.glob("*.txt") if p not in (garden, studio))

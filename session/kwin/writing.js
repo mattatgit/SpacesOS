@@ -54,9 +54,13 @@ function attach({window, header, reveal, editor, actions, menu, edit, bus, pid, 
     }
     editor.right_margin = 18;
     let timer = 0, warning = null, dirty = false, deferred = false;
+    // A separate destination belongs to the draft, not to one save attempt.
+    // Keep the original claimed until the new file is safely published.
+    let copyTarget = null;
     function updateTitle() {
         const title = files.title(buffer.text);
-        header.title = reveal.title = window.title = deferred && dirty ? 'Unsaved · ' + title : title;
+        header.title = reveal.title = window.title = deferred && dirty
+            ? (copyTarget ? 'Unsaved copy · ' : 'Unsaved · ') + title : title;
     }
     function cancel() {
         if (timer) GLib.Source.remove(timer);
@@ -66,8 +70,9 @@ function attach({window, header, reveal, editor, actions, menu, edit, bus, pid, 
         unfold();
         if (warning) { warning.present(); return; }
         warning = new Gtk.MessageDialog({transient_for:window, modal:true, destroy_with_parent:true,
-            text:changed ? 'This note changed elsewhere' : 'Your changes haven’t been saved',
-            secondary_text:changed ? 'Save a copy to keep your edits and leave the other version untouched.'
+            text:copyTarget ? 'Your copy hasn’t been saved' : changed ? 'This note changed elsewhere' : 'Your changes haven’t been saved',
+            secondary_text:copyTarget ? 'Retry saves a separate copy. The original stays untouched.'
+                : changed ? 'Save a copy to keep your edits and leave the other version untouched.'
                 : 'Check that the Notes folder is available, then retry. Your edits are still here.'});
         // A GTK-owned transient, with the same surface as the writing window.
         // A second compositor title bar would duplicate the dismissal controls.
@@ -78,9 +83,10 @@ function attach({window, header, reveal, editor, actions, menu, edit, bus, pid, 
         surface.add_class('save-warning');
         if (window.get_style_context().has_class('dark')) surface.add_class('dark');
         warning.add_button('Keep Editing', Gtk.ResponseType.CANCEL);
-        warning.add_button('Save a Copy', Gtk.ResponseType.APPLY);
-        warning.add_button('Retry', Gtk.ResponseType.ACCEPT);
-        warning.set_default_response(changed ? Gtk.ResponseType.APPLY : Gtk.ResponseType.ACCEPT);
+        if (!copyTarget) warning.add_button('Save a Copy', Gtk.ResponseType.APPLY);
+        if (copyTarget || !changed)
+            warning.add_button(copyTarget ? 'Retry Copy' : 'Retry', Gtk.ResponseType.ACCEPT);
+        warning.set_default_response(changed && !copyTarget ? Gtk.ResponseType.APPLY : Gtk.ResponseType.ACCEPT);
         warning.connect('response', (_, response) => {
             warning.destroy();
             warning = null;
@@ -90,28 +96,33 @@ function attach({window, header, reveal, editor, actions, menu, edit, bus, pid, 
                 updateTitle();
                 return;
             }
-            if (flush(closing, response === Gtk.ResponseType.APPLY) && closing) window.close();
+            if (response === Gtk.ResponseType.APPLY) copyTarget = GLib.uuid_string_random();
+            if (flush(closing) && closing) window.close();
         });
         warning.show_all();
     }
-    function flush(closing = false, copy = false, automatic = false) {
+    function flush(closing = false, automatic = false) {
         cancel();
         if (warning) return false;
         if (!dirty) return true;
-        const next = copy ? GLib.uuid_string_random() : id;
+        const next = copyTarget ?? id;
         let claimed = false;
         try {
-            if (copy) {
+            if (copyTarget) {
                 claimed = claim(bus, documentName(next));
                 if (!claimed) throw Error('Unavailable');
             }
-            saved = files.save(next, copy ? null : saved, buffer.text);
+            saved = files.save(next, copyTarget ? null : saved, buffer.text);
         } catch (error) {
             if (claimed) release(bus, next);
             if (!automatic || !deferred) failed(closing, error instanceof files.Changed);
             return false;
         }
-        if (copy) { release(bus, id); id = next; }
+        if (copyTarget) {
+            release(bus, id);
+            id = next;
+            copyTarget = null;
+        }
         dirty = deferred = false;
         updateTitle();
         return true;
@@ -144,13 +155,13 @@ function attach({window, header, reveal, editor, actions, menu, edit, bus, pid, 
     buffer.connect('changed', () => {
         if (!restoring) redo.length = 0;
         cancel();
-        dirty = buffer.text !== (saved?.text ?? '');
+        dirty = !!copyTarget || buffer.text !== (saved?.text ?? '');
         if (!dirty) deferred = false;
         updateTitle();
         sync();
         if (dirty) timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => {
             timer = 0;
-            flush(false, false, true);
+            flush(false, true);
             return GLib.SOURCE_REMOVE;
         });
     });
