@@ -27,6 +27,7 @@ slideEnabled=false
 screencastEnabled=false
 screenshotEnabled=false
 spacesf11Enabled=true
+spacesshadowsEnabled=true
 eisEnabled=false
 [Effect-overview]
 BorderActivate=

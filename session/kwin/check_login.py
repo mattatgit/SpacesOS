@@ -23,6 +23,9 @@ import rescue
 STUDIES = dict.fromkeys(("--media", "--look", "--scroll"), "check_media")
 
 
+SHADOWS = ("--shadows", "--shadow-uniform", "--shadow-before")
+STUDIES.update(dict.fromkeys(SHADOWS, "check_shadows"))
+
 CAPTURE = (
     "--screenshots",
     "--capture-lock",
@@ -476,7 +479,7 @@ def check(downloads=False, ui=None, mode="--ui"):
                 [
                     *(
                         ["unshare", "--user", "--map-current-user", "--net", "--"]
-                        if mode in ("--wormhole", "--home")
+                        if mode in ("--wormhole", "--home", *SHADOWS)
                         else []
                     ),
                     "dbus-run-session",
