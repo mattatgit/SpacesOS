@@ -66,18 +66,28 @@ def exercise(view):
     count(0)
     view.wait(lambda: ("NotificationClosed", first, 3) in signals, 2)
     print("PASS one owner, replacement, close, typing in Notes", flush=True)
-    timed = notify("Export complete", expiry=1450)
+    timed = notify("Export complete", expiry=2200)
     count(1)
-    time.sleep(0.34)
-    view.click.position(1500, 136)
-    time.sleep(0.1)
-    view.click.position(1502, 136)
+
+    # The first movement after mapping can just re-enter the Wayland parent.
+    # Verify actual pointer engagement before measuring elapsed time.
+    def hover(expected):
+        x, y = (1500, 136) if expected else (410, 860)
+
+        def moved():
+            view.click.position(x, y)
+            time.sleep(0.09)
+            view.click.position(x + 7, y + 2)
+            time.sleep(0.05)
+            return view.state()["engaged"] is expected
+
+        view.wait(moved, 1.8)
+
+    hover(True)
     view.capture("hover")
-    time.sleep(1.3)
+    time.sleep(2.3)
     assert view.state()["notices"] == 1
-    view.click.position(410, 860)
-    time.sleep(0.16)
-    view.click.position(420, 867)
+    hover(False)
     count(0)
     view.wait(lambda: ("NotificationClosed", timed, 1) in signals, 2)
     print("PASS explicit expiry, hover pause and resume", flush=True)

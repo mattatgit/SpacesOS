@@ -80,7 +80,7 @@ class View:
                 safe:desktop.loginFocus.safe, ids:desktop.loginFocus.ids,
                 picker:desktop.spacesOpen, arlo:desktop.arloOpen, live:desktop.library.live,
                 sidebar:desktop.sidebarOpen, prompt:confirmation.opened, notices:sidebar.outstanding,
-                draft:composer(false), cardHeight:sidebar.alertHeight,
+                draft:composer(false), cardHeight:sidebar.alertHeight, engaged:alertEngaged(false),
                 quick:desktop.quickOpen, page:quickCard.item?.page, wifi:desktop.controls.wifi,
                 focused:quickCard.item?.activeFocus, task:desktop.arlo.latest,
                 pins:desktop.arlo.pins, error:desktop.arlo.error
@@ -98,17 +98,18 @@ class View:
                 if (focusIt && draft) draft.forceActiveFocus();
                 return draft?.text ?? "";
             }
-            function focusAlert(): void {
+            function alertEngaged(focusIt: bool): bool {
                 function visit(root) {
                     if (root instanceof NoticeCard && root.visible && root.y === 0) {
-                        root.forceActiveFocus(Qt.TabFocusReason);
-                        return true;
+                        if (focusIt) root.forceActiveFocus(Qt.TabFocusReason);
+                        return root.engaged;
                     }
                     for (const item of root.children) if (visit(item)) return true;
                     return false;
                 }
-                visit(sidebar);
+                return visit(sidebar);
             }
+            function focusAlert(): void { alertEngaged(true); }
             function startTyping(): void { composer(true); }
             function conceal(): void { desktop.loginFocus.safe=false; }
             function reveal(): void { desktop.loginFocus.safe=true; }
