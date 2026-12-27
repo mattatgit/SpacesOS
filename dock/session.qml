@@ -154,13 +154,14 @@ ShellRoot {
         // The composer owns a temporary keyboard seat, including during
         // asynchronous replies. Release it on close and let labwc choose the
         // current topmost client. No stored window or global Escape binding.
-        WlrLayershell.keyboardFocus: desktop.arloOpen || dock.stepping || (desktop.kwin && (desktop.spacesOpen || desktop.toolsNavigating || dock.editingTools))
+        WlrLayershell.keyboardFocus: desktop.kwinLogin && desktop.arloOpen ? WlrKeyboardFocus.None
+            : desktop.arloOpen || dock.stepping || (desktop.kwin && (desktop.spacesOpen || desktop.toolsNavigating || dock.editingTools))
             ? WlrKeyboardFocus.Exclusive : desktop.kwin ? WlrKeyboardFocus.None : WlrKeyboardFocus.OnDemand
         color: "transparent"
         MouseArea {
             id: dismissArlo
             anchors.fill: parent
-            visible: desktop.arloOpen || dock.stepping
+            visible: (desktop.arloOpen && !desktop.kwinLogin) || dock.stepping
             acceptedButtons: Qt.AllButtons
             onClicked: { if (dock.stepping) dock.finishStep(); else desktop.arlo.opened = false; }
         }
@@ -168,7 +169,7 @@ ShellRoot {
         // explicitly when the panel also changes size during a stream.
         component Glass: Region {
             required property Item target
-            radius: desktop.materials?.paint(desktop.arloOpen ? "arlo" : "dock")?.radius ?? 16
+            radius: desktop.materials?.paint("dock")?.radius ?? 16
             x: target ? Math.round(target.x + (target.parent === dock ? 0 : dock.currentDock.x)) : 0
             y: target ? Math.round(target.y + (target.parent === dock ? 0 : dock.currentDock.y)) : 0
             width: target && target.visible && target.opacity > 0 ? Math.round(target.width) : 0
@@ -194,12 +195,38 @@ ShellRoot {
         }
         DockView {
             id: dock
+            composerLayer: desktop.kwinLogin ? composerContent : null
             onSteppingChanged: if (desktop.kwin) desktop.compositor.traversing = stepping
             anchors.fill: parent
             availableHeight: wallpaper.height - 48
             dockState: desktop
             tooltipFont: desktop.fontFamily
             unobstructed: !desktop.kwin && ToplevelManager.toplevels.values.length === 0
+        }
+    }
+    PanelWindow {
+        id: composerSurface
+        screen: wallpaper.screen
+        anchors { top: true; right: true; bottom: true; left: true }
+        exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.namespace: "spaces-arlo"
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+        visible: layers.online && desktop.kwinLogin && desktop.arloOpen
+        color: "transparent"
+        Item {
+            id: composerContent
+            anchors.fill: parent
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.AllButtons
+                onClicked: desktop.arlo.opened = false
+            }
+            Shortcut {
+                sequence: "Escape"
+                enabled: composerSurface.visible
+                onActivated: desktop.arlo.opened = false
+            }
         }
     }
     PanelWindow {
