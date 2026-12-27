@@ -23,6 +23,12 @@ import rescue
 STUDIES = dict.fromkeys(("--media", "--look", "--scroll"), "check_media")
 
 
+STUDIES.update(
+    dict.fromkeys(
+        ("--notes", "--notes-100", "--notes-125", "--notes-150"), "check_notes"
+    )
+)
+
 SHADOWS = ("--shadows", "--shadow-uniform", "--shadow-before")
 STUDIES.update(dict.fromkeys(SHADOWS, "check_shadows"))
 
@@ -244,7 +250,7 @@ def guest(action):
         instrument()
     errors = []
     with ExitStack() as stack:
-        s = Displays(stack) if action == "outputs" else Virtual(stack)
+        s = Displays(stack) if action in ("outputs", "notes-switch") else Virtual(stack)
         if action == "ui":
             mode = os.environ["SPACES_UI_TEST"]
             if mode in STUDIES:
@@ -263,10 +269,9 @@ def guest(action):
                 wait(lambda: s.ready)
                 assert rescue.request("--status") == "supervisor running, shell ready"
                 if action == "ui":
-                    assert json.loads(s.shell_call("surfaces"))["panels"][0][2:] == [
-                        1280,
-                        800,
-                    ], s.shell_call("surfaces")
+                    assert (
+                        json.loads(s.shell_call("surfaces"))["panels"][0][2:] == ui.size
+                    ), s.shell_call("surfaces")
                 else:
                     assert login.outputs(s.env)[0]["scale"] == 1.5
                 assert s.health() == s.env["SPACES_KWIN_HOME"]
@@ -291,6 +296,14 @@ def guest(action):
 
                     exercise(s, wait)
                     (s.root / "sign-out").touch()
+                elif action == "notes-switch":
+                    from check_notes import rescale
+
+                    rescale(s, wait)
+                    if guard.locked(s.bus):
+                        s.exit_locked()
+                    else:
+                        (s.root / "sign-out").touch()
                 elif action == "outputs":
                     s.exercise()
                     s.exit_locked()
@@ -407,7 +420,9 @@ def guest(action):
 
 def check(downloads=False, ui=None, mode="--ui"):
     for action in (
-        ("ui",)
+        ("notes-switch",)
+        if mode == "--notes-switch"
+        else ("ui",)
         if ui
         else ("downloads",)
         if downloads
@@ -501,6 +516,7 @@ if __name__ == "__main__":
         check()
     elif len(sys.argv) == 3 and sys.argv[1] in (
         *STUDIES,
+        "--notes-switch",
         "--access",
         "--home",
         "--tools",

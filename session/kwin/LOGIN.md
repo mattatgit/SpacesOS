@@ -43,6 +43,15 @@ SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --composer "$checks/convers
 SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --conversation "$checks/thread"
 # Native stills at 56, 64, 72 and 80 px with a sample portrait and neutral fallback.
 "$login/libexec/check-kwin-login" --composer-sizes "$checks/sizes"
+# Two overlapping Notes windows, light and dark, synthetic text and a test-only
+# close refusal. The private recording includes only the disposable desktop.
+SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --notes "$checks/notes"
+# Separate composited captures. Live output changes can lock the virtual seat,
+# so the last test measures the same GTK process without bypassing that lock.
+for mode in notes-100 notes-125 notes-150 notes-switch; do
+    "$login/libexec/check-kwin-login" "--$mode" "$checks/$mode"
+done
+node session/kwin/test_home.js
 # Additional x86_64-linux NixOS VM test, requires a KVM-capable builder
 nix build --no-link --impure --expr 'import ./tests/kwin-lock { spaces = builtins.getFlake ("path:" + toString ./.); }'
 nix eval --impure --json --expr 'import ./session/kwin/module-check.nix { spaces = builtins.getFlake ("path:" + toString ./.); }'

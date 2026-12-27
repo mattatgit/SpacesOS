@@ -121,16 +121,17 @@ def virtual_keyboard(folder, display):
 
     def key(name, delay=0.15, hold=0.09):
         time.sleep(delay)
-        ctrl = name.startswith("Ctrl+")
-        code = codes[name.removeprefix("Ctrl+")]
-        if ctrl:
-            packet(6, 1, pack(int(time.monotonic() * 1000) % 2**32, 29, 1))
-            packet(6, 2, pack(4, 0, 0, 0))
+        prefix, _, key = name.rpartition("+")
+        code = codes[key]
+        if prefix:
+            modifier, mask = {"Ctrl": (29, 4), "Super": (125, 64)}[prefix]
+            packet(6, 1, pack(int(time.monotonic() * 1000) % 2**32, modifier, 1))
+            packet(6, 2, pack(mask, 0, 0, 0))
         for down in (1, 0):
             packet(6, 1, pack(int(time.monotonic() * 1000) % 2**32, code, down))
             time.sleep(hold)
-        if ctrl:
-            packet(6, 1, pack(int(time.monotonic() * 1000) % 2**32, 29, 0))
+        if prefix:
+            packet(6, 1, pack(int(time.monotonic() * 1000) % 2**32, modifier, 0))
             packet(6, 2, pack(0, 0, 0, 0))
 
     return key
