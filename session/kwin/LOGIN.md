@@ -31,6 +31,8 @@ Notes saves after a half-second pause. An untouched window leaves no document. *
 
 If a save fails, **Keep Editing** leaves the buffer open with an Unsaved title. Restore access and choose **File → Save Now** (Ctrl+S), or retry on close. **Save a Copy** switches the draft to a separate destination. If that save fails, **Retry Copy**, Keep Editing, autosave, Save Now and close all keep targeting the copy. After a confirmed external change the choices are Keep Editing and Save a Copy. Matching titles and excerpts get a number and modification time in Files and Recents. Numbers distinguish versions in the current collection, oldest first. This is a small local writing app. Undo history is held in memory and there is no sync, version history or crash recovery for text still in memory.
 
+The notebook represents the application in Apps and Tools. Individual notes retain the ruled page.
+
 Only a checked KWin Home launch selects persistent writing. The menu follows the active, unblocked editor and its process-verified bus connection. Only the document ID crosses the save receipt channel. Files writes Recents and reads titles and excerpts from the current files. The control studies and Materials Studio samples continue to open disposable buffers.
 
 ## Resize cursor trial
@@ -59,6 +61,7 @@ SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --composer "$checks/convers
 SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --conversation "$checks/thread"
 # Native stills at 56, 64, 72 and 80 px with a sample portrait and neutral fallback.
 "$login/libexec/check-kwin-login" --composer-sizes "$checks/sizes"
+"$login/libexec/check-kwin-login" --notes-art "$checks/notes-art"
 # Apps, Tools, two equal headings, both reopen routes, failed close and external edit.
 SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --writing "$checks/writing"
 "$login/libexec/check-kwin-login" --writing-recovery "$checks/recovery-copies"
