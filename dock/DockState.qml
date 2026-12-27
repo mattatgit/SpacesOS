@@ -26,6 +26,7 @@ QtObject {
     property var pinEditor: null
     property var applications: []
     property var homeWindowIds: []
+    property var loginWindowIds: []
     property bool studioRunning: false
     property bool chatRunning: false
     property bool wormholeRunning: false
@@ -33,6 +34,7 @@ QtObject {
         return hasWindow(id) || (personalTools && id === "org.spacesos.filedrop" && wormholeRunning);
     }
     function hasWindow(id: string): bool {
+        if (personalTools && id && loginWindowIds.includes(id)) return true;
         if (id === "org.spacesos.Materials") return personalTools && studioRunning;
         if (id === "chatgpt") return personalTools && chatRunning;
         return personalTools && !!id && homeWindowIds.includes(id);

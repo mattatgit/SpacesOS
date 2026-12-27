@@ -48,7 +48,8 @@ DockState {
     readonly property bool candidate: independent && Quickshell.env("SPACES_CANDIDATE") === "1"
     readonly property string returnLabel: candidate ? qsTr("Return to Spaces") : qsTr("Return to GNOME")
     readonly property StudioLauncher studio: StudioLauncher { desktop: desktop }
-    studioRunning: studio.verified
+    loginWindowIds: loginFocus.windows.map(w => w.app)
+    studioRunning: kwinLogin ? loginFocus.safe && oneOutput && library.editorOpen : studio.verified
     readonly property ChatClient chatClient: ChatClient { desktop: desktop }
     chatRunning: chatClient.available
     readonly property AppCatalogue catalogue: AppCatalogue { desktop: desktop }
