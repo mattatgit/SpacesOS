@@ -2,7 +2,7 @@
 
 Open **Spaces → Settings → Screensaver**. Choose **Range**, **Pulse** or **Drift**. The check mark follows the choice. Select **Preview** to start immediately. Select **Off** to disable both preview and automatic playback. The initial choice is Off. A saved choice survives signing out.
 
-Move the pointer, click, scroll or press a key to return to the previous app. The first F11 dismisses the artwork. A second, separate F11 takes a Home screenshot. Once locked, use the normal password screen.
+Move the pointer, click, scroll or press a key to return to the previous app. The first F11 dismisses the artwork. A second, separate F11 takes a Home screenshot. At lock, the [protected password screen](LOCK.md) shows a still from the selected study. With Reduce Motion enabled the player also holds that frame.
 
 ## Ownership and timing
 

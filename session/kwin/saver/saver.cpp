@@ -26,6 +26,8 @@
 #include <QPointer>
 #include <QProcess>
 #include <QSet>
+#include <QSettings>
+#include <QStandardPaths>
 #include <QSocketNotifier>
 #include <QTimer>
 #include <fcntl.h>
@@ -48,6 +50,8 @@ class Saver final : public Plugin, public InputEventFilter {
     bool cancelling = false;
     QString program;
     QString study = QStringLiteral("off");
+    // Private per-session config. No client, window or frame crosses the lock.
+    const QString configDir = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation);
     pid_t shell = 0;
     HomeBinding binding;
     QPointer<Window> previous;
@@ -179,7 +183,9 @@ class Saver final : public Plugin, public InputEventFilter {
         slide = {};
         playing = true;
         QStringList args = {"--fullscreen", "--artwork", "ridgeline", "--study", study, "--fps", "30"};
-        if (comparison == "hold") args << "--hold" << "4";
+        QSettings appearance(configDir + "/spaces-appearance.ini", QSettings::IniFormat);
+        if (comparison == "hold" || appearance.value("reducedMotion", false).toBool())
+            args << "--hold" << "4";
         if (comparison == "benchmark") args << "--benchmark" << "94";
         startup.start(6000);
         health.start(120);
@@ -258,6 +264,7 @@ class Saver final : public Plugin, public InputEventFilter {
         if (value != "range" && value != "pulse" && value != "drift" && value != "off") return;
         if (study != value) stop();
         study = value;
+        QSettings(configDir + "/spaces-study.ini", QSettings::IniFormat).setValue("study", study);
     }
 
     bool unlocked() const {

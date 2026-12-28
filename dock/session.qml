@@ -1,5 +1,6 @@
 //@ pragma AppId org.spacesos.Shell
 import QtQuick
+import QtCore
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Io
@@ -7,6 +8,26 @@ import Quickshell.Io
 ShellRoot {
     settings.watchFiles: false
     DesktopState { id: desktop; independent: true }
+    // Publish just the two appearance preferences to the private greeter.
+    // Never give the locker the shell's activity database or an IPC dependency.
+    Loader {
+        active: desktop.kwinLogin && desktop.arlo.online
+        sourceComponent: QtObject {
+            readonly property Settings appearance: Settings {
+                location: "file://" + Quickshell.env("SPACES_LOGIN_RUNTIME") + "/compositor/spaces-appearance.ini"
+            }
+            readonly property bool motion: desktop.reducedMotion
+            readonly property int clock: desktop.arlo.clockFormat
+            function publish(): void {
+                appearance.setValue("reducedMotion", motion);
+                appearance.setValue("clockFormat", clock);
+                appearance.sync();
+            }
+            Component.onCompleted: publish()
+            onMotionChanged: Qt.callLater(publish)
+            onClockChanged: Qt.callLater(publish)
+        }
+    }
     IpcHandler {
         target: "materials"
         function hide(): void {

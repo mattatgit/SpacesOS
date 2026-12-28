@@ -2,6 +2,7 @@
 # ruff: noqa: F821  (machine is supplied by the NixOS driver)
 
 from concurrent.futures import ThreadPoolExecutor
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event, Lock
@@ -11,6 +12,7 @@ from PIL import Image
 
 home = "/home/locktest"
 machine.wait_for_unit("multi-user.target")
+manual = machine.execute("test -f /etc/spaces-manual-test")[0] == 0
 # A one-use password, never passed on a command line or logged by send_key.
 secret = machine.succeed(
     """set -e
@@ -77,6 +79,8 @@ def watch_return() -> None:
     # Run independently of chvt, panel IPC, PAM waits and keyboard pacing.
     # Require PAM success *before* starting any capture allowed to show ink.
     count = 0
+    stationary = None
+    feedback = False
     last = time.monotonic()
     gap = 0.0
     with TemporaryDirectory() as temp:
@@ -94,11 +98,37 @@ def watch_return() -> None:
                 f"Editor exposed in locked sample {count}"
             )
             if mode.startswith("primary-"):
+                if mode == "primary-reduced-retry" and visible.is_set():
+                    # Include both side edges, portrait and name. Stop above
+                    # the blinking field and ignore the clock outside the card.
+                    crop = frame.crop((760, 492, 1160, 680)).tobytes()
+                    if stationary is None:
+                        stationary = crop
+                    assert stationary == crop, "Reduced motion card moved"
+                if manual and checking.is_set():
+                    # Look only at the static name, top edge of the field and
+                    # space below the card, never at the entered characters.
+                    name = frame.crop((886, 636, 1034, 672)).tobytes()
+                    edge = frame.getpixel((960, 696))
+                    assert isinstance(edge, tuple)
+                    assert edge[0] - edge[1] < 32, "Red rejection outline"
+                    assert max(frame.crop((861, 799, 1059, 828)).tobytes()) < 175, (
+                        "Unexpected caption below card"
+                    )
+                    if mode == "primary-reduced-retry":
+                        changed = min(edge) > 85
+                    else:
+                        changed = name != resting
+                    if changed and not feedback:
+                        feedback = True
+                        frame.save(Path(os.environ["out"]) / (mode + "-feedback.png"))
                 # Away from the prompt, only the dimmed artwork or a dark
                 # compositor handover should be visible. A bright stock
                 # wallpaper must not appear even briefly in these samples.
                 for x in (0.1, 0.9):
-                    pixel = frame.getpixel((int(frame.width * x), int(frame.height * 0.6)))
+                    pixel = frame.getpixel(
+                        (int(frame.width * x), int(frame.height * 0.6))
+                    )
                     assert isinstance(pixel, tuple)
                     assert max(pixel) < 140, "Unexpected light lock background"
             started.set()
@@ -116,6 +146,8 @@ def watch_return() -> None:
                 if ready:
                     visible.set()
             stop.wait(0.02)
+    if manual and mode.startswith("primary-") and mode.endswith("-retry"):
+        assert feedback, "No rejection feedback sampled"
     print(mode, "locked samples", count, "max interval (ms)", round(gap * 1000))
     assert count > 10 and gap < 1, "Lock sampling stalled"
 
@@ -137,6 +169,8 @@ def resubmit_in_delay() -> None:
     machine.succeed(
         f"for i in $(seq 200); do {asleep} && exit 0; sleep 0.02; done; exit 1"
     )
+    if mode.startswith("primary-"):
+        key("b")
     key("ret")
     machine.succeed(asleep)
     assert rejections() == before + 1
@@ -163,22 +197,29 @@ for mode in (
     "primary-retry",
     "fallback-first",
     "fallback-retry",
+    *(("primary-reduced-retry",) if manual else ()),
     "reproduce",
 ):
     print("Testing", mode)
     guest_log = f"{home}/{mode}.log"
     started, visible, submitted, stop = Event(), Event(), Event(), Event()
+    checking = Event()
     before = rejections()
     try:
         wait_stage("ready")
         wait_editor()
-        machine.succeed("chvt 3")
+        if manual:
+            machine.succeed(f"touch {home}/{mode}.request")
+        else:
+            machine.succeed("chvt 3")
         wait_stage("locked")
         with ThreadPoolExecutor(max_workers=1) as pool:
             watcher = pool.submit(watch_return)
             try:
                 assert started.wait(4)
-                machine.succeed(f"chvt 1; touch {home}/{mode}.returned")
+                if not manual:
+                    machine.succeed("chvt 1")
+                machine.succeed(f"touch {home}/{mode}.returned")
                 wait_stage("prompt")
                 assert visible.wait(12), "No rendered lock screen"
                 time.sleep(1)
@@ -190,17 +231,26 @@ for mode in (
                         )
                         assert isinstance(rgb, tuple)
                         red, green, blue = rgb
+                        resting = lock_frame.crop((886, 636, 1034, 672)).tobytes()
                         # The arch is neutral, the coast has a warm cliff.
                         assert (red - blue > 12) == mode.endswith("retry")
-                    machine.screenshot(mode)
+                    # The sampler and send_key share this same QEMU monitor.
+                    with monitor:
+                        machine.screenshot(mode)
                     machine.fail(
                         f"grep -aE 'Failed to load lockscreen|Error loading the wallpaper|not installed|No valid package|[Pp]amTimeout' {guest_log}"
                     )
+                    if mode == "primary-first":
+                        # These edits must not be submitted with the next password.
+                        key("a")
+                        key("esc")
                 else:
                     machine.succeed(
                         f"grep -aqF 'falling back to built-in locker' {guest_log}"
                     )
                 if not mode.endswith("-first"):
+                    if mode.startswith("primary-"):
+                        checking.set()
                     key("a")
                     key("ret")
                     if mode == "reproduce":
@@ -210,9 +260,25 @@ for mode in (
                         )
                     else:
                         resubmit_in_delay()
+                        if mode.startswith("primary-"):
+                            with monitor:
+                                machine.screenshot(mode + "-rejected")
+                            checking.clear()
+                            if manual:
+                                with TemporaryDirectory() as temp:
+                                    settled = capture(Path(temp) / "settled.ppm")
+                                assert (
+                                    settled.crop((886, 636, 1034, 672)).tobytes()
+                                    == resting
+                                )
+                                assert (
+                                    max(settled.crop((950, 696, 970, 697)).tobytes())
+                                    < 72
+                                )
                     machine.succeed(f"touch {home}/{mode}.wrong")
                     wait_stage("checked")
-                    key("ctrl-a")
+                    if not mode.startswith("primary-"):
+                        key("ctrl-a")
                 for char in secret:
                     assert not watcher.done(), "Sampling ended early"
                     key(char)
@@ -244,7 +310,7 @@ for mode in (
     except Exception:
         print(
             machine.execute(
-                f"grep -aE 'Traceback|Error:|Greeter process exit|no pending prompt|Failed to load lockscreen|pam_authenticate call for service kde ' {guest_log} | tail -12"
+                f"grep -aE '[.]qml:[0-9]+|Traceback|Error:|Greeter process exit|no pending prompt|Failed to load lockscreen|pam_authenticate call for service kde ' {guest_log} | tail -12"
             )[1]
         )
         raise

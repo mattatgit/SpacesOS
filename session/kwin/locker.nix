@@ -4,7 +4,10 @@
 let
   kde = pkgs.kdePackages;
   locker = kde.kscreenlocker.overrideAttrs (old: {
-    patches = (old.patches or []) ++ [ ./prompt-before-notify.patch ./immediate-lock.patch ];
+    patches = (old.patches or []) ++ [
+      ./prompt-before-notify.patch ./immediate-lock.patch
+      ./escape-card.patch ./fallback-prompt.patch
+    ];
   });
 in
 assert kde.kscreenlocker.version == "6.8.4" && kde.plasma-desktop.version == "6.8.4";
@@ -15,8 +18,14 @@ kde // {
     mkdir -p $out/share/plasma
     cp -R ${kde.plasma-desktop}/share/plasma/shells $out/share/plasma/
     cd $out/share/plasma/shells/org.kde.plasma.desktop/contents/lockscreen
-    chmod u+w . LockScreenUi.qml
-    patch --fuzz=0 -p1 < ${./lockscreen-delay.patch}
+    chmod u+w . LockScreen.qml
+    cp ${./lock}/*.qml .
+    cp ${../../dock/BatteryArtwork.qml} BatteryArtwork.qml
+    ln -s ${../../dock/assets/fonts/InterTight-Variable.ttf} InterTight.ttf
+    mkdir assets
+    for name in charging charging-dark half full; do
+      cp "${../../dock/assets}/battery-$name.svg" "assets/battery-$name.svg"
+    done
   '';
   corners = import ./corners { inherit pkgs; };
   kscreenlocker = locker;

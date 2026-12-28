@@ -1,16 +1,25 @@
 import QtQuick
+import QtCore
 import org.kde.plasma.plasmoid
 
 WallpaperItem {
     id: backdrop
 
     // Paint an opaque base even on the first frame and on decode failure.
-    Rectangle { anchors.fill: parent; color: "#242725" }
+    Rectangle { anchors.fill: parent; color: "black" }
+    Settings {
+        id: selection
+        location: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/spaces-study.ini"
+        property string study: "off"
+    }
+    readonly property string space: configuration?.Space ?? "plain"
+    readonly property string study: selection.study
+    readonly property bool landscape: ["range", "pulse", "drift"].includes(study)
     Image {
         anchors.fill: parent
-        readonly property string space: backdrop.configuration?.Space ?? "plain"
-        source: space === "home" || space === "ithos" ? space + ".png" : ""
+        source: backdrop.landscape ? backdrop.study + ".png"
+            : ["home", "ithos"].includes(backdrop.space) ? backdrop.space + ".png" : ""
         fillMode: Image.PreserveAspectCrop
-        asynchronous: false
+        asynchronous: true
     }
 }

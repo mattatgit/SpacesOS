@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import subprocess as sp
 import select
+import shutil
 import sys
 from types import SimpleNamespace
 import time
@@ -13,18 +14,37 @@ import login
 import screensaver
 from check_windows import query
 
-MODE = os.getenv("SPACES_UI_TEST")
+MODE = os.getenv("SPACES_UI_TEST", "")
 LAB = MODE in ("--saver-frames", "--saver-speed")
 
 
 class Study:
-    pixels = (2880, 1920) if LAB else (1920, 1200)
+    pixels = (2880, 1920) if LAB or MODE.startswith("--lock-") else (1920, 1200)
 
     def __init__(self, view):
         self.v = view
         self.s = view.s
         self.options = {}
         self.logout_fd = None
+        if MODE.startswith("--lock-wake-"):
+            import check_lock_wake
+
+            self.wake = check_lock_wake.Probe(self)
+        if MODE == "--lock-missing":
+            # Same package metadata, no artwork. Confined to the test Home.
+            data, rest = os.environ["SPACES_LOCK_DATA"].split(":", 1)
+            package = "plasma/wallpapers/org.spacesos.lock"
+            sparse = Path.home() / "missing-art"
+            shutil.copytree(
+                Path(data) / package,
+                sparse / package,
+                ignore=shutil.ignore_patterns("*.png"),
+            )
+            os.environ["SPACES_LOCK_DATA"] = f"{sparse}:{rest}"
+        if MODE == "--lock-reduced":
+            settings = Path(self.s.env["XDG_CONFIG_HOME"]) / "SpacesOS"
+            settings.mkdir(exist_ok=True)
+            (settings / "reduce-transparency").touch()
         if MODE == "--saver-logout":
             # Register before Session.run adds its compositor stop callback.
             view.stack.callback(self.check_exit)
@@ -131,6 +151,105 @@ class Study:
         assert not self.children()
         assert not list((Path.home() / "Pictures/Screenshots").glob("*.png"))
         print("PASS native lock, no relaunch or F11 during authentication", flush=True)
+
+    def lock_card(self):
+        s, v = self.s, self.v
+        directory = s.root / "compositor"
+        option = MODE.removeprefix("--lock-")
+        study = option if option in screensaver.CHOICES else "range"
+        assert self.command(study) == study
+        selection = directory / "spaces-study.ini"
+        v.wait(
+            lambda: selection.exists() and f"study={study}" in selection.read_text(), 3
+        )
+        if option == "reduced":
+            (directory / "spaces-appearance.ini").write_text(
+                "[General]\nreducedMotion=true\nclockFormat=24\n"
+            )
+            self.launch(study)
+            time.sleep(0.6)
+            v.capture("held")
+            time.sleep(0.6)
+            v.capture("held-again")
+            assert (v.out / "held.png").read_bytes() == (
+                v.out / "held-again.png"
+            ).read_bytes()
+            v.key("Escape")
+            v.wait(lambda: not self.children(), 4)
+        guard.lock(s.bus, s.kwin.pid)
+        v.wait(lambda: guard.locked(s.bus) and not self.children(), 5)
+        time.sleep(1.3)
+        v.capture("identity")
+        v.press(80, 100)
+        v.capture("password")
+        v.key("CapsLock")
+        v.capture("caps")
+        v.key("CapsLock")
+        v.key("Escape")
+        v.capture("dismissed")
+        v.key("a")
+        v.capture("first")
+        v.key("Escape")
+        v.key("b")
+        v.capture("fresh")
+        self.check_card_frames(option)
+        if option == "range":
+            v.key("Escape")
+            for state in ("off", "on"):
+                login.run([os.environ["SPACES_KWIN_OUTPUTS"], "--dpms", state], s.env)
+                time.sleep(0.6)
+                assert guard.locked(s.bus) and not self.children()
+            v.capture("after-blank")
+            print("PASS panel off and on with native lock retained", flush=True)
+        assert guard.locked(s.bus) and not self.children()
+        print(
+            "PASS locked card, reveal, Caps Lock, Escape, first key", option, flush=True
+        )
+
+    def check_card_frames(self, option):
+        from check_downloads import GdkPixbuf
+
+        # Crop the card on the virtual 2880×1920 panel. Ignore the clock,
+        # cursor blink and any host-dependent account artwork in comparisons.
+        frames = {}
+        for name in ("identity", "password", "caps", "dismissed", "first", "fresh"):
+            frame = GdkPixbuf.Pixbuf.new_from_file(str(self.v.out / (name + ".png")))
+            assert (frame.get_width(), frame.get_height()) == self.pixels
+            frames[name] = frame
+
+        def crop(name, x, y, width, height):
+            pix = frames[name].new_subpixbuf(x, y, width, height)
+            n, step, raw = pix.get_n_channels(), pix.get_rowstride(), pix.get_pixels()
+            return b"".join(raw[i * step : i * step + width * n] for i in range(height))
+
+        def field(name):
+            return crop(name, 1278, 1071, 324, 60)
+
+        fixed = crop("identity", 1260, 852, 360, 208)
+        assert all(crop(name, 1260, 852, 360, 208) == fixed for name in frames)
+        assert field("identity") == field("dismissed") != field("password")
+        assert crop("caps", 1370, 1170, 140, 43) != crop(
+            "password", 1370, 1170, 140, 43
+        )
+        # A single masked bullet occupies the first cell. Escape must clear
+        # it so the second edit doesn't become a second bullet.
+        for name in ("first", "fresh"):
+            assert (
+                max(crop(name, 1305, 1090, 10, 18)[1 :: frames[name].get_n_channels()])
+                > 220
+            )
+            assert (
+                max(crop(name, 1330, 1090, 27, 18)[1 :: frames[name].get_n_channels()])
+                < 80
+            )
+        outside = crop("identity", 30, 805, 570, 300)
+        green = outside[1 :: frames["identity"].get_n_channels()]
+        if option == "missing":
+            assert max(green) == 0
+        elif option == "off":
+            assert 0 < max(green) < 190
+        else:
+            assert max(green) > 200
 
     def deadline(self):
         assert self.command("range") == "range"
@@ -529,6 +648,10 @@ class Study:
 
     def exercise(self):
         assert self.command() == "off"
+        if MODE.startswith("--lock-wake-"):
+            return self.wake.exercise(MODE.removeprefix("--lock-wake-"))
+        if MODE.startswith("--lock-"):
+            return self.lock_card()
         if MODE == "--saver":
             return self.controls()
         if MODE == "--saver-caret":

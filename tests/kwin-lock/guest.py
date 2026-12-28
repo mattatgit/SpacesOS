@@ -17,7 +17,7 @@ import rescue
 assert Path("/etc/spaces-lock-test").read_text().strip() == "disposable guest"
 assert os.getuid() != 0 and Path.home() == Path("/home/locktest")
 mode, editor_script = sys.argv[1:]
-if mode in ("primary-first", "primary-retry"):
+if mode in ("primary-first", "primary-retry", "primary-reduced-retry"):
     settings = Path.home() / ".config/SpacesOS"
     settings.mkdir(parents=True, exist_ok=True)
     space = "ithos" if mode.endswith("retry") else "home"
@@ -193,7 +193,15 @@ def exercise(s):
     initial = json.loads(s.shell_call("surfaces"))
     editor = s.start(["gjs", editor_script, mode])
     mark("ready")
-    # Wait for the production topology guard. The test issues no lock request.
+    manual = Path("/etc/spaces-manual-test").exists()
+    if manual:
+        wait(lambda: Path(f"{mode}.request").exists(), 22)
+        if mode == "primary-reduced-retry":
+            (s.root / "compositor/spaces-appearance.ini").write_text(
+                "[General]\nreducedMotion=true\n"
+            )
+        guard.lock(s.bus, s.kwin.pid)
+    # Otherwise wait for the production topology guard after changing VT.
     wait(lambda: guard.locked(s.bus), 22)
     assert rescue.request("--repair") == "blocked"
     mark("locked")
@@ -203,7 +211,8 @@ def exercise(s):
         after = json.loads(s.shell_call("surfaces"))
         return after["mapped"] and after["generation"] > initial["generation"]
 
-    wait(remapped, 15)
+    if not manual:
+        wait(remapped, 15)
     pid = wait(lambda: greeter(s.kwin.pid), 12)
     assert guard.locked(s.bus)
     mark("prompt")

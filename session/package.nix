@@ -42,6 +42,12 @@ pkgs.runCommand (if realKwin then "spaces-kwin-login" else "spaces-wayland-sessi
     for space in home ithos; do
       ln -s "${lock.wallpapers}/$space.png" "$wallpaper/contents/ui/"
     done
+    ${pkgs.lib.optionalString (player != null) ''
+      # Original, control-free frames from the same pinned Moyo as the player.
+      for study in range pulse drift; do
+        cp "${src.inputs.moyo}/docs/ridgeline/native/$study.png" "$wallpaper/contents/ui/"
+      done
+    ''}
     mkdir -p $out/share/wayland-sessions
     cat > $out/share/wayland-sessions/spaces-kwin.desktop <<ENTRY
 [Desktop Entry]
