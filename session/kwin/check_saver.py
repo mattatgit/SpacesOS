@@ -262,12 +262,22 @@ class Study:
             assert not self.children()
             finger()
 
+        def slide_click():
+            # Cross both old limits during a genuine idle dismissal. The
+            # first motion should have stopped the player by the second.
+            for x in (963, 970, 978, 984):
+                v.click.position(x, 600)
+                time.sleep(0.07)
+                assert not self.children()
+            click()
+
         for name, action in (
             ("range", lambda: v.key("a")),
             ("pulse", click),
             ("drift", finger),
             ("range", lambda: v.click.scroll(1)),
             ("drift", motion_scroll),
+            ("drift", slide_click),
             ("pulse", lambda: v.click.position(953, 610)),
             ("drift", lambda: v.key("F11")),
         ):
@@ -357,7 +367,7 @@ class Study:
             v.key("Ctrl+s", 0.04, 0.03)
             second += "c"
             time.sleep(0.18)
-            assert path.read_text() == first + "\n" + second, (order, path.read_text())
+            assert path.read_text() == first + "\n" + second, order
             v.click.position(px + 5, py)
             time.sleep(0.1)
             v.click.state(True)

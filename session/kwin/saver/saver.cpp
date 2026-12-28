@@ -22,6 +22,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLineF>
 #include <QPointer>
 #include <QProcess>
 #include <QSet>
@@ -56,11 +57,39 @@ class Saver final : public Plugin, public InputEventFilter {
     QTimer startup;
     QTimer health;
     QTimer scrollTail;
-    // A trackpad often reports a few pixels of travel just before the
-    // mechanical click. The child can already be gone by the next packet.
-    QPointer<InputDevice> motionDevice;
-    QPointF motionOrigin;
-    std::chrono::microseconds motionTime{};
+    using Time = std::chrono::microseconds;
+    // Only a gesture that dismissed the artwork can own a later press.
+    // Keep it independent of the lifetime of the fullscreen child.
+    struct Slide {
+        QPointer<InputDevice> device;
+        QPointF last;
+        Time start{}, latest{};
+        qreal travel = 0;
+        bool holding = false;
+
+        bool matches(InputDevice *source, Time time, Time gap) const {
+            return device && device == source && time >= latest
+                && time - latest <= gap && time - start <= 500ms;
+        }
+        void move(PointerMotionEvent *e) {
+            // A stream can last longer than a click. End it on a pause or
+            // purposeful travel, even if it doubles back to the start.
+            if (!matches(e->device, e->timestamp, 110ms)
+                || (travel += QLineF(last, e->position).length()) > 32) {
+                *this = {};
+                return;
+            }
+            last = e->position;
+            latest = e->timestamp;
+        }
+        bool complete(InputDevice *source, Time time) {
+            const bool same = matches(source, time, 220ms);
+            *this = {};
+            return same;
+        }
+    } slide;
+    Time pendingHold{-1};
+    QPointF restingPointer;
     QSet<quint32> keys, buttons;
     QSet<qint32> touches;
     QString comparison;
@@ -146,6 +175,8 @@ class Saver final : public Plugin, public InputEventFilter {
         }
         if (playing || study == "off" || !QFileInfo(program).isExecutable()) return;
         previous = workspace()->activeWindow();
+        restingPointer = Cursors::self()->mouse()->pos();
+        slide = {};
         playing = true;
         QStringList args = {"--fullscreen", "--artwork", "ridgeline", "--study", study, "--fps", "30"};
         if (comparison == "hold") args << "--hold" << "4";
@@ -157,7 +188,8 @@ class Saver final : public Plugin, public InputEventFilter {
 
     void interrupt() {
         lastInterrupt = now();
-        motionDevice.clear();
+        slide = {};
+        pendingHold = Time(-1);
         keys.clear();
         buttons.clear();
         touches.clear();
@@ -215,6 +247,8 @@ class Saver final : public Plugin, public InputEventFilter {
         auto idle = new IdleDetector(std::chrono::milliseconds(delay), IdleDetector::OperatingMode::FollowsInhibitors, this);
         connect(idle, &IdleDetector::idle, this, &Saver::launch);
         connect(idle, &IdleDetector::resumed, this, &Saver::stop, Qt::QueuedConnection);
+        for (auto device : input()->devices()) watchHold(device);
+        connect(input(), &InputRedirection::deviceAdded, this, &Saver::watchHold);
         input()->installInputEventFilter(this);
         configured = true;
         select(cfg["study"].toString());
@@ -237,13 +271,17 @@ class Saver final : public Plugin, public InputEventFilter {
         return true;
     }
 
-    // Bound by input timestamps, not by player shutdown time or event loop
-    // latency. Larger travel, a different device or a key ends the gesture.
-    template<typename Event>
-    bool followsMotion(Event *event) const {
-        const auto delta = event->position - motionOrigin;
-        return motionDevice && motionDevice == event->device && event->timestamp >= motionTime
-            && event->timestamp - motionTime <= 220ms && QPointF::dotProduct(delta, delta) <= 64;
+    void watchHold(InputDevice *device) {
+        // KWin 6.8 omits the device from the filtered hold event. Its own
+        // input handler runs first on this signal. Pair only the hold that
+        // the filter consumed with its source, never an unrelated mouse.
+        connect(device, &InputDevice::holdGestureBegin, this,
+                [this](int fingers, Time time, InputDevice *source) {
+            if (fingers == 1 && pendingHold == time) {
+                slide = {source, restingPointer, time, time, 0, true};
+                pendingHold = Time(-1);
+            }
+        });
     }
 
 public:
@@ -285,7 +323,7 @@ public:
 
     bool keyboardKey(KeyboardKeyEvent *e) override {
         if (!unlocked()) return false;
-        motionDevice.clear();
+        slide = {};
         if (e->state == KeyboardKeyState::Released && keys.remove(e->nativeScanCode)) return true;
         if (keys.contains(e->nativeScanCode)) return true;
         if (keys.isEmpty() && !wake()) return false;
@@ -298,20 +336,19 @@ public:
     bool pointerMotion(PointerMotionEvent *e) override {
         if (e->warp || !unlocked()) return false;
         if (!buttons.isEmpty()) return true;
-        if (motionDevice && !followsMotion(e)) motionDevice.clear();
-        if (!playing) return false;
-        if (!cancelling) {
-            motionDevice = e->device;
-            motionOrigin = e->position - e->delta;
-            motionTime = e->timestamp;
+        if (playing && !cancelling) {
+            // The nested Wayland backend provides absolute positions with
+            // zero delta. Libinput may coalesce a whole initial slide.
+            const auto origin = e->delta.isNull() ? restingPointer : e->position - e->delta;
+            slide = {e->device, origin, e->timestamp, e->timestamp};
         }
+        if (slide.device) slide.move(e);
         return wake();
     }
     bool pointerButton(PointerButtonEvent *e) override {
         if (!unlocked()) return false;
         if (e->state == PointerButtonState::Released && buttons.remove(e->nativeButton)) return true;
-        const bool continuation = followsMotion(e);
-        motionDevice.clear();
+        const bool continuation = slide.complete(e->device, e->timestamp);
         if (!wake() && !continuation && buttons.isEmpty()) return false;
         if (e->state == PointerButtonState::Pressed) {
             if (binding.guest) qWarning() << "Ridgeline wake press"
@@ -322,8 +359,7 @@ public:
     }
     bool pointerAxis(PointerAxisEvent *e) override {
         if (!unlocked()) return false;
-        const bool continuation = followsMotion(e);
-        motionDevice.clear();
+        const bool continuation = slide.complete(e->device, e->timestamp);
         if (!wake() && !continuation && !scrollTail.isActive()) return false;
         scrollTail.start(180);
         return true;
@@ -338,7 +374,25 @@ public:
     bool touchCancel() override { return !std::exchange(touches, {}).isEmpty(); }
     bool swipeGestureBegin(PointerSwipeGestureBeginEvent *) override { return wake(); }
     bool pinchGestureBegin(PointerPinchGestureBeginEvent *) override { return wake(); }
-    bool holdGestureBegin(PointerHoldGestureBeginEvent *) override { return wake(); }
+    bool holdGestureBegin(PointerHoldGestureBeginEvent *e) override {
+        slide = {};
+        if (!wake()) return false;
+        if (e->fingerCount == 1) pendingHold = e->time;
+        return true;
+    }
+    bool holdGestureCancelled(PointerHoldGestureCancelEvent *e) override {
+        // A hold cancelled into travel or a physical press is still one
+        // contact. A normal hold end means the finger was lifted.
+        if (!slide.holding || !unlocked()) return false;
+        slide.holding = false;
+        slide.start = slide.latest = e->time;
+        return true;
+    }
+    bool holdGestureEnd(PointerHoldGestureEndEvent *) override {
+        if (!slide.holding || !unlocked()) return false;
+        slide = {};
+        return true;
+    }
 };
 
 class Factory final : public PluginFactory {

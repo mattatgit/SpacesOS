@@ -16,7 +16,11 @@ Move the pointer, click, scroll or press a key to return to the previous app. Th
 
 KWin can report a display refresh even when it retains the panel. Each refresh stops playback and invalidates pending F11 frames. The [shared Home check](homebinding.h) retains approval only for the original logical output and backend, connector, nonempty output ID, geometry, native mode size, transform, 150% scale and sole Home desktop. A change or loss of identity revokes approval for that login. Nothing rebinds by name. Power, session and lock checks still apply on every use. The existing Home guard can lock on a refresh. Unlocking does not launch a queued Preview. The compositor compares its interruption time with the time the Preview request was issued, before either socket queue.
 
-A physical click can start as tiny pointer travel. For up to 220 ms and eight logical pixels, a press or scroll from the same device can complete that wake gesture even if the player has exited. A consumed press owns its release even after that interval. A key, larger movement or the first press ends the association. Lock and session transitions clear it. Password input stays with KScreenLocker.
+### Sliding into a click
+
+The contact that wakes Ridgeline can begin with one finger resting on the trackpad. KWin can cancel that hold into motion or a click after the player has already gone. A normal finger lift ends the hold. A cancelled hold can continue on its original device.
+
+For a short slide, the compositor measures the whole path, including the first relative movement. It joins successive movements at most 110 ms apart, up to 32 logical pixels and 500 ms overall. Only the first press or scroll from that device within 220 ms of the last movement can finish the gesture. A consumed press owns its release. A pause, longer travel, a different device or a key breaks the association. These limits are provisional. No global input delay is applied. Lock and session changes clear the gesture.
 
 ## Isolated reproduction
 
@@ -38,6 +42,15 @@ done
 The guest alone can shorten idle for repeated input tests, hold the four-second reference frames or request a 94-second benchmark. The deadline check uses the production timers. To inspect the lock transition, set `SPACES_RECORD_UI=1` on the isolated `--saver-lock` check and use a fresh evidence directory.
 
 The headless sleep check simulates sleep notifications and repeats the unchanged output configuration four times behind the native lock. Check the guest trace for both plugins reporting the same panel and Home. The caret check parks over line one of a temporary Notes document with the caret on line two. Check for stationary, before-exit and after-exit presses. For each, the first edit must stay on line two and the next deliberate click must allow an edit on line one. The [F11 checks](SCREENSHOTS.md) interrupt an actual pending encode.
+
+The nested Wayland seat normally supplies absolute positions with zero delta. To check relative trackpad movement, use this separate test build. Its adapter feeds fixed gestures through the private KWin input device and confirms whether the child was still running when the press arrived. The adapter is excluded from the login build.
+
+```sh
+probe=$(nix build --impure --no-link --print-out-paths --expr 'import ./tests/kwin-wake { spaces = builtins.getFlake ("path:" + toString ./.); }')
+"$probe/libexec/check-kwin-login" --saver-caret "$(mktemp -d)/relative"
+```
+
+The [cases](../../tests/kwin-wake/gestures.py) exercise an initial delta, continuous slides either side of the old eight-pixel and 220 ms limits, hold cancellation before motion, a normal lift, a pause, retargeting and a path that doubles back. The first edit in Notes identifies where the press landed. A subsequent deliberate click must always allow an edit on line one.
 
 Continue through guest password entry on an x86_64 Linux KVM builder with the separate VM test.
 
