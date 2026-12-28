@@ -1,0 +1,18 @@
+KScreenLocker 6.8.4 handles Escape release before the theme sees it.
+Allow only the Spaces card to consume Escape without powering down.
+Keep built-in fallback behaviour and idle power management intact.
+
+--- a/greeter/greeterapp.cpp
++++ b/greeter/greeterapp.cpp
+@@ -545,6 +545,11 @@
+         if (ke->key() != Qt::Key_Escape) {
+             return false; // irrelevant
+         } else if (!m_testing) { // don't turn screen off in testing mode.
++            for (const auto view : std::as_const(m_views)) {
++                if (view->rootObject() && view->rootObject()->property("spacesEscapeToCard").toBool()) {
++                    return false;
++                }
++            }
+             auto dpms = new KScreen::Dpms(this);
+             if (dpms->isSupported()) {
+                 connect(dpms, &KScreen::Dpms::hasPendingChangesChanged, this, [dpms](bool hasPendingChanges) {

@@ -1,0 +1,18 @@
+KScreenLocker 6.8.4 emits promptForSecretChanged once with hadPrompt=false
+while resetting the authenticator. The built-in screen can already be
+connected on manual lock. Ignore this reset, retaining the synchronous
+reply to the actual prompt (armed by prompt-before-notify.patch).
+
+--- a/greeter/fallbacktheme/Greeter.qml
++++ b/greeter/fallbacktheme/Greeter.qml
+@@ -148,7 +148,9 @@
+             root.notification = Qt.binding(() => authenticator.errorMessage);
+         }
+         function onPromptForSecretChanged() {
+-            authenticator.respond(password.text);
++            if (authenticator.hadPrompt && !authenticator.busy) {
++                authenticator.respond(password.text);
++            }
+         }
+         function onSucceeded() {
+             root.authSucceeded = true
