@@ -12,6 +12,12 @@ Move the pointer, click, scroll or press a key to return to the previous app. Th
 - The compositor tracks one child by process identity, excludes its window from switching and hides the shell and pointer while it covers the panel. A wake filter runs before Home capture and app dispatch. It consumes the matching releases and a scroll tail. Focus returns only to a surviving window on the original desktop. Lock, loss of the session, power-off, output change and logout interrupt playback without waiting for the player. KScreenLocker owns concealment and password entry throughout lock and resume.
 - A missing binary, launch failure, unavailable driver, early exit or six-second mapping timeout leaves the usual lock path intact. Automated activation waits for another idle cycle. Manual preview remains available. Choose Off to roll back the preference. The plugin and player are confined to the KWin login package.
 
+### Returning from sleep
+
+KWin can report a display refresh even when it retains the panel. Each refresh stops playback and invalidates pending F11 frames. The [shared Home check](homebinding.h) retains approval only for the original logical output and backend, connector, nonempty output ID, geometry, native mode size, transform, 150% scale and sole Home desktop. A change or loss of identity revokes approval for that login. Nothing rebinds by name. Power, session and lock checks still apply on every use. The existing Home guard can lock on a refresh. Unlocking does not launch a queued Preview. The compositor compares its interruption time with the time the Preview request was issued, before either socket queue.
+
+A physical click can start as tiny pointer travel. For up to 220 ms and eight logical pixels, a press or scroll from the same device can complete that wake gesture even if the player has exited. A consumed press owns its release even after that interval. A key, larger movement or the first press ends the association. Lock and session transitions clear it. Password input stays with KScreenLocker.
+
 ## Isolated reproduction
 
 Use a machine with the GPU and Wayland test prerequisites from [the login guide](LOGIN.md). The checks create a disposable Home, private session bus and headless Wayland parent. They never authenticate, request host suspend or use the installed display. Keep their output private. Allow at least five minutes each for the clock and performance checks.
@@ -21,14 +27,25 @@ set -eu
 umask 077
 login=$(nix build --no-link --print-out-paths .#kwin-login)
 checks=$(mktemp -d)
-for mode in saver saver-activity saver-frames saver-speed saver-power saver-output \
-            saver-sleep saver-failure saver-lock saver-deadline saver-logout
+for mode in saver saver-activity saver-caret saver-frames saver-speed saver-power \
+            saver-output saver-geometry saver-home saver-refresh saver-sleep \
+            saver-failure saver-lock saver-deadline saver-logout capture-refresh
 do
     "$login/libexec/check-kwin-login" "--$mode" "$checks/$mode"
 done
 ```
 
 The guest alone can shorten idle for repeated input tests, hold the four-second reference frames or request a 94-second benchmark. The deadline check uses the production timers. To inspect the lock transition, set `SPACES_RECORD_UI=1` on the isolated `--saver-lock` check and use a fresh evidence directory.
+
+The headless sleep check simulates sleep notifications and repeats the unchanged output configuration four times behind the native lock. Check the guest trace for both plugins reporting the same panel and Home. The caret check parks over line one of a temporary Notes document with the caret on line two. Check for stationary, before-exit and after-exit presses. For each, the first edit must stay on line two and the next deliberate click must allow an edit on line one. The [F11 checks](SCREENSHOTS.md) interrupt an actual pending encode.
+
+Continue through guest password entry on an x86_64 Linux KVM builder with the separate VM test.
+
+```sh
+nix build --no-link -L --impure --expr 'import ./tests/kwin-lock { resume = true; spaces = builtins.getFlake ("path:" + toString ./.); }'
+```
+
+The VM has its own one-use account, graphics device and keyboard. Two VM-only plugin builds recognise its virtual connector in place of the internal panel. The installed login has no such exception. The test uses simulated sleep notifications, the packaged KWin and KScreenLocker, guest password authentication and the normal two-minute delay. It also changes the scale to 125% and back to 150% while locked. Both Preview and F11 must still refuse after a second unlock. This does not suspend the Framework or verify its physical panel or trackpad.
 
 ## Review measurements
 
@@ -49,6 +66,6 @@ The longest individual Range interval was 3.44 ms above the standalone run. No s
 No additional host service or PAM change is required. After the usual pinned KWin build is approved for a supervised trial, check one interaction at a time.
 
 1. Confirm Off on a fresh profile. Preview each study and inspect the edges, chrome and pointer on the internal panel.
-2. Start with a document focused. Try physical touchpad movement, a click, scrolling and F11 on separate idle cycles. Check the document and screenshot folder after each dismissal.
-3. Leave one cycle untouched until password lock, then check actual authentication and focus on return. Repeat with manual lock, panel blanking, lid sleep and resume. Watch for any desktop frame before authentication.
+2. Put the caret on line two and park over line one. Dismiss with a stationary click, then repeat with tiny motion and a press. Type one letter after each wake, then click line one deliberately and type again. Try scrolling and F11 on separate cycles. Check for unintended edits and screenshots.
+3. Leave one cycle untouched until password lock, then check authentication and focus on return. Repeat with manual lock, blanking, lid sleep and resume. Watch for any desktop frame before authentication. After unlocking, preview Drift, dismiss it and wait for a new idle cycle. F11 must wake without a file. A second F11 must create exactly one image.
 4. Confirm the selection after a fresh login. Return to Off and verify normal lock. Keep the existing recovery and fallback logins available.

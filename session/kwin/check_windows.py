@@ -9,7 +9,10 @@ import session_action
 
 def query(v, expression):
     s = v.s
-    assert Path.home().name.startswith("spaces-login-check-")
+    assert Path.home().name.startswith("spaces-login-check-") or (
+        Path.home() == Path("/home/locktest")
+        and Path("/etc/spaces-lock-test").read_text().strip() == "disposable guest"
+    )
     result = []
 
     def report(bus, sender, path, interface, method, args, invocation):
