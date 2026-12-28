@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import ".."
+import "../DockProfiles.js" as Profiles
 
 Item {
     width: 928
@@ -422,6 +423,55 @@ Item {
             }
         }
 
+        function test_sharedToolsProfiles() {
+            state.continuousDock = true;
+            const sample = Array.from({length: 8}, (_, i) =>
+                ({id: String(i), name: String(i), icon: Qt.resolvedUrl("../assets/tools.png")}));
+            for (const h of [56, 64, 72, 80]) {
+                state.reducedMotion = true;
+                state.toolsOpen = false;
+                state.setProfile(h);
+                const p = Profiles.atHeight(h);
+                state.applications = sample.slice(0, 5);
+                const bin = findChild(view, "bin-artwork");
+                const left = findChild(view, "main-divider-0");
+                const right = findChild(view, "main-divider-1");
+                state.toolsOpen = true;
+                compare(view.toolsMix, 1);
+                const tools = view.currentDock;
+                compare(view.glassTarget.width, p.width);
+                compare(tools.row.icons, p.icons);
+                compare(tools.row.dividers, p.dividers);
+                for (const n of [0, 1, 3, 6, 8]) {
+                    state.applications = sample.slice(0, n);
+                    compare(tools.row.icons[0], p.icons[0]);
+                    compare(tools.width - tools.row.icons[n+1][0], p.width - p.icons[6][0]);
+                    compare(left.centerX, p.dividers[0]);
+                    compare(tools.width - right.centerX, p.width - p.dividers[1]);
+                    compare(findChild(view, "bin-artwork"), bin);
+                }
+            }
+        }
+
+        function test_toolsReversal() {
+            state.applications = Array.from({length: 5}, (_, i) =>
+                ({id: String(i), name: String(i), icon: Qt.resolvedUrl("../assets/tools.png")}));
+            state.continuousDock = true;
+            const main = view.currentDock;
+            state.toolsOpen = true;
+            const tools = view.currentDock;
+            tryVerify(() => view.toolsMix > 0 && view.toolsMix < 1);
+            compare(main.opacity + tools.opacity, 1);
+            compare(view.glassTarget.width, 424);
+            const progress = view.toolsMix;
+            state.toolsOpen = false;
+            compare(view.toolsMix, progress);
+            state.applications = state.applications.slice(0, 2);
+            compare(view.glassTarget.width, 424);
+            tryCompare(view, "toolsMix", 0);
+            compare(view.glassTarget.width, 424);
+        }
+
         function test_emptyTools_data() { return test_profiles_data(); }
         function test_emptyTools(profile) {
             state.setProfile(profile.height);
@@ -502,7 +552,7 @@ Item {
         function test_profiles(profile) {
             const dock = findChild(view, "mainDock");
             const bot = findChild(dock, "bot-artwork");
-            const bin = findChild(dock, "bin-artwork");
+            const bin = findChild(view, "bin-artwork");
             const bottom = dock.y + dock.height;
             verify(state.setProfile(profile.height));
             compare(dock.width, profile.width);
@@ -538,8 +588,8 @@ Item {
         function test_pointerAndBin() {
             const dock = findChild(view, "mainDock");
             const bin = findChild(dock, "bin");
-            const full = findChild(bin, "bin-artwork");
-            const empty = findChild(bin, "bin-empty-artwork");
+            const full = findChild(view, "bin-artwork");
+            const empty = findChild(view, "bin-empty-artwork");
             const position = bin.mapToItem(view, 0, 0);
             mouseMove(bin, bin.width / 2, bin.height / 2);
             tryVerify(() => findChild(dock, "tooltip-bin") !== null, 1000);
@@ -605,7 +655,7 @@ Item {
             tryCompare(artwork, "y", 12);
             mouseClick(returnArea);
             verify(!state.spacesOpen);
-            verify(findChild(main, "bin-empty-artwork").visible);
+            verify(findChild(view, "bin-empty-artwork").visible);
         }
 
         function test_resizeFromDividers_data() {
@@ -621,7 +671,7 @@ Item {
             state.spacesOpen = data.spaces;
             const dock = view.currentDock;
             const bottom = dock.y + dock.height;
-            const handle = findChild(dock, data.name);
+            const handle = findChild(view, data.name);
             const start = handle.mapToItem(view, handle.width / 2, handle.height / 2);
             mousePress(view, start.x, start.y);
             mouseMove(view, start.x, start.y - 8);

@@ -183,6 +183,13 @@ Rectangle {
         readonly property var profile: Profiles.atHeight(manager.desktop.profile)
         tint: profile.tint; outline: profile.outline; shadowColor: profile.shadow
     }
+    DockEnds {
+        anchors.fill: targetDock
+        visible: targetDock.visible
+        dockState: manager.desktop
+        binHovered: false
+        inset: targetDock.row.inset
+    }
     ToolsDock {
         id: targetDock
         visible: editing && manager.apps

@@ -1,5 +1,6 @@
 import QtQuick
 import "MotionAssets.js" as MotionAssets
+import "DockProfiles.js" as Profiles
 
 Item {
     id: dock
@@ -15,9 +16,7 @@ Item {
         NumberAnimation { duration: 175; easing.type: Easing.InOutSine }
     }
     property real materialWidth: width
-    function shift(center: real): real {
-        return width > 0 ? (center / width - 0.5) * (materialWidth - width) : 0;
-    }
+    readonly property bool binHovered: buttons.count === items.length && !!buttons.itemAt(6)?.hovered
     required property var profile
     readonly property var items: [
         { id: "bot", label: "Arlo" },
@@ -82,21 +81,6 @@ Item {
     }
 
     Repeater {
-        model: 2
-
-        DockDivider {
-            id: divider
-            artOffset: dock.shift(divider.centerX)
-            required property int index
-            objectName: "main-divider-" + index
-            opacity: index === 0 ? 1 : dock.otherOpacity
-            dockState: dock.dockState
-            centerX: dock.profile.dividers[index]
-            source: "assets/" + dock.profile.divider
-        }
-    }
-
-    Repeater {
         id: buttons
         model: dock.items
 
@@ -112,17 +96,9 @@ Item {
             readonly property var motion: player.item
             readonly property bool isBin: modelData.id === "bin"
 
-            // Divide inter-icon gaps evenly, reserving each divider's drag target.
-            readonly property var nextBox: dock.profile.icons[index + 1]
-            readonly property var previousBox: dock.profile.icons[index - 1]
-            readonly property real end: !nextBox ? dock.width
-                : index === 0 ? dock.profile.dividers[0] - 6
-                : index === dock.items.length - 2 ? dock.profile.dividers[1] - 6
-                : Math.round((box[0] + box[2] + nextBox[0]) / 2)
-            x: !previousBox ? 0 : index === 1 ? dock.profile.dividers[0] + 6
-                : index === dock.items.length - 1 ? dock.profile.dividers[1] + 6
-                : Math.round((previousBox[0] + previousBox[2] + box[0]) / 2)
-            width: end - x
+            readonly property var bounds: Profiles.bounds(dock.profile, index)
+            x: bounds[0]
+            width: bounds[1] - x
             height: dock.height
             objectName: modelData.id
             opacity: index === 0 ? 1 : dock.otherOpacity
@@ -164,17 +140,17 @@ Item {
             background: Item { visible: false }
 
             contentItem: Item {
-                transform: Translate { x: dock.shift(button.x + button.width / 2) }
+                transform: Translate { x: Profiles.shift(dock.profile, button.index, dock.materialWidth) }
                 Image {
                     id: artwork
-                    objectName: button.objectName + "-artwork"
+                    objectName: button.isBin ? "" : button.objectName + "-artwork"
                     x: button.box[0] - button.x
                     y: button.box[1]
                     width: button.box[2]
                     height: width
                     fillMode: Image.PreserveAspectFit
-                    source: "assets/" + (button.isBin ? "bin-full" : button.modelData.id) + ".png"
-                    visible: (!button.isBin || dock.dockState.binFull) && !player.item?.available
+                    source: button.isBin ? "" : "assets/" + button.modelData.id + ".png"
+                    visible: !button.isBin && !player.item?.available
                     scale: button.hovered && !player.active ? 0.96 : 1
                     mipmap: true
                     Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.InOutQuad } }
@@ -202,17 +178,6 @@ Item {
                             function onEntered(spaceId: string): void { animation.cancel(); }
                         }
                     }
-                }
-
-                // Keep both Bin textures ready and switch visibility in the same slot.
-                Image {
-                    objectName: button.isBin ? "bin-empty-artwork" : ""
-                    anchors.fill: artwork
-                    source: button.isBin ? "assets/bin-empty.png" : ""
-                    visible: button.isBin && !dock.dockState.binFull
-                    fillMode: Image.PreserveAspectFit
-                    scale: artwork.scale
-                    mipmap: true
                 }
             }
         }

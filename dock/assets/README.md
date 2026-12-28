@@ -1,6 +1,6 @@
 # Dock artwork
 
-The images in this directory are individual Figma exports approved for the public SpacesOS prototype. The original alpha channels, padding, and image proportions are retained.
+The images in this directory are approved for the public SpacesOS prototype. The Tools 02 masters include optical placement in their transparent canvas.
 
 | Asset | Figma node or source |
 | --- | --- |
@@ -10,7 +10,7 @@ The images in this directory are individual Figma exports approved for the publi
 | `tools.png` | `4299:127436`, used by dock layer `4299:127381` |
 | `files.png` | `4299:127361` |
 | `settings.png` | `4299:127435`, used by dock layer `4299:127383` |
-| `bin-full.png` | `4299:127363` |
+| `bin-full.png`, `manager/apps.png`, `notes.png`, `wormhole.png` | Approved Tools 02 full Bin, Apps grid, notebook and plane (#100) |
 | `bin-empty.png` | `4299:127364` |
 | `divider.svg`, `divider-compact.svg` | `4299:127378`, `4299:127406` |
 | `space-1.png` through `space-6.png` | Thumbnail source layers in Space variants under `2515:8503` |

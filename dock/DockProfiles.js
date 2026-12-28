@@ -56,3 +56,68 @@ function atHeight(height) {
         dividers: standard.dividers.map((value, index) => interpolate(value, large.dividers[index]))
     });
 }
+
+// The first and last slots belong to the tray. Extend only the middle,
+// retaining the compact profile's deliberately unequal optical offsets.
+function rowWidth(profile, count) {
+    if (!Number.isInteger(count)) {
+        const lower = Math.floor(count);
+        const start = rowWidth(profile, lower);
+        return start + (rowWidth(profile, lower + 1) - start) * (count - lower);
+    }
+    const boxes = profile.icons;
+    const last = boxes[5];
+    const pitch = (last[0] - boxes[2][0]) / 3;
+    if (count > 5) return profile.width + (count - 5) * pitch;
+    const edge = count ? boxes[count][0] + boxes[count][2] : boxes[1][0];
+    return profile.width - (last[0] + last[2] - edge);
+}
+
+function row(profile, count, width) {
+    const natural = rowWidth(profile, count);
+    const boxes = profile.icons;
+    const naturalSpan = natural - profile.width + profile.dividers[1] - profile.dividers[0] - 12;
+    // In the narrowest supported viewport reclaim end padding before
+    // compressing any hit target below 24 px. Keep both handles 12 px wide.
+    const reclaim = Math.max(0, (24 * count - naturalSpan + natural - width) / 2);
+    const inset = Math.min(reclaim, boxes[0][0] - 2);
+    const right = width - (profile.width - profile.dividers[1]) + inset;
+    const left = profile.dividers[0] - inset;
+    const span = Math.max(1, right - left - 12);
+    const ratio = span / Math.max(1, naturalSpan);
+    const pitch = (boxes[5][0] - boxes[2][0]) / 3;
+    const icons = [[boxes[0][0] - inset, boxes[0][1], boxes[0][2]]];
+    for (let i = 1; i <= count; ++i) {
+        const box = boxes[Math.min(i, 5)];
+        const x = box[0] + Math.max(0, i - 5) * pitch;
+        // Compress only when the available screen cannot fit the whole row.
+        const size = Math.min(box[2], span / count);
+        const center = ratio < 1 ? left + 6 + (i - 0.5) * span / count
+            : left + 6 + (x + box[2] / 2 - profile.dividers[0] - 6) * ratio;
+        icons.push([center - size / 2, box[1] + (box[2] - size) / 2, size]);
+    }
+    const bin = boxes[6];
+    icons.push([width - (profile.width - bin[0]) + inset, bin[1], bin[2]]);
+    return {width, icons, dividers:[left, right], inset};
+}
+
+// Split the inter-icon gaps, reserving a 12 px drag handle at each divider.
+function bounds(profile, index) {
+    const boxes = profile.icons;
+    const last = boxes.length - 1;
+    const split = i => Math.round((boxes[i][0] + boxes[i][2] + boxes[i + 1][0]) / 2);
+    const left = index === 0 ? 0 : index === 1 && index !== last ? profile.dividers[0] + 6
+        : index === last ? profile.dividers[1] + 6 : split(index - 1);
+    const right = index === last ? profile.width : index === 0 ? profile.dividers[0] - 6
+        : index === last - 1 ? profile.dividers[1] - 6 : split(index);
+    return [left, right];
+}
+
+function shift(row, index, width) {
+    const delta = width - row.width;
+    if (index === 0) return -delta / 2;
+    if (index === row.icons.length - 1) return delta / 2;
+    const box = row.icons[index];
+    if (!box) return 0; // Delegate leaving the model.
+    return ((box[0] + box[2] / 2 - row.dividers[0]) / Math.max(1, row.dividers[1] - row.dividers[0]) - 0.5) * delta;
+}

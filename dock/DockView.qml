@@ -22,6 +22,13 @@ Item {
     // Incoming and outgoing rows share one glass surface. Only pixels move.
     // Button geometry and the bottom return band stay fixed throughout.
     property real toolsMix: dockState.toolsOpen ? 1 : 0
+    // A window can add or remove a temporary entry during a reversal.
+    // Animate count independently so a resize still follows the divider.
+    property real presentedCount: tools.slots
+    Behavior on presentedCount {
+        enabled: view.animateLevels && view.toolsMix > 0 && !tools.editing
+        NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+    }
     property real spacesMix: dockState.spacesOpen ? 1 : 0
     readonly property real mainMix: Math.max(0, 1 - toolsMix - spacesMix)
     readonly property bool changing: toolsMotion.running || spacesMotion.running
@@ -249,7 +256,7 @@ Item {
         anchors.bottomMargin: view.edgeInset
         visible: enabled || opacity > 0
         enabled: !view.dockState.arloOpen && !view.dockState.subDockOpen
-        opacity: view.strength(view.mainMix)
+        opacity: view.spacesMix > 0 ? view.strength(view.mainMix) : view.mainMix
     }
 
     SpacesDock {
@@ -272,14 +279,30 @@ Item {
         materialWidth: view.changing ? glass.width : width
         dockState: view.dockState
         tooltipFont: view.tooltipFont
-        returnHovered: !editing && returnArea.containsMouse
-        width: Math.min(implicitWidth, parent.width - 16)
+        returnHovered: enabled && !editing && returnArea.containsMouse
+        width: Math.min(DockProfiles.rowWidth(view.profile, view.presentedCount), parent.width - 16)
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: view.edgeInset
         enabled: view.dockState.toolsOpen
         visible: enabled || opacity > 0
-        opacity: view.strength(view.toolsMix)
+        opacity: view.spacesMix > 0 ? view.strength(view.toolsMix) : view.toolsMix
+    }
+
+    DockEnds {
+        dockState: view.dockState
+        width: view.dockState.arloOpen ? main.width : glass.width
+        height: main.height
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: main.bottom
+        visible: opacity > 0
+        enabled: !view.dockState.spacesOpen && !view.dockState.arloOpen
+        opacity: view.strength(1 - view.spacesMix)
+        trailingOpacity: main.otherOpacity
+        inset: tools.row.inset * view.toolsMix
+        binHovered: tools.enabled ? tools.binHovered : main.binHovered
+        lifted: tools.returnHovered
+        removing: tools.removing
     }
 
     // Consume any secondary press while the old row is dominant. The explicit
