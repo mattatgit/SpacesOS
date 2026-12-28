@@ -26,6 +26,10 @@ class Study:
         self.s = view.s
         self.options = {}
         self.logout_fd = None
+        if MODE.startswith("--lock-wake-"):
+            import check_lock_wake
+
+            self.wake = check_lock_wake.Probe(self)
         if MODE == "--lock-missing":
             # Same package metadata, no artwork. Confined to the test Home.
             data, rest = os.environ["SPACES_LOCK_DATA"].split(":", 1)
@@ -644,6 +648,8 @@ class Study:
 
     def exercise(self):
         assert self.command() == "off"
+        if MODE.startswith("--lock-wake-"):
+            return self.wake.exercise(MODE.removeprefix("--lock-wake-"))
         if MODE.startswith("--lock-"):
             return self.lock_card()
         if MODE == "--saver":
