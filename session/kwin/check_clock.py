@@ -283,6 +283,7 @@ class Study:
         notes.place(app, 314, 179)
         self.expect(covered=True, tick=False, title="Notes")
         v.capture("covered")
+        self.check_opacity(app)
         query(
             v,
             f"const w=clients.find(w=>w.pid==={app.pid}); w.fullScreen=true; return true;",
@@ -306,3 +307,25 @@ class Study:
         v.key("Return")
         self.expect(shown=True, tick=True, slot=[2, 1])
         print("PASS keyboard removal and re-add at previous cell", flush=True)
+
+    def check_opacity(self, app):
+        v = self.v
+        held = self.expect(covered=True, tick=False)["now"]
+        time.sleep(1.2)
+        assert v.state()["now"] == held
+        for opacity in (0.5, 0.01, 1):
+            query(
+                v,
+                f"const w=clients.find(w=>w.pid==={app.pid}); w.opacity={opacity}; return w.opacity;",
+            )
+            state = self.expect(covered=opacity == 1, tick=opacity != 1)
+            if opacity != 1:
+                assert abs(state["now"] / 1000 - time.time()) < 1.5
+                if opacity == 0.5:
+                    assert state["now"] != held
+                    v.capture("translucent")
+                v.wait(lambda: v.state()["now"] != state["now"], 2.5)
+        print(
+            "PASS opaque pause, immediate live resume at 50%, ticks at 1%, opaque pause",
+            flush=True,
+        )

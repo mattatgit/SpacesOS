@@ -14,7 +14,9 @@ function reportCover() {
         && w.layer === 1 && w.height > 1);
     widgetsPresent = tiles.length > 0;
     const next = widgetsPresent && tiles.every(t => t.opacity === 0 || windows.some(w =>
-        w.normalWindow && !w.deleted && !w.hidden && !w.minimized && w.opacity > 0 && w.layer > t.layer
+        // An opacity animation or a translucent client can leave the face
+        // readable. Unknown opacity must also keep it running.
+        w.normalWindow && !w.deleted && !w.hidden && !w.minimized && w.opacity === 1 && w.layer > t.layer
         && (w.fullScreen || !w.skipTaskbar) && w.pid !== t.pid
         && (!w.desktops.length || w.desktops.includes(workspace.currentDesktop))
         && (!w.activities.length || w.activities.includes(workspace.currentActivity))

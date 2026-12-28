@@ -142,6 +142,12 @@ ShellRoot {
             radius: homeClock.corner
             color: "#20ffffff"
             border.color: "#90ffffff"
+            Rectangle {
+                anchors.fill: parent; anchors.margins: -1
+                radius: parent.radius + 1
+                color: "transparent"
+                border.color: "#38000000"
+            }
         }
         Rectangle {
             anchors.fill: parent
