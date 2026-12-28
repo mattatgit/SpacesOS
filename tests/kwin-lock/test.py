@@ -2,6 +2,7 @@
 # ruff: noqa: F821  (machine is supplied by the NixOS driver)
 
 from concurrent.futures import ThreadPoolExecutor
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event, Lock
@@ -79,6 +80,7 @@ def watch_return() -> None:
     # Require PAM success *before* starting any capture allowed to show ink.
     count = 0
     stationary = None
+    feedback = False
     last = time.monotonic()
     gap = 0.0
     with TemporaryDirectory() as temp:
@@ -103,11 +105,30 @@ def watch_return() -> None:
                     if stationary is None:
                         stationary = crop
                     assert stationary == crop, "Reduced motion card moved"
+                if manual and checking.is_set():
+                    # Look only at the static name, top edge of the field and
+                    # space below the card, never at the entered characters.
+                    name = frame.crop((886, 636, 1034, 672)).tobytes()
+                    edge = frame.getpixel((960, 696))
+                    assert isinstance(edge, tuple)
+                    assert edge[0] - edge[1] < 32, "Red rejection outline"
+                    assert max(frame.crop((861, 799, 1059, 828)).tobytes()) < 175, (
+                        "Unexpected caption below card"
+                    )
+                    if mode == "primary-reduced-retry":
+                        changed = min(edge) > 85
+                    else:
+                        changed = name != resting
+                    if changed and not feedback:
+                        feedback = True
+                        frame.save(Path(os.environ["out"]) / (mode + "-feedback.png"))
                 # Away from the prompt, only the dimmed artwork or a dark
                 # compositor handover should be visible. A bright stock
                 # wallpaper must not appear even briefly in these samples.
                 for x in (0.1, 0.9):
-                    pixel = frame.getpixel((int(frame.width * x), int(frame.height * 0.6)))
+                    pixel = frame.getpixel(
+                        (int(frame.width * x), int(frame.height * 0.6))
+                    )
                     assert isinstance(pixel, tuple)
                     assert max(pixel) < 140, "Unexpected light lock background"
             started.set()
@@ -125,6 +146,8 @@ def watch_return() -> None:
                 if ready:
                     visible.set()
             stop.wait(0.02)
+    if manual and mode.startswith("primary-") and mode.endswith("-retry"):
+        assert feedback, "No rejection feedback sampled"
     print(mode, "locked samples", count, "max interval (ms)", round(gap * 1000))
     assert count > 10 and gap < 1, "Lock sampling stalled"
 
@@ -180,6 +203,7 @@ for mode in (
     print("Testing", mode)
     guest_log = f"{home}/{mode}.log"
     started, visible, submitted, stop = Event(), Event(), Event(), Event()
+    checking = Event()
     before = rejections()
     try:
         wait_stage("ready")
@@ -207,6 +231,7 @@ for mode in (
                         )
                         assert isinstance(rgb, tuple)
                         red, green, blue = rgb
+                        resting = lock_frame.crop((886, 636, 1034, 672)).tobytes()
                         # The arch is neutral, the coast has a warm cliff.
                         assert (red - blue > 12) == mode.endswith("retry")
                     # The sampler and send_key share this same QEMU monitor.
@@ -224,6 +249,8 @@ for mode in (
                         f"grep -aqF 'falling back to built-in locker' {guest_log}"
                     )
                 if not mode.endswith("-first"):
+                    if mode.startswith("primary-"):
+                        checking.set()
                     key("a")
                     key("ret")
                     if mode == "reproduce":
@@ -236,6 +263,18 @@ for mode in (
                         if mode.startswith("primary-"):
                             with monitor:
                                 machine.screenshot(mode + "-rejected")
+                            checking.clear()
+                            if manual:
+                                with TemporaryDirectory() as temp:
+                                    settled = capture(Path(temp) / "settled.ppm")
+                                assert (
+                                    settled.crop((886, 636, 1034, 672)).tobytes()
+                                    == resting
+                                )
+                                assert (
+                                    max(settled.crop((950, 696, 970, 697)).tobytes())
+                                    < 72
+                                )
                     machine.succeed(f"touch {home}/{mode}.wrong")
                     wait_stage("checked")
                     if not mode.startswith("primary-"):

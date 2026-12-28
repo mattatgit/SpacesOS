@@ -28,10 +28,12 @@ Item {
         clear();
     }
     function reject(): void {
-        if (!reduced) shake.restart();
-        feedback.Accessible.announce(feedback.text, Accessible.Assertive);
+        if (reduced) neutral.restart();
+        else shake.restart();
+        field.Accessible.announce(qsTr("Incorrect password"), Accessible.Assertive);
     }
 
+    Timer { id: neutral; interval: 450 }
     transform: Translate { id: offset }
     SequentialAnimation {
         id: shake
@@ -125,7 +127,7 @@ Item {
         id: box
         x: 15; y: 152; width: 216; height: 40; radius: 12
         color: "#1d1e1d"
-        border.color: card.rejected ? "#ee998a" : "#323232"
+        border.color: card.rejected && neutral.running ? "#858885" : "#323232"
         opacity: card.revealed ? 1 : 0
         Behavior on opacity {
             enabled: !card.reduced
@@ -146,15 +148,45 @@ Item {
             anchors.fill: parent
             leftPadding: 16; rightPadding: 16
             verticalAlignment: TextInput.AlignVCenter
-            font.family: card.family; font.pixelSize: 14
+            // Inter Tight's black circle advances 0.868 em. Keep its old
+            // pitch when reducing the mask from 14 to 11 logical pixels.
+            font.family: card.family; font.pixelSize: 11; font.letterSpacing: 2.6
+            passwordCharacter: "\u25cf"
             color: "white"; clip: true
             focus: true
             readOnly: card.blocked
             echoMode: TextInput.Password
             passwordMaskDelay: 0
+            // Keep the original 17 px insertion bar independent of dot size.
+            // Qt positions the delegate and supplies the system blink rate.
+            cursorDelegate: Item {
+                width: 1
+                visible: field.cursorVisible && !field.readOnly && field.selectionStart === field.selectionEnd
+                Rectangle {
+                    id: caret
+                    anchors.centerIn: parent
+                    anchors.verticalCenterOffset: 0.5
+                    width: 1; height: 17; color: field.color
+                }
+                Timer {
+                    id: blink
+                    interval: Application.styleHints.cursorFlashTime / 2
+                    repeat: true
+                    running: parent.visible && card.revealed && interval > 0
+                    onTriggered: caret.visible = !caret.visible
+                    onRunningChanged: caret.visible = true
+                }
+                Connections {
+                    target: field
+                    function onCursorPositionChanged() {
+                        caret.visible = true;
+                        if (blink.running) blink.restart();
+                    }
+                }
+            }
             inputMethodHints: Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
             Accessible.name: qsTr("Password")
-            Accessible.description: feedback.text
+            Accessible.description: card.caps ? feedback.text : ""
             onTextEdited: card.edited()
             onAccepted: card.accepted()
             Keys.onEscapePressed: card.dismissed()
@@ -164,13 +196,13 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         y: 216; width: feedback.implicitWidth + 24; height: 26; radius: 10
         color: "#171717"
-        visible: card.revealed && (card.rejected || card.caps)
+        visible: card.revealed && card.caps
         Text {
             id: feedback
             anchors.centerIn: parent
             font.family: card.family; font.pixelSize: 12; font.weight: Font.Medium
             color: "white"
-            text: [card.rejected ? qsTr("Incorrect password") : "", card.caps ? qsTr("Caps Lock") : ""].filter(Boolean).join("  ·  ")
+            text: qsTr("Caps Lock")
         }
     }
 }
