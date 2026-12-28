@@ -1,5 +1,6 @@
 """Tools review in check_login's disposable Home. No host Apps or pins."""
 
+import json
 import os
 from pathlib import Path
 import shutil
@@ -96,10 +97,76 @@ class Study:
                 desktop.toolsOpen = true;
                 desktop.yieldTools();
             }
+            function startTrace(): void {
+                const row = dock.currentDock;
+                const frames = [];
+                function sample() {
+                    const positions = {};
+                    const glass = dock.glassTarget;
+                    const centre = item => item.mapToItem(glass,item.width/2,0).x - glass.width/2;
+                    for (const b of row.children) {
+                        if (!(b instanceof DockButton) || !b.modelData.id) continue;
+                        const parts = b.contentItem.children;
+                        const art = parts.find(item => item.objectName.startsWith("tool-art-"));
+                        const mark = parts.find(item => item instanceof DockIndicator);
+                        positions[b.modelData.id] = [centre(art), mark.visible ? centre(mark) : null];
+                    }
+                    frames.push([row.pinCount, dock.toolsMix, row.width, positions]);
+                }
+                // Sample synchronously at each fixture change and on the GUI
+                // thread after each animation tick, before scene graph sync.
+                sample();
+                dock.Window.window.afterAnimating.connect(sample);
+                desktop.traceSample = sample;
+                desktop.traceEnd = () => {
+                    dock.Window.window.afterAnimating.disconnect(sample);
+                    sample();
+                    return JSON.stringify(frames);
+                };
+            }
+            function finishTrace(): string { return desktop.traceEnd(); }
+            function openApp(app: string): void { desktop.applicationRequested(app); }
+            function projectNote(mode: string): void {
+                // Replay the same window list in the disposable shell so the
+                // arrival or departure can coincide exactly with a reversal.
+                function update() {
+                    desktop.traceSample();
+                    const windows = desktop.loginWindowIds;
+                    const note = "org.spacesos.Notes";
+                    desktop.loginWindowIds = windows.includes(note)
+                        ? windows.filter(id => id !== note) : windows.concat([note]);
+                    desktop.traceSample();
+                }
+                if (mode === "level") {
+                    function turn() {
+                        if (dock.toolsMix > 0.55) return;
+                        dock.toolsMixChanged.disconnect(turn);
+                        desktop.toolsOpen = true;
+                        desktop.yieldTools();
+                        update();
+                    }
+                    dock.toolsMixChanged.connect(turn);
+                    desktop.toolsOpen = false;
+                } else if (mode === "interrupt") {
+                    const row = dock.currentDock;
+                    const start = row.width;
+                    function turnBack() {
+                        if (row.width < (start + dock.profile.width) / 2) return;
+                        row.widthChanged.disconnect(turnBack);
+                        Qt.callLater(update);
+                    }
+                    row.widthChanged.connect(turnBack);
+                    update();
+                } else update();
+            }
             function closeApp(app: string): void {
                 desktop.loginFocus.perform("quit", app, desktop.loginFocus.target(app));
             }
             function reduce(): void { desktop.reducedMotion = true; }
+            function restoreMotion(): void {
+                desktop.reducedMotion = false;
+                desktop.loginWindowIds = Qt.binding(() => desktop.loginFocus.windows.map(w => w.app));
+            }
             function changeBin(): void { desktop.binFull = !desktop.binFull; }
             function inspectStudy(): string {
                 const positions = {}, marks = {};
@@ -143,7 +210,7 @@ class Study:
             )
             .replace(
                 "DesktopState { id: desktop; independent: true }",
-                'DesktopState { id: desktop; independent: true; portrait: "" }',
+                'DesktopState { id: desktop; independent: true; portrait: ""; property var traceSample; property var traceEnd }',
             )
         )
 
@@ -195,6 +262,8 @@ class Study:
         print("PASS disposable sample and live glass", flush=True)
         if os.environ["SPACES_UI_TEST"] == "--tools-layout":
             self.layout()
+        elif os.environ["SPACES_UI_TEST"] == "--tools-motion":
+            self.motion()
         elif os.environ["SPACES_UI_TEST"] == "--tools-edit":
             self.editing()
         else:
@@ -311,6 +380,48 @@ class Study:
             flush=True,
         )
 
+    def motion(self):
+        self.edit(NOTES, True)
+        self.edit(CENTAUR)
+        self.call("toolsRow")
+        self.call("openApp", CENTAUR)
+        self.check(lambda s: CENTAUR in s["windows"], 6)
+        pins = self.v.state()["pins"]
+        assert pins[-1] == CENTAUR and len(pins) == 4
+        time.sleep(0.4)
+        for h in (56, 80):
+            self.call("setupTools", h, "dark")
+            self.check(lambda s: s["height"] == h)
+            time.sleep(0.4)
+            for mode in ("visible", "level", "interrupt", "reduced"):
+                self.call("startTrace")
+                print(
+                    "START",
+                    h,
+                    mode,
+                    round(time.monotonic() - self.start, 2),
+                    flush=True,
+                )
+                if mode == "reduced":
+                    self.call("reduce")
+                if mode == "visible":
+                    self.call("openApp", NOTES)
+                    self.check(lambda s: s["temporary"] == [NOTES])
+                    time.sleep(0.65)
+                    self.call("closeApp", NOTES)
+                    self.check(lambda s: not s["temporary"])
+                else:
+                    self.call("projectNote", mode)
+                    if mode != "interrupt":
+                        time.sleep(0.72)
+                        self.call("projectNote", mode)
+                time.sleep(0.65)
+                frames = json.loads(self.call("finishTrace"))
+                (self.v.out / f"{h}-{mode}.json").write_text(json.dumps(frames))
+                verify_trace(frames, pins, h, mode)
+                if mode == "reduced":
+                    self.call("restoreMotion")
+
     def launches(self):
         v = self.v
 
@@ -416,3 +527,57 @@ class Study:
             "PASS two Notes windows, temporary until last close, hidden pause, reduced and settled",
             flush=True,
         )
+
+
+def verify_trace(frames, pins, height, mode):
+    # Coordinates relative to the centre of the shared tray, in logical px.
+    four, five = (
+        ([-72.5, -22.5, 25.5, 74.5], [-96, -46, 2, 51])
+        if height == 56
+        else ([-96, -32, 32, 96], [-128, -64, 0, 64])
+    )
+    changes = [i for i in range(1, len(frames)) if frames[i][0] != frames[i - 1][0]]
+    assert [frames[i][0] for i in changes] == [5, 4], changes
+    for index, app in enumerate(pins):
+        xs = []
+        for count, mix, width, items in frames:
+            x, marker = items[app]
+            if app == CENTAUR:
+                assert marker is not None, (app, x)
+            if marker is not None:
+                assert abs(marker - x) < 0.01, (app, x, marker)
+            xs.append(x)
+        a, b = four[index], five[index]
+        assert abs(xs[0] - a) < 0.01 and abs(xs[-1] - a) < 0.01, (app, xs)
+        for i, end, destination in (
+            (changes[0], changes[1], b),
+            (changes[1], len(xs), a),
+        ):
+            start = xs[i - 1]
+            if mode == "level":
+                assert 0.25 <= frames[i][1] <= 0.56, frames[i]
+            if mode == "reduced":
+                assert abs(xs[i] - destination) < 0.01, (app, xs)
+            else:
+                assert abs(xs[i] - start) < 0.01, (app, i, xs)
+                assert any(
+                    min(start, destination) + 0.01 < x < max(start, destination) - 0.01
+                    for x in xs[i:end]
+                ), (app, xs)
+            direction = 1 if destination > start else -1
+            for j in range(i, end):
+                assert (
+                    direction * (xs[j] - xs[j - 1]) >= -0.01
+                    and direction * (destination - xs[j]) >= -0.01
+                ), (app, j, xs)
+            if not (mode == "interrupt" and end == changes[1]):
+                assert abs(xs[end - 1] - destination) < 0.01, (app, xs)
+    print(
+        "PASS centres",
+        height,
+        mode,
+        len(frames),
+        "samples",
+        [round(xs[i], 2) for i in (0, changes[0], changes[1] - 1, changes[1], -1)],
+        flush=True,
+    )

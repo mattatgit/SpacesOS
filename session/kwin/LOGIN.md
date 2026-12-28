@@ -96,7 +96,9 @@ SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --conversation "$checks/thr
 "$login/libexec/check-kwin-login" --notes-art "$checks/notes-art"
 # Disposable 150% KWin. The optional SPACES_REVIEW_ICONS directory supplies
 # approved local comparison artwork only to this temporary Home.
-for mode in tools-layout tools-edit tools-launch; do
+# tools-motion traces each surviving icon and running mark as Notes joins and
+# leaves four pins. The test replays the window IDs to time exact reversals.
+for mode in tools-layout tools-edit tools-launch tools-motion; do
     SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" "--$mode" "$checks/$mode"
 done
 # The delayed GTK client and failed launcher are fixtures. Quick launch uses Notes.

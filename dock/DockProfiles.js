@@ -60,11 +60,6 @@ function atHeight(height) {
 // The first and last slots belong to the tray. Extend only the middle,
 // retaining the compact profile's deliberately unequal optical offsets.
 function rowWidth(profile, count) {
-    if (!Number.isInteger(count)) {
-        const lower = Math.floor(count);
-        const start = rowWidth(profile, lower);
-        return start + (rowWidth(profile, lower + 1) - start) * (count - lower);
-    }
     const boxes = profile.icons;
     const last = boxes[5];
     const pitch = (last[0] - boxes[2][0]) / 3;
@@ -73,8 +68,9 @@ function rowWidth(profile, count) {
     return profile.width - (last[0] + last[2] - edge);
 }
 
-function row(profile, count, width) {
+function row(profile, count, maximumWidth) {
     const natural = rowWidth(profile, count);
+    const width = Math.min(natural, maximumWidth);
     const boxes = profile.icons;
     const naturalSpan = natural - profile.width + profile.dividers[1] - profile.dividers[0] - 12;
     // In the narrowest supported viewport reclaim end padding before
@@ -84,7 +80,6 @@ function row(profile, count, width) {
     const right = width - (profile.width - profile.dividers[1]) + inset;
     const left = profile.dividers[0] - inset;
     const span = Math.max(1, right - left - 12);
-    const ratio = span / Math.max(1, naturalSpan);
     const pitch = (boxes[5][0] - boxes[2][0]) / 3;
     const icons = [[boxes[0][0] - inset, boxes[0][1], boxes[0][2]]];
     for (let i = 1; i <= count; ++i) {
@@ -92,13 +87,45 @@ function row(profile, count, width) {
         const x = box[0] + Math.max(0, i - 5) * pitch;
         // Compress only when the available screen cannot fit the whole row.
         const size = Math.min(box[2], span / count);
-        const center = ratio < 1 ? left + 6 + (i - 0.5) * span / count
-            : left + 6 + (x + box[2] / 2 - profile.dividers[0] - 6) * ratio;
+        const center = width < natural ? left + 6 + (i - 0.5) * span / count : x + box[2] / 2;
         icons.push([center - size / 2, box[1] + (box[2] - size) / 2, size]);
     }
     const bin = boxes[6];
     icons.push([width - (profile.width - bin[0]) + inset, bin[1], bin[2]]);
     return {width, icons, dividers:[left, right], inset};
+}
+
+// Re-key the displayed boxes once, before the delegates change occupants.
+// A new slot opens at the gap after its left neighbour. A surviving
+// temporary app may have changed index, even when no pins have moved.
+function origins(displayed, oldIds, ids) {
+    const slots = new Map(oldIds.map((id, i) => [id, i + 1]));
+    const icons = [displayed.icons[0]];
+    let previous = 0;
+    for (const id of ids) {
+        const slot = slots.get(id);
+        if (slot) {
+            previous = slot;
+            icons.push(displayed.icons[slot]);
+        } else {
+            const x = previous ? bounds(displayed, previous)[1] : displayed.dividers[0] + 6;
+            const box = displayed.icons[previous];
+            icons.push([x, box[1] + box[2] / 2, 0]);
+        }
+    }
+    icons.push(displayed.icons[displayed.icons.length - 1]);
+    return Object.assign({}, displayed, {icons});
+}
+
+// The tray, hit boundaries, artwork and marks use the same eased frame.
+function interpolateRow(start, end, progress) {
+    const mix = (a, b) => a + (b - a) * progress;
+    return {
+        width: mix(start.width, end.width),
+        inset: mix(start.inset, end.inset),
+        dividers: end.dividers.map((x, i) => mix(start.dividers[i], x)),
+        icons: end.icons.map((box, i) => box.map((v, j) => mix(start.icons[i][j], v)))
+    };
 }
 
 // Split the inter-icon gaps, reserving a 12 px drag handle at each divider.

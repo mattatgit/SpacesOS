@@ -197,7 +197,7 @@ Rectangle {
         dockState: manager.desktop
         tooltipFont: manager.family
         returnHovered: false
-        width: Math.min(implicitWidth, manager.width - 16)
+        maximumWidth: manager.width - 16
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 8

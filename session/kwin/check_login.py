@@ -67,7 +67,10 @@ STUDIES.update(
 )
 
 STUDIES.update(
-    dict.fromkeys(("--tools-layout", "--tools-edit", "--tools-launch"), "check_tools")
+    dict.fromkeys(
+        ("--tools-layout", "--tools-edit", "--tools-launch", "--tools-motion"),
+        "check_tools",
+    )
 )
 STUDIES["--notes-art"] = "check_note_art"
 

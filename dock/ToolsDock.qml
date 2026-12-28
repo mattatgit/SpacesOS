@@ -67,7 +67,45 @@ Item {
         function onEditTokenChanged(): void { dock.cancel(); }
     }
     readonly property var profile: Profiles.atHeight(dockState.profile)
-    readonly property var row: Profiles.row(profile, slots, width)
+    required property real maximumWidth
+    property bool animateSlots: false
+    property var layoutIds: []
+    property var movingRow: null
+    property real progress: 1
+    onProgressChanged: if (movement.running)
+        movingRow = Profiles.interpolateRow(movement.startRow, targetRow, progress)
+    readonly property int layoutCount: editing ? slots : layoutIds.length
+    readonly property var targetRow: Profiles.row(profile, layoutCount, maximumWidth)
+    readonly property var row: movingRow ?? targetRow
+    width: row.width
+    function settle(): void {
+        movement.stop();
+        movingRow = null;
+        movement.startRow = null;
+    }
+    function arrange(): void {
+        const ids = dockState.applications.map(app => app.id);
+        if (ids.length === layoutIds.length && ids.every((id, i) => layoutIds[i] === id)) return;
+        // Capture the last displayed frame even if the previous move was interrupted.
+        const start = animateSlots && ids.length !== layoutIds.length
+            ? Profiles.origins(row, layoutIds, ids) : null;
+        movement.stop();
+        // Publish the old positions under their new IDs before changing the
+        // target width. Even widthChanged observers see a continuous path.
+        movingRow = start;
+        movement.startRow = start;
+        layoutIds = ids;
+        if (start) movement.start();
+    }
+    NumberAnimation {
+        id: movement
+        property var startRow: null
+        target: dock; property: "progress"; from: 0; to: 1
+        duration: 160; easing.type: Easing.OutCubic
+        onFinished: dock.settle()
+    }
+    onAnimateSlotsChanged: if (!animateSlots) settle()
+    onProfileChanged: if (movingRow) settle()
     readonly property int hitHeight: Math.ceil(height * 52 / 64)
     readonly property int pinCount: dockState.applications.length
     readonly property bool binHovered: buttons.count > 0 && !!buttons.itemAt(buttons.count - 1)?.hovered
@@ -109,7 +147,10 @@ Item {
     }
     readonly property var entries: [{name: qsTr("Apps"), icon: Qt.resolvedUrl("assets/manager/apps.png")}]
         .concat(dockState.applications, [{name: qsTr("Bin"), icon: ""}])
-    onEntriesChanged: Qt.callLater(restoreSelection)
+    onEntriesChanged: {
+        arrange();
+        Qt.callLater(restoreSelection);
+    }
     function pinBoundary(index: int): real {
         return index >= slots ? row.dividers[1] - 6 : Profiles.bounds(row, index + 1)[0];
     }
@@ -210,7 +251,14 @@ Item {
             }
             background: Item {}
             contentItem: Item {
-                transform: Translate { x: Profiles.shift(dock.row, button.slot, dock.materialWidth) }
+                // Don't paint a running bar on its own while a new slot is still closed.
+                visible: button.box[2] > 0
+                // A wider Main tray must not pull the middle apps past
+                // their Tools endpoints during a simultaneous reversal.
+                transform: Translate {
+                    x: Profiles.shift(dock.row, button.slot, !button.index || button.bin
+                        ? dock.materialWidth : Math.min(dock.width, dock.materialWidth))
+                }
                 DockIndicator {
                     objectName: button.objectName + "-indicator"
                     x: artwork.x + (artwork.width - width) / 2

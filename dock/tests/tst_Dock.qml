@@ -506,6 +506,63 @@ Item {
             }
         }
 
+        function test_temporaryCentres_data() {
+            return [{tag:"compact", height:56, four:74.5, five:51},
+                    {tag:"large", height:80, four:96, five:64}];
+        }
+        function test_temporaryCentres(data) {
+            state.setProfile(data.height);
+            const apps = ["a", "b", "c", "d", "e"].map(id =>
+                ({id, name: id, icon: Qt.resolvedUrl("../assets/tools.png"), temporary: id >= "d"}));
+            state.continuousDock = true;
+            state.applications = apps.slice(0,4);
+            state.homeWindowIds = ["d"];
+            state.toolsOpen = true;
+            tryCompare(view, "toolsMix", 1);
+            const tools = view.currentDock;
+            function center() {
+                const button = findChild(tools, "launch-d");
+                const art = findChild(button, "tool-art-" + button.index);
+                const mark = findChild(button, "launch-d-indicator");
+                const x = art.mapToItem(tools, art.width/2, 0).x;
+                verify(mark.visible);
+                fuzzyCompare(mark.mapToItem(tools, mark.width/2, 0).x, x, 0.01);
+                return x - tools.width / 2;
+            }
+            compare(center(), data.four);
+            state.applications = apps;
+            compare(center(), data.four);
+            tryVerify(() => center() < data.four && center() > data.five);
+            const partial = center();
+            state.applications = apps.slice(0,4);
+            fuzzyCompare(center(), partial, 0.01);
+            tryCompare(tools, "width", Profiles.rowWidth(view.profile, 4));
+            compare(center(), data.four);
+            state.applications = apps;
+            tryCompare(tools, "width", view.profile.width);
+            compare(center(), data.five);
+            state.applications = apps.slice(0,4);
+            compare(center(), data.five);
+            state.reducedMotion = true;
+            compare(center(), data.four);
+            state.applications = apps;
+            compare(center(), data.five);
+
+            // A newly running app can sort ahead of another temporary app.
+            state.applications = apps.slice(0,4);
+            state.reducedMotion = false;
+            state.applications = [apps[0], apps[1], apps[2], apps[4], apps[3]];
+            compare(center(), data.four);
+            tryCompare(tools, "width", view.profile.width);
+            const last = view.profile.icons[5];
+            const end = last[0] + last[2] / 2 - view.profile.width / 2;
+            compare(center(), end);
+            state.applications = apps.slice(0,4);
+            compare(center(), end);
+            tryCompare(tools, "width", Profiles.rowWidth(view.profile, 4));
+            compare(center(), data.four);
+        }
+
         function test_toolsReversal() {
             state.applications = Array.from({length: 5}, (_, i) =>
                 ({id: String(i), name: String(i), icon: Qt.resolvedUrl("../assets/tools.png")}));
