@@ -38,7 +38,10 @@ def unlock() -> None:
 
 try:
     wait_stage("prompt")
-    key("f11")
+    # The process marker can precede a usable greeter in a software DRM
+    # guest. Allow startup before entering the disposable password.
+    time.sleep(2)
+    machine.send_key("f11", delay=0.5, log=False)
     unlock()
     wait_stage("preview")
     key("esc")
@@ -47,6 +50,7 @@ try:
     wait_stage("dismissed")
     key("f11")
     wait_stage("changed")
+    time.sleep(2)
     unlock()
     wait_stage("refused")
     key("f11")
