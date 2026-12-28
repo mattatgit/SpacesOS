@@ -26,8 +26,19 @@ let
 in login.overrideAttrs (old: {
   buildCommand = old.buildCommand + ''
     cd "$out/lib/spaces/session/kwin"
-    chmod u+w . check_saver.py
+    chmod u+w . check_saver.py notes.js
     cp ${./gestures.py} gestures.py
+    # Observe complete button pairs only in the synthetic Notes editor.
+    substituteInPlace notes.js --replace-fail 'Gtk.main();' \
+      'let clicks = "";
+       for (const [signal, code] of [["button-press-event", "D"], ["button-release-event", "U"]]) {
+           editor.connect(signal, () => {
+               clicks += code;
+               GLib.file_set_contents(GLib.get_home_dir() + "/clicks", clicks);
+               return false;
+           });
+       }
+       Gtk.main();'
     substituteInPlace check_saver.py --replace-fail 'return self.caret()' \
       'from gestures import exercise
                 return exercise(self)'

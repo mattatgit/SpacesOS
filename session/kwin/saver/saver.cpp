@@ -385,7 +385,8 @@ public:
         // contact. A normal hold end means the finger was lifted.
         if (!slide.holding || !unlocked()) return false;
         slide.holding = false;
-        slide.start = slide.latest = e->time;
+        // Cancellation refreshes the gap, never the 500 ms wake deadline.
+        slide.latest = e->time;
         return true;
     }
     bool holdGestureEnd(PointerHoldGestureEndEvent *) override {

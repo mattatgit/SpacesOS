@@ -18,7 +18,7 @@ KWin can report a display refresh even when it retains the panel. Each refresh s
 
 ### Sliding into a click
 
-The contact that wakes Ridgeline can begin with one finger resting on the trackpad. KWin can cancel that hold into motion or a click after the player has already gone. A normal finger lift ends the hold. A cancelled hold can continue on its original device.
+The contact that wakes Ridgeline can begin with one finger resting on the trackpad. KWin can cancel that hold into motion or a click after the player has already gone. A normal finger lift ends the hold. A cancelled hold can continue on its original device. The 500 ms limit still runs from the original wake, including time spent holding still.
 
 For a short slide, the compositor measures the whole path, including the first relative movement. It joins successive movements at most 110 ms apart, up to 32 logical pixels and 500 ms overall. Only the first press or scroll from that device within 220 ms of the last movement can finish the gesture. A consumed press owns its release. A pause, longer travel, a different device or a key breaks the association. These limits are provisional. No global input delay is applied. Lock and session changes clear the gesture.
 
@@ -50,7 +50,9 @@ probe=$(nix build --impure --no-link --print-out-paths --expr 'import ./tests/kw
 "$probe/libexec/check-kwin-login" --saver-caret "$(mktemp -d)/relative"
 ```
 
-The [cases](../../tests/kwin-wake/gestures.py) exercise an initial delta, continuous slides either side of the old eight-pixel and 220 ms limits, hold cancellation before motion, a normal lift, a pause, retargeting and a path that doubles back. The first edit in Notes identifies where the press landed. A subsequent deliberate click must always allow an edit on line one.
+The [cases](../../tests/kwin-wake/gestures.py) exercise an initial delta, continuous slides either side of the old eight-pixel and 220 ms limits, hold cancellation before motion, a normal lift, a pause, retargeting and a path that doubles back. After cancellation at 490 ms, a press at 500 ms belongs to the wake gesture. A press at 501 ms reaches Notes. After a 1,200 ms hold, Notes receives the click with or without a further three pixels of movement.
+
+The test copy of Notes checks that a click arrives as a complete press and release or that neither event arrives. The first edit identifies where the press landed. The probe then moves the caret back to line two so the next deliberate click must move it to line one.
 
 Continue through guest password entry on an x86_64 Linux KVM builder with the separate VM test.
 
