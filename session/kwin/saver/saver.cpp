@@ -2,6 +2,7 @@
 // One optional presentation on an already authenticated single-panel Home.
 // KWin owns idle, focus and wake input. KScreenLocker remains independent.
 #include "plugin.h"
+#include "homebinding.h"
 #include "main.h"
 #include "workspace.h"
 #include "window.h"
@@ -37,15 +38,16 @@ using Locker = ScreenLocker::KSldApp;
 
 class Saver final : public Plugin, public InputEventFilter {
     int fd = -1;
-    bool bound = false;
+    bool configured = false;
+    bool connected = true;
+    qint64 lastInterrupt = 0;
     bool playing = false;
     bool visible = false;
     bool cancelling = false;
     QString program;
     QString study = QStringLiteral("off");
     pid_t shell = 0;
-    QPointer<LogicalOutput> panel;
-    QPointer<VirtualDesktop> home;
+    HomeBinding binding;
     QPointer<Window> previous;
     QPointer<Window> artwork;
     QList<std::pair<QPointer<Window>, qreal>> hidden;
@@ -57,18 +59,19 @@ class Saver final : public Plugin, public InputEventFilter {
     QSet<qint32> touches;
     QString comparison;
 
-    bool eligible() const {
-        const auto desks = VirtualDesktopManager::self();
-        // The legacy screensaver / power inhibitor removes the locker's
-        // five-minute timeout. Observe its presence, never register or reset it.
-        return bound && panel && home && kwinApp()->session()->isActive()
-            && Locker::self()->lockState() == Locker::Unlocked
-            && input()->idleInhibitors().isEmpty()
-            && KIdleTime::instance()->idleTimeouts().values().contains(300000)
-            && workspace()->outputs().size() == 1 && workspace()->outputs().first() == panel
-            && panel->scale() == 1.5 && panel->backendOutput()
-            && panel->backendOutput()->dpmsMode() == BackendOutput::DpmsMode::On
-            && desks->desktops().size() == 1 && desks->currentDesktop() == home;
+    static qint64 now() {
+        return std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count();
+    }
+
+    const char *refusal() const {
+        if (!connected) return "channel closed";
+        if (auto reason = binding.refusal()) return reason;
+        if (Locker::self()->lockState() != Locker::Unlocked) return "locker";
+        if (!input()->idleInhibitors().isEmpty()) return "inhibited";
+        // Never register or reset the independent five-minute locker timeout.
+        if (!KIdleTime::instance()->idleTimeouts().values().contains(300000)) return "locker timer";
+        return nullptr;
     }
 
     void hideShell(Window *w) {
@@ -87,7 +90,7 @@ class Saver final : public Plugin, public InputEventFilter {
         w->setSkipSwitcher(true);
         w->setSkipPager(true);
         w->setSkipCloseAnimation(true);
-        if (cancelling || !eligible() || !w->isFullScreen() || w->frameGeometry() != panel->geometry()) {
+        if (cancelling || refusal() || !w->isFullScreen() || w->frameGeometry() != binding.output()->geometry()) {
             w->setOpacity(0);
             stop();
             return;
@@ -118,7 +121,7 @@ class Saver final : public Plugin, public InputEventFilter {
         // Do not activate a different document or switch desktops if the
         // original window has gone away or the session has since locked.
         QTimer::singleShot(0, this, [this, restore] {
-            if (!playing && restore && !restore->isDeleted() && eligible() && restore->isShown()
+            if (!playing && restore && !restore->isDeleted() && !refusal() && restore->isShown()
                 && restore->isOnCurrentDesktop() && restore->isOnCurrentActivity())
                 workspace()->requestFocus(restore);
         });
@@ -131,7 +134,11 @@ class Saver final : public Plugin, public InputEventFilter {
     }
 
     void launch() {
-        if (playing || study == "off" || !eligible() || !QFileInfo(program).isExecutable()) return;
+        if (auto reason = refusal()) {
+            if (binding.guest) qWarning() << "Ridgeline refused" << reason;
+            return;
+        }
+        if (playing || study == "off" || !QFileInfo(program).isExecutable()) return;
         previous = workspace()->activeWindow();
         playing = true;
         QStringList args = {"--fullscreen", "--artwork", "ridgeline", "--study", study, "--fps", "30"};
@@ -143,6 +150,7 @@ class Saver final : public Plugin, public InputEventFilter {
     }
 
     void interrupt() {
+        lastInterrupt = now();
         keys.clear();
         buttons.clear();
         touches.clear();
@@ -151,12 +159,10 @@ class Saver final : public Plugin, public InputEventFilter {
     }
 
     void configure(const QJsonObject &cfg) {
-        if (workspace()->outputs().size() != 1) return;
-        panel = workspace()->outputs().first();
-        home = VirtualDesktopManager::self()->currentDesktop();
-        const bool guest = panel->name() == "WL-0" && cfg["guest"].toBool();
-        if (!home || !panel->backendOutput() || (!guest && !panel->isInternal())
-            || panel->name() != cfg["panel"].toString() || home->id() != cfg["home"].toString()) return;
+        if (!binding.bind(cfg, "Ridgeline", [this] {
+            lastInterrupt = now();
+            stop();
+        })) return;
         program = cfg["player"].toString();
         const auto display = cfg["display"].toString();
         shell = cfg["shell"].toInt();
@@ -167,30 +173,20 @@ class Saver final : public Plugin, public InputEventFilter {
         env.insert("WAYLAND_DISPLAY", display);
         env.insert("XDG_SESSION_TYPE", "wayland");
         int delay = 120000;
-        if (guest) {
+        if (binding.guest) {
             // Only the private Wayland test parent can request a comparison.
             comparison = cfg["comparison"].toString();
             delay = qBound(500, cfg["delay"].toInt(delay), 360000);
         }
         child.setProcessEnvironment(env);
         child.setStandardOutputFile(QProcess::nullDevice());
-        if (guest) child.setProcessChannelMode(QProcess::ForwardedErrorChannel);
+        if (binding.guest) child.setProcessChannelMode(QProcess::ForwardedErrorChannel);
         else child.setStandardErrorFile(QProcess::nullDevice());
         child.setUnixProcessParameters(QProcess::UnixProcessFlag::CloseFileDescriptors);
         const auto parent = ::getpid();
         child.setChildProcessModifier([parent] {
             if (::prctl(PR_SET_PDEATHSIG, SIGKILL) || ::getppid() != parent) ::_exit(1);
         });
-        auto revoke = [this] { bound = false; stop(); };
-        connect(workspace(), &Workspace::outputsChanged, this, revoke);
-        connect(panel, &LogicalOutput::geometryChanged, this, revoke);
-        connect(panel, &LogicalOutput::scaleChanged, this, revoke);
-        connect(panel, &LogicalOutput::aboutToChange, this, &Saver::stop);
-        connect(panel->backendOutput(), &BackendOutput::dpmsModeChanged, this, &Saver::stop);
-        auto desks = VirtualDesktopManager::self();
-        connect(desks, &VirtualDesktopManager::countChanged, this, revoke);
-        connect(desks, &VirtualDesktopManager::currentChanged, this, revoke);
-        connect(desks, &VirtualDesktopManager::currentChanging, this, revoke);
         connect(waylandServer(), &WaylandServer::lockStateChanged, this, &Saver::interrupt);
         connect(kwinApp()->session(), &Session::activeChanged, this, &Saver::interrupt);
         connect(workspace(), &Workspace::windowAdded, this, &Saver::mapped);
@@ -201,7 +197,7 @@ class Saver final : public Plugin, public InputEventFilter {
         scrollTail.setSingleShot(true);
         connect(&startup, &QTimer::timeout, this, &Saver::stop);
         connect(&health, &QTimer::timeout, this, [this] {
-            if (!eligible() || (visible && (!artwork || !artwork->isActive() || !artwork->isFullScreen()))) stop();
+            if (refusal() || (visible && (!artwork || !artwork->isActive() || !artwork->isFullScreen()))) stop();
         });
         connect(&child, &QProcess::started, this, [this] { if (cancelling) child.kill(); });
         connect(&child, &QProcess::finished, this, &Saver::finish);
@@ -213,7 +209,7 @@ class Saver final : public Plugin, public InputEventFilter {
         connect(idle, &IdleDetector::idle, this, &Saver::launch);
         connect(idle, &IdleDetector::resumed, this, &Saver::stop, Qt::QueuedConnection);
         input()->installInputEventFilter(this);
-        bound = true;
+        configured = true;
         select(cfg["study"].toString());
     }
 
@@ -242,15 +238,22 @@ public:
             auto n = ::recv(fd, packet, sizeof(packet), MSG_DONTWAIT);
             if (n <= 0 || n >= sizeof(packet)) {
                 gate->setEnabled(false);
-                bound = false;
+                connected = false;
                 stop();
                 return;
             }
-            if (!panel) configure(QJsonDocument::fromJson(QByteArray(packet, n)).object());
-            else if (bound) {
-                const auto value = QString::fromUtf8(packet, n);
-                if (value == "preview") launch();
-                else select(value);
+            const QByteArray value(packet, n);
+            if (!configured) {
+                configure(QJsonDocument::fromJson(value).object());
+                if (!configured) gate->setEnabled(false);
+            } else if (value.startsWith("preview:")) {
+                // CLOCK_MONOTONIC at the original click, before either socket
+                // queue. A delayed packet must not become a post-unlock launch.
+                const qint64 sent = value.sliced(8).toLongLong();
+                if (sent > lastInterrupt && sent <= now()) launch();
+                else if (binding.guest) qWarning() << "Ridgeline discarded stale preview";
+            } else {
+                select(QString::fromUtf8(value));
             }
         });
     }

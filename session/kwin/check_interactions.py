@@ -76,6 +76,14 @@ class View:
         s.configure_display = configure
         self.stack = stack
 
+    def parent_output(self, *changes):
+        # The Wayland backend takes its real scale from the outer surface.
+        # Confine this to the private Sway socket, even if the host uses Sway.
+        root = Path(self.outer["XDG_RUNTIME_DIR"])
+        assert root == Path.home() / "outer"
+        (ipc,) = root.glob("sway-ipc.*.sock")
+        login.run(["swaymsg", "-s", ipc, "output", "HEADLESS-1", *changes], self.outer)
+
     def run(self):
         raise NotImplementedError
 

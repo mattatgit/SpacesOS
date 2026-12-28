@@ -36,6 +36,9 @@ SAVERS = (
     "--saver-activity",
     "--saver-power",
     "--saver-output",
+    "--saver-geometry",
+    "--saver-home",
+    "--saver-refresh",
     "--saver-logout",
 )
 STUDIES.update(dict.fromkeys(SAVERS, "check_saver"))
@@ -64,6 +67,7 @@ CAPTURE = (
     "--capture-lock",
     "--capture-home",
     "--capture-output",
+    "--capture-refresh",
     "--receipts",
 )
 STUDIES.update(dict.fromkeys(CAPTURE, "check_screenshots"))
@@ -487,6 +491,7 @@ def check(downloads=False, ui=None, mode="--ui"):
                 HOME=tmp,
                 DBUS_SYSTEM_BUS_ADDRESS="unix:path=" + tmp + "/no-bus",
                 GTK_A11Y="none",
+                QT_FORCE_STDERR_LOGGING="1",
                 NO_AT_BRIDGE="1",
                 SPACES_CHECK="must-be-cleared",
                 SPACES_FILES_FIXTURE="1",

@@ -38,6 +38,8 @@ class Study:
             self.options["comparison"] = (
                 "hold" if MODE == "--saver-frames" else "benchmark"
             )
+        if not self.options:
+            return
         configure = screensaver.Channel.configure
         screensaver.Channel.configure = lambda channel, session, home: {
             **configure(channel, session, home),
@@ -343,6 +345,35 @@ class Study:
             finally:
                 os.close(self.logout_fd)
 
+    def sleep_cycle(self):
+        s = self.s
+        panel = s.env["SPACES_KWIN_PANEL"]
+        # Exercise the real sleep callback without involving host logind.
+        sleeper = object.__new__(login.SleepGuard)
+        sleeper.lock = lambda: guard.lock(s.bus, s.kwin.pid)
+        sleeper.fd = None
+        sleeper.error = False
+        sleeper.inhibit = lambda: None
+        for asleep in [True, False]:
+            sleeper.sleep(
+                None,
+                None,
+                None,
+                None,
+                None,
+                SimpleNamespace(unpack=lambda: (asleep,)),
+            )
+            assert not sleeper.error and guard.locked(s.bus)
+            # Reapply exactly the same configuration via KWin. This
+            # emits outputsChanged without replacing the logical panel.
+            for _ in range(2):
+                login.run(
+                    [os.environ["SPACES_KWIN_OUTPUTS"], f"output.{panel}.scale.1.5"],
+                    s.env,
+                )
+                assert guard.locked(s.bus) and s.health() == s.env["SPACES_KWIN_HOME"]
+        print("PASS simulated sleep and resume notifications", flush=True)
+
     def interruption(self):
         s, v = self.s, self.v
         pid = self.launch("drift")
@@ -350,23 +381,7 @@ class Study:
             self.logout_fd = os.pidfd_open(pid)
             return
         if MODE == "--saver-sleep":
-            # Exercise the real sleep callback without involving host logind.
-            sleeper = object.__new__(login.SleepGuard)
-            sleeper.lock = lambda: guard.lock(s.bus, s.kwin.pid)
-            sleeper.fd = None
-            sleeper.error = False
-            sleeper.inhibit = lambda: None
-            for asleep in [True, False]:
-                sleeper.sleep(
-                    None,
-                    None,
-                    None,
-                    None,
-                    None,
-                    SimpleNamespace(unpack=lambda: (asleep,)),
-                )
-                assert not sleeper.error and guard.locked(s.bus)
-            print("PASS simulated sleep and resume notifications", flush=True)
+            self.sleep_cycle()
             return self.check_locked()
         doctor = os.environ["SPACES_KWIN_OUTPUTS"]
         if MODE == "--saver-power":
@@ -379,16 +394,47 @@ class Study:
             time.sleep(0.8)
             assert not self.children()
             print("PASS nested output power off, refusal and wake", flush=True)
-        elif MODE == "--saver-output":
-            login.run([doctor, "output.WL-0.scale.1.25"], s.env)
+        else:
+            if MODE == "--saver-output":
+                v.parent_output("scale", "1.25")
+                # Sway may send preferred_scale after the first configure.
+                time.sleep(0.4)
+                v.parent_output("mode", "1800x1200")
+            elif MODE == "--saver-geometry":
+                v.parent_output("mode", "1800x1200")
+            elif MODE == "--saver-refresh":
+                login.run([doctor, "output.WL-0.scale.1.5"], s.env)
+            elif MODE == "--saver-home":
+                guard.call(
+                    s.bus,
+                    guard.KWIN,
+                    "/VirtualDesktopManager",
+                    guard.KWIN + ".VirtualDesktopManager",
+                    "createDesktop",
+                    "(us)",
+                    1,
+                    "Other",
+                )
+                assert not guard.desktop(s.bus)
+            else:
+                raise AssertionError(MODE)
             v.wait(lambda: not self.children(), 3)
-            self.command("preview")
-            time.sleep(0.6)
-            assert not self.children()
-            print(
-                "PASS output reconfiguration stops playback and revokes preview",
-                flush=True,
-            )
+            self.check_locked()
+            if MODE != "--saver-home":
+                screen = query(
+                    v,
+                    """
+                    const o = workspace.screens[0];
+                    return [o.devicePixelRatio, o.geometry.width, o.geometry.height];
+                """,
+                )
+                expected = {
+                    "--saver-output": [1.25, 1440, 960],
+                    "--saver-geometry": [1.5, 1200, 800],
+                    "--saver-refresh": [1.5, 1280, 800],
+                }
+                assert screen == expected[MODE], screen
+            print("PASS interruption and locked refusal", MODE, flush=True)
 
     def exercise(self):
         assert self.command() == "off"
@@ -402,6 +448,9 @@ class Study:
             "--saver-sleep",
             "--saver-power",
             "--saver-output",
+            "--saver-geometry",
+            "--saver-home",
+            "--saver-refresh",
             "--saver-logout",
         ):
             return self.interruption()

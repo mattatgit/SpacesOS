@@ -41,7 +41,7 @@ class Preferences(unittest.TestCase):
             self.assertEqual(saver.preference().stat().st_mode & 0o777, 0o600)
             saver.change("preview")
             self.channel.poll()
-            self.assertEqual(self.channel.child.recv(32), b"preview")
+            self.assertRegex(self.channel.child.recv(32), rb"^preview:[0-9]+$")
             with ExitStack() as stack:
                 runtime = self.root / name
                 runtime.mkdir()
@@ -60,6 +60,15 @@ class Preferences(unittest.TestCase):
         for data in (b"preview", b"range --hold 4", b"\xff", b" " * 80 + b"pulse"):
             saver.preference().write_bytes(data)
             self.assertEqual(saver.read(), "off")
+
+    def test_untimed_and_malformed_previews_are_not_forwarded(self):
+        with patch.object(self.channel, "requests") as requests:
+            for packet in (b"preview", b"preview:", b"preview:bad", b"preview:-9"):
+                requests.recv.return_value = packet
+                self.channel.poll()
+        self.channel.child.setblocking(False)
+        with self.assertRaises(BlockingIOError):
+            self.channel.child.recv(32)
 
     def test_unavailable_channel_does_not_abort_login(self):
         with ExitStack() as stack:

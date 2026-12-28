@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "plugin.h"
+#include "homebinding.h"
 #include "main.h"
 #include "compositor.h"
 #include "core/output.h"
@@ -119,14 +120,10 @@ static bool publish(const QByteArray &path, const Pending &job)
 
 class Capture final : public Plugin, public InputEventFilter {
     Descriptor channel;
-    QPointer<LogicalOutput> panel;
-    QPointer<VirtualDesktop> home;
+    HomeBinding binding;
     QByteArray path;
     pid_t shell = 0;
-    bool guest = false;
-    bool armed = false;
     bool held = false;
-    bool reconfiguring = false;
     quint64 epoch = 0;
     int pending = 0;
     QThreadPool encoder;
@@ -135,48 +132,29 @@ class Capture final : public Plugin, public InputEventFilter {
         ::send(channel.value, data.constData(), data.size(), MSG_DONTWAIT | MSG_NOSIGNAL);
     }
     bool valid() const {
-        const auto desks = VirtualDesktopManager::self();
-        return armed && !reconfiguring && home && panel && kwinApp()->session()->isActive()
-            && !waylandServer()->isScreenLocked() && workspace()->outputs().size() == 1
-            && workspace()->outputs().constFirst() == panel && panel->scale() == 1.5
-            && panel->backendOutput() && panel->backendOutput()->dpmsMode() == BackendOutput::DpmsMode::On
-            && desks->desktops().size() == 1 && desks->currentDesktop() == home;
+        return !binding.refusal();
     }
     void configure() {
         char packet[8192];
         const auto count = ::recv(channel.value, packet, sizeof(packet), MSG_DONTWAIT);
         if (count <= 0 || count >= sizeof(packet)) return;
         const auto config = QJsonDocument::fromJson(QByteArray(packet, count)).object();
-        const auto desks = VirtualDesktopManager::self();
-        if (workspace()->outputs().size() != 1 || !desks->currentDesktop()) return;
-        home = desks->currentDesktop();
-        panel = workspace()->outputs().constFirst();
         shell = config.value("shell").toInt();
-        guest = config.value("guest").toBool() && panel->name() == "WL-0";
-        if (!panel->backendOutput() || shell <= 0 || home->id() != config.value("home").toString()
-            || panel->name() != config.value("panel").toString() || (!guest && !panel->isInternal())) return;
+        if (shell <= 0 || !binding.bind(config, "F11", [this] { ++epoch; })) return;
         path = QFile::encodeName(config.value("path").toString());
-        // A topology change revokes approval for the remainder of the login.
-        // Lock and session changes cancel even an encode that finishes after unlock.
-        auto revoke = [this] { armed = false; ++epoch; };
+        // Even an identical refresh discards the previous in-flight frame.
         auto interrupt = [this] { held = false; ++epoch; };
-        connect(panel, &LogicalOutput::aboutToChange, this, [this] { ++epoch; reconfiguring = true; });
-        connect(panel, &LogicalOutput::changed, this, [this] { reconfiguring = false; });
-        connect(workspace(), &Workspace::outputsChanged, this, revoke);
-        connect(panel, &LogicalOutput::scaleChanged, this, revoke);
-        connect(panel, &LogicalOutput::geometryChanged, this, revoke);
-        connect(desks, &VirtualDesktopManager::countChanged, this, revoke);
-        connect(desks, &VirtualDesktopManager::currentChanged, this, revoke);
-        connect(desks, &VirtualDesktopManager::currentChanging, this, revoke);
         connect(waylandServer(), &WaylandServer::lockStateChanged, this, interrupt);
         connect(kwinApp()->session(), &Session::activeChanged, this, interrupt);
-        connect(panel->backendOutput(), &BackendOutput::dpmsModeChanged, this, interrupt);
-        armed = true;
         input()->installInputEventFilter(this);
         report("ready");
     }
     void take() {
-        if (!valid()) return;
+        if (auto reason = binding.refusal()) {
+            if (binding.guest) qWarning() << "F11 refused" << reason;
+            return;
+        }
+        auto panel = binding.output();
         if (pending >= 3 || path.isEmpty()) { report("error"); return; }
         const quint64 request = epoch;
         const auto name = "Screenshot " + QDateTime::currentDateTime().toString("yyyy-MM-dd HH.mm.ss.zzz").toLatin1()
@@ -195,7 +173,10 @@ class Capture final : public Plugin, public InputEventFilter {
         connect(watcher, &Watcher::finished, this, [this, watcher, request] {
             --pending;
             watcher->deleteLater();
-            if (request != epoch || !valid()) return;
+            if (request != epoch || !valid()) {
+                if (binding.guest) qWarning() << "F11 discarded interrupted frame";
+                return;
+            }
             const auto job = watcher->result();
             report(publish(path, *job) ? job->name : QByteArray("error"));
         });
@@ -218,7 +199,7 @@ public:
     ~Capture() override { encoder.waitForDone(); }
     bool keyboardKey(KeyboardKeyEvent *event) override {
         if (event->key != Qt::Key_F11 || !event->device || !event->device->isKeyboard()
-            || !event->device->inherits(guest ? "KWin::Wayland::WaylandInputDevice" : "KWin::LibInput::Device"))
+            || !event->device->inherits(binding.guest ? "KWin::Wayland::WaylandInputDevice" : "KWin::LibInput::Device"))
             return false;
         if (event->state == KeyboardKeyState::Released) return std::exchange(held, false);
         if (held) return true;

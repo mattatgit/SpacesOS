@@ -6,6 +6,7 @@ from pathlib import Path
 import socket
 import sys
 import tempfile
+import time
 
 CHOICES = ("off", "range", "pulse", "drift")
 
@@ -31,6 +32,7 @@ def read():
 def change(choice):
     if choice not in (*CHOICES, "preview"):
         raise ValueError("Unknown screensaver")
+    message = f"preview:{time.monotonic_ns()}" if choice == "preview" else choice
     destination = Path(os.environ["SPACES_LOGIN_RUNTIME"]) / "screensaver"
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as client:
         client.settimeout(0.5)
@@ -46,7 +48,7 @@ def change(choice):
                     temp.replace(path)
                 finally:
                     temp.unlink(missing_ok=True)
-        client.send(choice.encode())
+        client.send(message.encode())
 
 
 class Channel:
@@ -88,7 +90,9 @@ class Channel:
             return
         try:
             message = self.requests.recv(32)
-            if message in (b"preview", b"off", b"range", b"pulse", b"drift"):
+            if message in (b"off", b"range", b"pulse", b"drift") or (
+                message.startswith(b"preview:") and message[8:].isdigit()
+            ):
                 self.parent.send(message)
         except BlockingIOError:
             pass
