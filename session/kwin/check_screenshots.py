@@ -188,8 +188,10 @@ class Study:
         if study == "--capture-lock":
             guard.lock(s.bus, s.kwin.pid)
         elif study == "--capture-output":
+            v.parent_output("scale", "1.25")
+        elif study == "--capture-refresh":
             login.run(
-                [os.environ["SPACES_KWIN_OUTPUTS"], "output.WL-0.scale.1.25"], s.env
+                [os.environ["SPACES_KWIN_OUTPUTS"], "output.WL-0.scale.1.5"], s.env
             )
         else:
             guard.call(

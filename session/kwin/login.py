@@ -17,6 +17,7 @@ import time
 from gi.repository import Gio, GLib
 import guard
 import rescue
+import screensaver
 
 BASE = Path(__file__).resolve().parents[2]
 SHELL = BASE / "dock/session.qml"
@@ -27,6 +28,7 @@ slideEnabled=false
 screencastEnabled=false
 screenshotEnabled=false
 spacesf11Enabled=true
+spacesidleEnabled=true
 spacesshadowsEnabled=true
 eisEnabled=false
 [Effect-overview]
@@ -499,12 +501,14 @@ class Session:
         parent, child = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
         self.f11 = self.stack.enter_context(parent)
         self.stack.enter_context(child)
+        self.saver = screensaver.Channel(self.stack, self.root)
         self.kwin = self.start(
             [os.environ["SPACES_KWIN_BINARY"], *self.backend, "--socket", self.display],
             self.env
             | {
                 "XDG_CONFIG_HOME": path,
                 "SPACES_F11_FD": str(child.fileno()),
+                "SPACES_SAVER_FD": str(self.saver.child.fileno()),
                 # KScreenLocker needs both Qt imports and separately discovered
                 # KPackages. Keep these paths out of Quickshell and applications.
                 "QT_PLUGIN_PATH": os.environ["SPACES_LOCK_PLUGINS"],
@@ -514,8 +518,9 @@ class Session:
                 "QML_IMPORT_PATH": os.environ["SPACES_LOCK_QML"],
                 "QML2_IMPORT_PATH": os.environ["SPACES_LOCK_QML"],
             },
-            pass_fds=(child.fileno(),),
+            pass_fds=(child.fileno(), self.saver.child.fileno()),
         )
+        self.saver.child.close()
         child.close()
         deadline = time.monotonic() + 18
         while time.monotonic() < deadline and self.kwin.poll() is None:
@@ -551,6 +556,7 @@ class Session:
         # On failure, remove scanout before dismantling the shell, policy
         # agent or sleep inhibitor. The earlier cleanup covers startup errors.
         self.stack.callback(stop, self.kwin)
+        self.stack.callback(self.saver.parent.close)
         deadline = time.monotonic() + 22
         check = 0
         context = GLib.MainContext.default()
@@ -574,10 +580,13 @@ class Session:
                                 self.enable_f11(home)
                             except (OSError, RuntimeError):
                                 print("F11 unavailable for this login", file=sys.stderr)
+                            self.saver.start(self, home)
                         print("Spaces KWin ready", flush=True)
                 check = time.monotonic() + (2 if self.ready else 0.25)
             if self.capturing:
                 self.collect_f11()
+            if self.ready:
+                self.saver.poll()
             time.sleep(0.08)
 
 

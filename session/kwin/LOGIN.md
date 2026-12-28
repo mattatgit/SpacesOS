@@ -13,6 +13,14 @@ The shared corrections are in #60 on #57. KWin builds on #58 with those correcti
 - Pango resolved a Notes text run to Inter Tight. The private cursor theme retains the arrow for grabbing and supplies four double-headed resize shapes. The folded header loses the extra bottom edge. Pointer clicks no longer focus the Fold button and Tab can still reach it.
 - Everyday checks covered a delayed control, Escape, grid gaps and outer margins, a file drag released outside its tile and whole-image fit with 24 px margins. Automatic routes recheck cancellation after reads. Manual writes share the single queue with the automatic route. #35 and #56 retain wider Files and design work.
 
+## Display corner comparison (#98)
+
+The ordinary login stays square. Only the isolated comparison loads the optional `spacescorners` KWin plugin. Each output corner is a small antialiased black image on KWin’s overlay, below the pointer. It has no surface, input, exclusive zone, animation or polling loop. The four images are rebuilt on output geometry and scale changes. A second output disables them. Fullscreen clients and lock hide them. F11 excludes them from the offscreen view. Disable or unload the plugin for physically rounded displays.
+
+The comparison places a native 16 px Notes frame four logical pixels from the bottom and left edges. These positions belong to the fixture alone. Compare the square and 20 px captures in the same light and dark scenes. At 150% the radii are 24 and 30 physical pixels with a six-pixel gap. The synthetic count checks the Sidebar button. The 150% run also checks pointer travel, resize, active focus, two top-edge clicks, screenshot shape, app and MP4 fullscreen, Ridgeline wake, idle damage and lock. The 100% and 125% runs check geometry only.
+
+The virtual output has no physical scanout plane. Visible overlay images may require composition. The compositor skips hidden items when considering fullscreen scanout. Confirm direct scanout, power use and the physical panel edges separately before any default decision. This study does not change login setup or recovery.
+
 ## Login boundary
 
 The opt-in module adds a separately named GDM entry, an emergency command, the password PAM service for KDE and a dedicated portal policy. The KWin login uses the nested candidate’s locked KDE revision with two [login-only locker fixes](locker.nix) and private Plasma lock-screen resources. No Plasma desktop starts. Only the compositor receives the private KWin configuration. Real applications use their normal profiles. The shell uses the real catalogue, Files, Arlo service, hardware controls and user data. No demo adapter, fixture flags, fake replies, candidate IPC, disposable home cleanup or client-side lock are used by the installed login.
@@ -22,6 +30,21 @@ The opt-in module adds a separately named GDM entry, an emergency command, the p
 - **Apps.** Real Home is the only supported destination. The shell does not create a shared desktop or reuse the study broker. Before launch, recheck the current compositor PID, desktop count, desktop UUID and lock state. Revalidate the catalogue generation and desktop file. ChatGPT uses the installed command and original profile. A running single-instance app manages its own activation. Existing windows, helpers, dialogs and documents retain native ownership, headers and placement. The shell never adopts them for Quit or menu actions by name, title or app ID. There is no inferred per-document activation or running mark. The Home Notes trial below has its own verified menu. Cross-Space real apps, generic Fold and a general menu bridge remain unavailable. On topology change the guard requests a lock. Loss of the original destination blocks launches without moving or closing documents. Do not force a new Space to claim them.
 - **Services and privacy.** Use the authenticated user bus and existing keyring, update the activation environment for the new display, start the policy agent and let Quickshell own the desktop notification service. The private Home shelf and its closed view share one set of cards. With focus in the Sidebar, press F6 for the newest notification, Tab to its actions and Space to invoke one. Chat and Files share a 36 px, 100 ms ease-out slide and fade. Reduce Motion switches both immediately. Closing the Sidebar keeps drafts and transfers in memory. Mako stays with labwc. Keep the GTK file picker. Disable screen sharing, screenshot, input capture and remote desktop portals for SpacesKWin. Refuse a loaded screenshot, screencast or EIS plugin. The [F11 capture path](SCREENSHOTS.md) uses a separate compositor input filter with no application capture method. Disposable tests capture only synthetic content. Clipboard contents can travel between Home applications. This is not application sandboxing. No physical external display, hotplug or transition-frame confidentiality guarantee has been established. Start on the internal panel with external displays disconnected. A display change requests lock and suppresses personal surfaces on multiple outputs.
 - **Input.** Request 150% and verify it before Home. Clickfinger uses a physical one-finger click anywhere and a physical two-finger secondary click. The existing Trackpad setting controls tapping at the next sign-in. KWin supplies the window behaviour. Test keyboard shortcuts, pointer return and physical device behaviour.
+
+## Ridgeline screensavers (#97)
+
+Open **Spaces → Settings → Screensaver**, choose **Range**, **Pulse** or **Drift**, then choose **Preview**. **Off** is the default. Artwork starts after two idle minutes. The password lock stays at five minutes from the last activity. See [the trial guide](RIDGELINE.md) for the wake behaviour, isolated checks and performance comparison.
+
+### First edit after automatic lock
+
+These two [guest checks](../../tests/kwin-lock/test_edit.py) use the normal five-minute timer, a virtual display at 150% and a disposable password. The first keeps the same unsaved editor window open through Drift and then Off in one login. The other starts with Off in a fresh login. Allow about eleven and six minutes respectively on a KVM builder.
+
+```sh
+nix build --no-link -L --impure --expr 'import ./tests/kwin-lock { firstEdit = "drift-off"; spaces = builtins.getFlake ("path:" + toString ./.); }'
+nix build --no-link -L --impure --expr 'import ./tests/kwin-lock { firstEdit = "off"; spaces = builtins.getFlake ("path:" + toString ./.); }'
+```
+
+The guest checks KWin’s active window identity once on unlock. Independently, the driver looks for the editor’s colour in memory after guest authentication succeeds. It sends the first edit once on the first matching frame, without waiting for a focus report or adding a delay. The editor checks focus, the exact edit and the saved caret position. A different second edit checks continued typing. Only state and pass/fail are reported. A guest cannot establish the timing of a physical keyboard or the first frame on the laptop panel.
 
 ## Home Notes trial (#95)
 
@@ -56,6 +79,7 @@ checks=$(mktemp -d)
 "$login/libexec/check-kwin-login" --arlo "$checks/arlo"
 # Stationary Arlo at 150%. The second reply waits 1.8 s only in this test copy.
 SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --composer "$checks/conversation"
+"$login/libexec/check-kwin-login" --bar-type "$checks/bar-type"
 # Six exchanges at 150%, including a sample long reply and delayed clock result.
 # Only the disposable service uses these fixtures and simulated device readings.
 SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --conversation "$checks/thread"
@@ -68,6 +92,9 @@ SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --writing "$checks/writing"
 # Two overlapping Notes windows, light and dark, synthetic text and a test-only
 # close refusal. The private recording includes only the disposable desktop.
 SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --notes "$checks/notes"
+for mode in corners corners-100 corners-125; do
+    "$login/libexec/check-kwin-login" "--$mode" "$checks/$mode"
+done
 # Dwell over each control, exercise the parked pointer, move the folded
 # window and restore from the keyboard. Includes both appearances.
 SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --notes-focus "$checks/notes-focus"

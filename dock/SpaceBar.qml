@@ -10,6 +10,7 @@ Rectangle {
     property int notificationCount: 0
     readonly property string appHeading: desktop.kwinLogin ? desktop.loginFocus.heading : applicationMenu?.identity ?? ""
     readonly property bool managing: spaceStatus.managing
+    readonly property ScreenSaver saver: ScreenSaver { desktop: bar.desktop }
     readonly property bool showingMenu: systemMenu.visible && !systemMenu.inSettings
     readonly property bool showingSettings: settingsMenu.visible || (systemMenu.visible && systemMenu.inSettings)
     readonly property real editCentre: exports.count ? exports.itemAt(0).x + exports.itemAt(0).width / 2 + 16 : 0
@@ -110,7 +111,8 @@ Rectangle {
 
             readonly property var workspaceActions: bar.desktop.kwinLogin ? [
                 [qsTr("Focus Dock"), "dock"], [qsTr("Trackpad…"), "trackpad"],
-                [qsTr("Sound"), "audio"], [qsTr("Battery"), "battery"]
+                [qsTr("Sound"), "audio"], [qsTr("Battery"), "battery"],
+                [qsTr("Screensaver"), "saver", bar.saver.available]
             ] : [
                 [qsTr("Show Overview"), "overview", bar.desktop.navigation.inside],
                 [qsTr("Open Notes"), "notes", bar.desktop.personal || (bar.desktop.kwin && bar.desktop.navigation.inside)],
@@ -124,6 +126,10 @@ Rectangle {
                 }
             }
             function dispatch(action: string): void {
+                if (bar.desktop.kwinLogin && (action.startsWith("saver-") || action === "preview" || action === "read")) {
+                    bar.saver.request(action);
+                    return;
+                }
                 switch (action) {
                 case "about": Qt.callLater(() => about.popup(mark, 0, mark.height)); break;
                 case "settings": Qt.callLater(() => settingsMenu.present(mark)); break;
@@ -163,16 +169,18 @@ Rectangle {
                 material: bar.menuSurface
                 id: systemMenu
                 property bool inSettings: false
-                pageAction: bar.desktop.kwinLogin && !inSettings ? "settings" : ""
+                property bool inSaver: false
+                pageAction: !bar.desktop.kwinLogin || inSaver ? "" : inSettings ? "saver" : "settings"
                 onPageRequested: {
-                    inSettings = true;
-                    currentIndex = 0;
-                    itemAt(0).forceActiveFocus(Qt.TabFocusReason);
+                    if (inSettings) inSaver = true;
+                    else inSettings = true;
+                    currentIndex = inSaver ? 2 : 0;
+                    itemAt(currentIndex).forceActiveFocus(Qt.TabFocusReason);
                 }
-                onClosed: { inSettings = false; bar.rememberDismissal(mark); }
+                onClosed: { inSaver = false; inSettings = false; bar.rememberDismissal(mark); }
                 font: menuType.row
                 width: bar.desktop.kwin ? 222 : bar.desktop.loginSession ? 128 : 160
-                entries: inSettings ? mark.workspaceActions : bar.desktop.kwinLogin ? [
+                entries: inSaver ? bar.saver.entries : inSettings ? mark.workspaceActions : bar.desktop.kwinLogin ? [
                     [qsTr("About Spaces"), "about"], [qsTr("Settings"), "settings"],
                     [qsTr("Lock Screen"), "lock"], [qsTr("Sleep"), "suspend"],
                     [qsTr("Log out"), "logout"], [qsTr("Restart"), "reboot"],
@@ -211,10 +219,17 @@ Rectangle {
             SpacesMenu {
                 material: bar.menuSurface
                 id: settingsMenu
-                onClosed: bar.rememberDismissal(mark)
+                property bool inSaver: false
+                pageAction: bar.desktop.kwinLogin && !inSaver ? "saver" : ""
+                onPageRequested: {
+                    inSaver = true;
+                    currentIndex = 2;
+                    itemAt(2).forceActiveFocus(Qt.TabFocusReason);
+                }
+                onClosed: { inSaver = false; bar.rememberDismissal(mark); }
                 font: menuType.row
                 width: 188
-                entries: bar.desktop.kwin ? mark.workspaceActions : !bar.desktop.loginSession
+                entries: inSaver ? bar.saver.entries : bar.desktop.kwin ? mark.workspaceActions : !bar.desktop.loginSession
                     ? mark.workspaceActions.concat([[qsTr("Screenshot…"), "screenshots"]])
                     : mark.workspaceActions.concat([
                     [qsTr("Screenshot…"), "screenshots"],
@@ -285,7 +300,7 @@ Rectangle {
             opacity: 1
             Accessible.role: bar.desktop.kwinLogin ? Accessible.StaticText : Accessible.Button
             width: Math.min(170, implicitWidth)
-            font: menuType.heading
+            font: menuType.appName
             contentItem: Text {
                 text: appButton.text; color: bar.ink; font: appButton.font
                 verticalAlignment: Text.AlignVCenter; textFormat: Text.PlainText; elide: Text.ElideRight

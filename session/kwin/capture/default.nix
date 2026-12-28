@@ -16,10 +16,12 @@ pkgs.stdenv.mkDerivation {
   # Reuse only KWin's single-output renderer and its offscreen layer.
   # Never compile the D-Bus adaptor, plugin entry, window or area methods.
   postPatch = ''
+    cp ${../homebinding.h} homebinding.h
     tar -xf ${kde.kwin.src} --strip-components=4 --wildcards '*/src/plugins/screenshot/screenshot.cpp' '*/src/plugins/screenshot/screenshotlayer.*'
     sed -n '1,9p; /^static bool shouldFilterWindowFromCapture/,/^}/p; /^std::optional<QImage> ScreenShotManager::takeScreenShot(LogicalOutput/,/^}/p' screenshot.cpp > renderer.inc
     substituteInPlace renderer.inc \
       --replace-fail 'ScreenShotManager::takeScreenShot' 'renderOutput' \
+      --replace-fail 'sceneView.prePaint();' 'const auto corners = excludeDisplayCorners(sceneView, screen); sceneView.prePaint();' \
       --replace-fail 'window->pid() == *pidToHide' '(window->isOnScreenDisplay() && window->pid() == *pidToHide)'
     grep -q 'return snapshot;' renderer.inc
   '';

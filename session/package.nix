@@ -1,4 +1,4 @@
-{ pkgs, src, simulated ? false, loginKwin ? null }:
+{ pkgs, src, simulated ? false, loginKwin ? null, player ? null }:
 let
   # A local host flake can supply a path input without Git metadata. Its
   # bundled recovery copy still needs an identity. Finish requires an exact SHA.
@@ -58,13 +58,15 @@ ENTRY
     makeWrapper "$@" \
     ${pkgs.lib.optionalString realKwin ''
       --prefix GI_TYPELIB_PATH : "${pkgs.librsvg.out}/lib/girepository-1.0" \
+      ${pkgs.lib.optionalString (player != null) "--set SPACES_SAVER_PLAYER ${player}/bin/still"} \
       --set SPACES_KWIN_BINARY "${loginKwin.kwin}/bin/kwin_wayland" \
       --set SPACES_KWIN_OUTPUTS "${loginKwin.libkscreen}/bin/kscreen-doctor" \
       --set SPACES_KWIN_CURSORS "${import ./kwin/cursors.nix { inherit pkgs; }}" \
       --set SPACES_LOCK_QML "${pkgs.lib.makeSearchPath "lib/qt-6/qml" (with loginKwin; [ plasma-desktop plasma-workspace libplasma kdeclarative kirigami ksvg kscreenlocker kcmutils ki18n ])}" \
-      --set SPACES_LOCK_PLUGINS "${loginKwin.shadows}/lib/qt-6/plugins:${loginKwin.capture}/lib/qt-6/plugins:${loginKwin.plasma-workspace}/lib/qt-6/plugins" \
+      --set SPACES_LOCK_PLUGINS "${pkgs.lib.optionalString (player != null) "${loginKwin.saver}/lib/qt-6/plugins:"}${loginKwin.shadows}/lib/qt-6/plugins:${loginKwin.capture}/lib/qt-6/plugins:${loginKwin.plasma-workspace}/lib/qt-6/plugins" \
       --set SPACES_LOCK_DATA "$out/share:${pkgs.lib.makeSearchPath "share" (with loginKwin; [ lockShell plasma-workspace breeze breeze-icons libplasma ])}" \
       --set SPACES_KWIN_GREETER "${loginKwin.kscreenlocker}/libexec/kscreenlocker_greet" \
+      --prefix SPACES_LOCK_PLUGINS : "${loginKwin.corners}/lib/qt-6/plugins" \
     ''}\
     --prefix QML_IMPORT_PATH : "${import ./file-transfer.nix { inherit pkgs; }}:${pkgs.qt6.qtmultimedia}/lib/qt-6/qml" \
     --prefix QT_PLUGIN_PATH : "${pkgs.qt6.qtmultimedia}/lib/qt-6/plugins" \

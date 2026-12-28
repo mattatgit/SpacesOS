@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import sys
 import threading
+import time
 from types import SimpleNamespace
 
 from check_login import greeter, wait
@@ -55,10 +56,119 @@ def mark(label):
     Path(f"{mode}.{label}").touch()
 
 
+def resume(s):
+    # Only this VM has the synthetic Virtual-1 connector and disposable
+    # password. All keys, including the F11 presses, come from QEMU.
+    from check_saver import Study
+
+    assert s.capturing and s.env["SPACES_KWIN_PANEL"] == "Virtual-1"
+    v = SimpleNamespace(s=s, wait=wait)
+    v.size = json.loads(s.shell_call("surfaces"))["panels"][0][2:]
+    study = Study(v)
+    study.launch("drift")
+    study.sleep_cycle()
+    wait(lambda: greeter(s.kwin.pid) and not study.children(), 12)
+    study.command("preview")
+    delayed = f"preview:{time.monotonic_ns()}".encode()
+    time.sleep(3)
+    assert guard.locked(s.bus) and not study.children()
+    mark("prompt")
+    wait(lambda: not guard.locked(s.bus), 32)
+    s.saver.parent.send(delayed)
+    time.sleep(0.7)
+    assert not study.children()
+    print("PASS guest PAM unlock, no preview replay", flush=True)
+    study.command("preview")
+    wait(study.mapped, 8)
+    mark("preview")
+    wait(lambda: not study.children(), 6)
+    start = time.monotonic()
+    wait(study.mapped, 132)
+    assert 112 < time.monotonic() - start < 132
+    mark("idle")
+    wait(lambda: not study.children(), 6)
+    folder = Path.home() / "Pictures/Screenshots"
+    time.sleep(1)
+    assert not list(folder.glob("*.png"))
+    mark("dismissed")
+    wait(lambda: list(folder.glob("*.png")), 6)
+    time.sleep(0.5)
+    assert len(list(folder.iterdir())) == 1
+    print(
+        "PASS post-unlock Preview, fresh idle, F11 wake and deliberate capture",
+        flush=True,
+    )
+    # A real change followed by restoration must not be mistaken for an
+    # unchanged refresh. Make sure the lock alone isn't hiding a rebind.
+    guard.lock(s.bus, s.kwin.pid)
+    for scale in (1.25, 1.5):
+        login.run(
+            [os.environ["SPACES_KWIN_OUTPUTS"], f"output.Virtual-1.scale.{scale}"],
+            s.env,
+        )
+        assert login.outputs(s.env)[0]["scale"] == scale
+    wait(lambda: greeter(s.kwin.pid), 12)
+    time.sleep(2)
+    mark("changed")
+    wait(lambda: not guard.locked(s.bus), 32)
+    study.command("preview")
+    mark("refused")
+    wait(lambda: Path(f"{mode}.pressed").exists(), 8)
+    time.sleep(1)
+    assert not guard.locked(s.bus) and not study.children()
+    assert len(list(folder.iterdir())) == 1
+    print("PASS changed then restored scale still refused after unlock", flush=True)
+
+
+def automatic_edits(s):
+    from check_saver import Study
+    from check_windows import query
+
+    v = SimpleNamespace(s=s, wait=wait)
+    study = Study(v)
+    assert study.command() == "off"
+    editor = s.start(["gjs", editor_script, mode])
+    focus = Path(f"{mode}.focus")
+    wait(lambda: focus.exists() and focus.read_text() == "yes", 10)
+    original = query(
+        v,
+        f"const w = workspace.activeWindow; return w?.pid === {editor.pid} ? w.internalId : null;",
+    )
+    assert original
+    mark("ready")
+    for choice in mode.removeprefix("primary-edit-").split("-"):
+        start = time.monotonic()
+        assert study.command(choice) == choice
+        seen = False
+        while not guard.locked(s.bus):
+            assert time.monotonic() - start < 320
+            if study.children() and not seen:
+                assert choice == "drift"
+                seen = bool(study.mapped())
+            time.sleep(0.25)
+        elapsed = round(time.monotonic() - start)
+        assert 275 <= elapsed <= 320 and seen == (choice == "drift")
+        wait(lambda: greeter(s.kwin.pid) and not study.children(), 12)
+        print("AUTO", choice, "lock", elapsed, "artwork", seen, flush=True)
+        mark(choice + "-prompt")
+        # Observe once at unlock. Input is driven independently by the
+        # QEMU display marker, without waiting for this query or for focus.
+        wait(lambda: not guard.locked(s.bus), 45)
+        current = query(v, "return workspace.activeWindow?.internalId ?? null;")
+        print("AUTO", choice, "original window", current == original, flush=True)
+        wait(lambda: Path(f"{mode}.{choice}-typed").exists(), 15)
+        assert current == original and editor.poll() is None
+    assert s.health() == s.env["SPACES_KWIN_HOME"]
+
+
 def exercise(s):
     wait(lambda: s.ready, 55)
     home = s.health()
     assert not guard.locked(s.bus)
+    if mode.startswith("primary-edit-"):
+        return automatic_edits(s)
+    if mode == "primary-resume":
+        return resume(s)
     if mode == "primary-dock":
         # Use the normal dock shortcut target. All further input is from QEMU.
         for _ in range(4):  # Bin, Settings, Files, Tools

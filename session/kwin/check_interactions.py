@@ -12,7 +12,7 @@ import login
 
 
 class View:
-    def __init__(self, s, stack, wait, scale=1.5):
+    def __init__(self, s, stack, wait, scale=1.5, pixels=(1920, 1200)):
         assert Path.home().name.startswith("spaces-login-check-")
         assert s.env["DBUS_SYSTEM_BUS_ADDRESS"].endswith("/no-bus")
         self.s, self.wait = s, wait
@@ -21,7 +21,7 @@ class View:
         runtime.mkdir(mode=0o700)
         config = runtime / "sway.conf"
         config.write_text(
-            f"output * mode 1920x1200 scale {scale}\nseat seat0 fallback true\ndefault_border none\n"
+            f"output * mode {pixels[0]}x{pixels[1]} scale {scale}\nseat seat0 fallback true\ndefault_border none\n"
         )
         self.outer = dict(
             os.environ,
@@ -47,7 +47,7 @@ class View:
 
         self.key = virtual_keyboard(runtime, display)
         self.click = virtual_pointer(runtime, display)
-        self.size = [round(1920 / scale), round(1200 / scale)]
+        self.size = [round(value / scale) for value in pixels]
         s.backend = (
             "--wayland-display",
             display,
@@ -75,6 +75,14 @@ class View:
 
         s.configure_display = configure
         self.stack = stack
+
+    def parent_output(self, *changes):
+        # The Wayland backend takes its real scale from the outer surface.
+        # Confine this to the private Sway socket, even if the host uses Sway.
+        root = Path(self.outer["XDG_RUNTIME_DIR"])
+        assert root == Path.home() / "outer"
+        (ipc,) = root.glob("sway-ipc.*.sock")
+        login.run(["swaymsg", "-s", ipc, "output", "HEADLESS-1", *changes], self.outer)
 
     def run(self):
         raise NotImplementedError
@@ -132,7 +140,13 @@ class View:
 
 class StudyView(View):
     def __init__(self, s, stack, wait, study):
-        super().__init__(s, stack, wait, getattr(study, "scale", 1.5))
+        super().__init__(
+            s,
+            stack,
+            wait,
+            getattr(study, "scale", 1.5),
+            getattr(study, "pixels", (1920, 1200)),
+        )
         self.study = study(self)
         s.env["SPACES_SESSION_QML"] = str(login.SHELL)
 

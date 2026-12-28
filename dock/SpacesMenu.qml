@@ -44,15 +44,20 @@ Menu {
         leftPadding: 8
         Accessible.name: text
         readonly property bool page: entry[1] === spacesMenu.pageAction
+        readonly property bool keepOpen: entry[4] ?? false
+        function selectHere(): void {
+            if (page) spacesMenu.pageRequested();
+            else spacesMenu.chosen(entry[1]);
+        }
         MouseArea {
             anchors.fill: parent
-            enabled: option.page
-            onClicked: spacesMenu.pageRequested()
+            enabled: option.page || option.keepOpen
+            onClicked: option.selectHere()
         }
         Keys.onPressed: event => {
-            if (page && [Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter].includes(event.key)) {
+            if ((page || keepOpen) && [Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter].includes(event.key)) {
                 event.accepted = true;
-                if (!event.isAutoRepeat) spacesMenu.pageRequested();
+                if (!event.isAutoRepeat) option.selectHere();
             }
         }
         onTriggered: spacesMenu.chosen(entry[1])
@@ -62,6 +67,15 @@ Menu {
         }
         contentItem: Text {
             text: option.text
+            Text {
+                visible: option.entry[3] === true
+                anchors.right: parent.right
+                anchors.rightMargin: 6
+                anchors.verticalCenter: parent.verticalCenter
+                color: parent.color
+                font: parent.font
+                text: "✓"
+            }
             font: option.font
             color: option.highlighted || option.down ? "white" : spacesMenu.material?.ink ?? "white"
             opacity: option.enabled ? 1 : 0.53

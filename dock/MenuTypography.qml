@@ -17,6 +17,12 @@ QtObject {
     heading.weight: Font.DemiBold
     heading.variableAxes: ({ "wght": 600 })
 
+    property font appName
+    appName.family: tightFamily
+    appName.pixelSize: 14
+    appName.weight: Font.Bold
+    appName.variableAxes: ({ "wght": 700 })
+
     property font row
     row.family: tightFamily
     row.pixelSize: 12

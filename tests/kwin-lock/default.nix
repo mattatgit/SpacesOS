@@ -1,11 +1,42 @@
 # Run inside an isolated NixOS VM. No host user, display, PAM service or bus.
-{ spaces }:
+{ spaces, resume ? false, firstEdit ? null }:
+assert firstEdit == null || (!resume && builtins.elem firstEdit [ "drift-off" "off" ]);
 let
   system = "x86_64-linux";
   pkgs = spaces.inputs.nixpkgs.legacyPackages.${system};
   lock = builtins.fromJSON (builtins.readFile ../../experiments/blur/flake.lock);
-  kde = (import (builtins.fetchTree lock.nodes.nixpkgs.locked) { inherit system; }).kdePackages;
-  stock = import ../../session/package.nix { inherit pkgs; src = spaces; loginKwin = kde; };
+  compositorPkgs = import (builtins.fetchTree lock.nodes.nixpkgs.locked) { inherit system; };
+  kde = compositorPkgs.kdePackages;
+  loginKwin = import ../../session/kwin/locker.nix { pkgs = compositorPkgs; };
+  # Virtio has no internal connector. Model the VM panel and enable the
+  # same diagnostics as the headless checks in two VM-only plugin builds.
+  # Keep the packaged KWin, locker, timing and DRM input path.
+  virtualPanel = plugin: plugin.overrideAttrs (old: {
+    postPatch = old.postPatch + "\n" + ''
+      substituteInPlace homebinding.h \
+        --replace-fail '!panel->isInternal()' 'connector != "Virtual-1"' \
+        --replace-fail 'if (guest) qWarning()' 'qWarning()'
+      for source in saver.cpp capture.cpp; do
+        if test -f "$source"; then
+          substituteInPlace "$source" --replace-fail 'if (binding.guest) qWarning()' 'qWarning()'
+        fi
+      done
+    '';
+  });
+  trial = import ../../session/package.nix {
+    inherit pkgs;
+    src = spaces;
+    player = spaces.inputs.moyo.packages.${system}.default;
+    loginKwin = loginKwin // {
+      saver = virtualPanel loginKwin.saver;
+      capture = virtualPanel loginKwin.capture;
+    };
+  };
+  stock = import ../../session/package.nix {
+    inherit pkgs;
+    src = spaces;
+    loginKwin = kde // { inherit (loginKwin) capture shadows corners; };
+  };
   fixed = spaces.packages.${system}.kwin-login;
   # Keep the exact production paths and Python dependencies of the login check.
   driver = login: pkgs.runCommand "spaces-auth-driver" {} ''
@@ -25,19 +56,32 @@ let
         dbus-run-session --config-file=${../../session/kwin/bus.conf} -- "$2" "$3" ${./editor.js} >"$3.log" 2>&1
       touch "$3.done"
     }
-    exercise ${fixed} ${driver fixed} primary-dock
-    for screen in primary fallback; do
-      exercise ${fixed} ${driver fixed} "$screen-first"
-      exercise ${fixed} ${driver fixed} "$screen-retry"
-    done
-    # A stalled stock greeter leaves logind locked. Always run it last.
-    exercise ${stock} ${driver stock} reproduce
+    ${if firstEdit != null then ''
+      exercise ${trial} ${driver trial} primary-edit-${firstEdit}
+    '' else if resume then ''
+      exercise ${trial} ${driver trial} primary-resume
+    '' else ''
+      exercise ${fixed} ${driver fixed} primary-dock
+      for screen in primary fallback; do
+        exercise ${fixed} ${driver fixed} "$screen-first"
+        exercise ${fixed} ${driver fixed} "$screen-retry"
+      done
+      # A stalled stock greeter leaves logind locked. Always run it last.
+      exercise ${stock} ${driver stock} reproduce
+    ''}
   '';
 in pkgs.testers.runNixOSTest {
   name = "spaces-kwin-lock";
   extraPythonPackages = ps: [ ps.pillow ];
   nodes.machine = {
-    virtualisation = { memorySize = 5120; cores = 4; qemu.options = [ "-vga virtio" ]; };
+    virtualisation = {
+      memorySize = 5120;
+      cores = 4;
+      # Use a panel with integral logical dimensions at 150%.
+      qemu.options = [ "-vga virtio" ] ++ pkgs.lib.optionals (resume || firstEdit != null) [
+        "-global virtio-vga.xres=1920" "-global virtio-vga.yres=1200"
+      ];
+    };
     hardware.graphics.enable = true;
     boot.kernelModules = [ "virtio_gpu" "udmabuf" ];
     users.users.locktest = { isNormalUser = true; extraGroups = [ "render" ]; };
@@ -51,5 +95,7 @@ in pkgs.testers.runNixOSTest {
       fi
     '';
   };
-  testScript = builtins.readFile ./test.py;
+  testScript = if firstEdit != null then
+    builtins.replaceStrings [ "@sequence@" ] [ firstEdit ] (builtins.readFile ./test_edit.py)
+  else builtins.readFile (if resume then ./test_resume.py else ./test.py);
 }

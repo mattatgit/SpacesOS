@@ -25,6 +25,24 @@ STUDIES["--writing-recovery"] = "check_writing"
 
 
 STUDIES["--writing"] = "check_writing"
+SAVERS = (
+    "--saver-frames",
+    "--saver-speed",
+    "--saver",
+    "--saver-lock",
+    "--saver-deadline",
+    "--saver-failure",
+    "--saver-sleep",
+    "--saver-activity",
+    "--saver-caret",
+    "--saver-power",
+    "--saver-output",
+    "--saver-geometry",
+    "--saver-home",
+    "--saver-refresh",
+    "--saver-logout",
+)
+STUDIES.update(dict.fromkeys(SAVERS, "check_saver"))
 
 STUDIES.update(
     dict.fromkeys(
@@ -41,15 +59,20 @@ STUDIES["--notes-art"] = "check_note_art"
 
 SHADOWS = ("--shadows", "--shadow-uniform", "--shadow-before")
 STUDIES.update(dict.fromkeys(SHADOWS, "check_shadows"))
+STUDIES.update(
+    dict.fromkeys(("--corners", "--corners-100", "--corners-125"), "check_corners")
+)
 
 CAPTURE = (
     "--screenshots",
     "--capture-lock",
     "--capture-home",
     "--capture-output",
+    "--capture-refresh",
     "--receipts",
 )
 STUDIES.update(dict.fromkeys(CAPTURE, "check_screenshots"))
+STUDIES["--bar-type"] = "check_bar_type"
 
 
 class Virtual(login.Session):
@@ -469,6 +492,7 @@ def check(downloads=False, ui=None, mode="--ui"):
                 HOME=tmp,
                 DBUS_SYSTEM_BUS_ADDRESS="unix:path=" + tmp + "/no-bus",
                 GTK_A11Y="none",
+                QT_FORCE_STDERR_LOGGING="1",
                 NO_AT_BRIDGE="1",
                 SPACES_CHECK="must-be-cleared",
                 SPACES_FILES_FIXTURE="1",
@@ -504,7 +528,7 @@ def check(downloads=False, ui=None, mode="--ui"):
                 [
                     *(
                         ["unshare", "--user", "--map-current-user", "--net", "--"]
-                        if mode in ("--wormhole", "--home", *SHADOWS)
+                        if mode in ("--wormhole", "--home", "--bar-type", *SHADOWS)
                         else []
                     ),
                     "dbus-run-session",
@@ -517,7 +541,11 @@ def check(downloads=False, ui=None, mode="--ui"):
                 ],
                 check=True,
                 env=env,
-                timeout=170 if ui else 55,
+                timeout=390
+                if mode in ("--saver-speed", "--saver-deadline")
+                else 170
+                if ui
+                else 55,
             )
 
 
