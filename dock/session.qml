@@ -44,18 +44,54 @@ ShellRoot {
     LayerGuard { id: layers; desktop: desktop; wallpaper: wallpaper; bar: topBar; strip: strip }
     WidgetPlacement {
         id: clockPlacement
+        board: world
         settings: desktop.preferences
         widgetId: "clock"
         spaceId: desktop.kwinLogin && desktop.personal ? desktop.navigation.activeSpace.id : ""
         area: Qt.rect(0, topBar.height, wallpaper.width,
                       wallpaper.height - topBar.height - desktop.profile - dock.edgeInset)
     }
+    WorldClocks {
+        id: world
+        local: clockPlacement
+        twentyFour: desktop.arlo.clockFormat === 24
+    }
+    // One blocking, read-only DPMS observer serves the whole grid.
+    Process {
+        id: clockPower
+        property bool powered: false
+        command: ["spaces-display-power"]
+        running: layers.online && desktop.kwinLogin && desktop.personal && desktop.loginFocus.safe
+            && Object.keys(world.layout).length > 0
+        stdout: SplitParser { onRead: value => clockPower.powered = value === "on" }
+        onExited: powered = false
+    }
     HomeClock {
         id: homeClock
+        powered: clockPower.powered
         desktop: desktop
         placement: clockPlacement
         online: layers.online && desktop.kwinLogin
         target: wallpaper.screen
+    }
+    Variants {
+        id: cityClocks
+        model: Object.keys(world.tiles)
+        delegate: HomeClock {
+            required property string modelData
+            id: cityClock
+            placement: WidgetPlacement {
+                settings: null
+                board: clockPlacement.board
+                widgetId: cityClock.modelData
+                spaceId: clockPlacement.spaceId
+                area: clockPlacement.area
+            }
+            desktop: homeClock.desktop
+            online: homeClock.online
+            powered: clockPower.powered
+            target: wallpaper.screen
+        }
     }
     IpcHandler {
         target: "loginHealth"
@@ -136,12 +172,31 @@ ShellRoot {
             visible: navigation.inside; reducedMotion: desktop.reducedMotion
         }
         Rectangle {
-            visible: clockPlacement.dragging
-            x: clockPlacement.destination.x; y: clockPlacement.destination.y
+            readonly property WidgetPlacement preview: world.active
+            visible: !!preview?.onGrid && (preview.dragging || preview === world.draft)
+            readonly property point slot: preview ? preview.at(preview.pending) : Qt.point(0,0)
+            x: slot.x; y: slot.y
             width: clockPlacement.size; height: width
             radius: homeClock.corner
-            color: "#20ffffff"
-            border.color: "#90ffffff"
+            color: preview?.accepted ? "#20ffffff" : "#35ff6633"
+            border.color: preview?.accepted ? "#ceffffff" : "#ff6a3a"
+            Rectangle {
+                readonly property var previous: world.layout[world.draft.widgetId]
+                visible: parent.preview === world.draft && world.draft.accepted
+                    && (!previous || previous.x !== world.draft.pending.x || previous.y !== world.draft.pending.y)
+                anchors.centerIn: parent
+                radius: height / 2
+                width: previewName.width + 20; height: 26
+                color: "#ad222222"
+                Text {
+                    id: previewName
+                    anchors.centerIn: parent
+                    font.family: desktop.fontFamily; font.pixelSize: 12; font.weight: Font.Medium
+                    color: "white"; elide: Text.ElideRight
+                    width: Math.min(implicitWidth,120)
+                    text: world.catalogue[world.draft.widgetId]?.name ?? qsTr("Device")
+                }
+            }
             Rectangle {
                 anchors.fill: parent; anchors.margins: -1
                 radius: parent.radius + 1
@@ -169,23 +224,25 @@ ShellRoot {
             // global shortcut or take keyboard focus when the clock appears.
             focus: desktop.kwinLogin
             property bool movingClock: false
-            onActiveFocusChanged: if (!activeFocus && movingClock) clockPlacement.cancel()
+            onActiveFocusChanged: if (!activeFocus && movingClock) world.draft.cancel()
             Keys.onPressed: event => {
-                if (movingClock) clockPlacement.handleKey(event);
-                else if (event.key === Qt.Key_Tab && homeClock.shown) {
-                    clockPlacement.beginKeyboard();
-                    movingClock = clockPlacement.keyboard;
+                if (event.key === Qt.Key_Tab && clockPower.powered) {
+                    // Include tiles whose city was removed from the menu.
+                    const ids = Object.keys(world.layout);
+                    if (!ids.length) return;
+                    const i = movingClock ? ids.indexOf(world.draft.widgetId) + 1 : 0;
+                    movingClock = world.start(ids[i % ids.length], true);
                     event.accepted = true;
-                }
+                } else if (movingClock) world.draft.handleKey(event);
             }
             Connections {
-                target: clockPlacement
+                target: world.draft
                 function onKeyboardChanged(): void {
-                    if (!clockPlacement.keyboard) wallpaperMouse.movingClock = false;
+                    if (!world.draft.keyboard) wallpaperMouse.movingClock = false;
                 }
             }
             onClicked: {
-                if (movingClock) clockPlacement.cancel();
+                if (movingClock) world.draft.cancel();
                 if (desktop.kwinLogin) desktop.loginFocus.background = true;
                 else desktop.compositor.dispatch({op:"background"});
             }
@@ -205,7 +262,7 @@ ShellRoot {
         color: "transparent"
         SpaceBar {
             id: bar
-            clockSlot: desktop.kwinLogin ? clockPlacement : null
+            world: desktop.kwinLogin ? clockPlacement.board : null
             anchors.fill: parent
             // The bar receives the first click even while Arlo owns the
             // keyboard. Release that seat when the menu takes over.

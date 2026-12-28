@@ -1,6 +1,5 @@
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import Quickshell.Wayland
 
 Scope {
@@ -10,23 +9,22 @@ Scope {
     required property var target
     required property bool online
     readonly property bool available: online && !!target && desktop.personal && desktop.loginFocus.safe
-        && placement.added && placement.fits
-    property bool powered: false
+        && placement.mapped
+    required property bool powered
+    readonly property bool local: placement.widgetId === "clock"
+    readonly property var world: placement.board
+    readonly property string city: local ? "" : world.catalogue[placement.widgetId]?.name ?? ""
+    readonly property var wall: local || !shown ? null : world.at(placement.widgetId, now.getTime())
+    readonly property bool covered: desktop.loginFocus.coveredTiles.includes(
+        Math.round(placement.face.x) + "," + Math.round(placement.face.y))
     readonly property bool shown: available && powered
-    readonly property bool ticking: shown && !desktop.managerMode && !desktop.loginFocus.widgetsCovered
+    readonly property bool ticking: shown && !desktop.managerMode && !covered
     readonly property real corner: placement.size * 20 / 154
     property date now: new Date()
-    readonly property string label: Qt.formatTime(now, desktop.arlo.clockFormat === 24 ? "HH:mm" : "h:mm ap")
+    readonly property string label: wall ? city + ", " + world.timeText(wall) + " " + world.suffix(wall)
+        : Qt.formatTime(now, desktop.arlo.clockFormat === 24 ? "HH:mm" : "h:mm ap")
     onShownChanged: if (!shown) placement.cancel()
     onTickingChanged: if (ticking) now = new Date()
-    // Only listen while this Space has a visible clock. The observer is
-    // read-only and blocks on Wayland events, including power restoration.
-    Process {
-        command: ["spaces-display-power"]
-        running: clock.available
-        stdout: SplitParser { onRead: value => clock.powered = value === "on" }
-        onExited: clock.powered = false
-    }
     SystemClock {
         enabled: clock.ticking
         precision: SystemClock.Seconds
@@ -41,12 +39,34 @@ Scope {
         library: clock.desktop.library
         corner: clock.corner
         Loader {
-            anchors.fill: parent
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: clock.local ? parent.width : 136
+            height: width
             active: clock.shown
             sourceComponent: AnalogueDial {
                 family: clock.desktop.fontFamily
                 time: clock.now
+                wall: clock.wall
                 ink: face.ink
+            }
+        }
+        Row {
+            visible: !clock.local
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 133; spacing: 5
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: clock.wall && clock.wall.hour >= 6 && clock.wall.hour < 18 ? "☀" : "☾"
+                font.pixelSize: 13
+                color: face.ink
+            }
+            Text {
+                width: Math.min(implicitWidth, 117)
+                elide: Text.ElideRight
+                text: clock.city
+                font.family: clock.desktop.fontFamily
+                font.pixelSize: 12; font.weight: Font.DemiBold
+                color: face.ink
             }
         }
     }

@@ -90,6 +90,7 @@ CAPTURE = (
 )
 STUDIES.update(dict.fromkeys(CAPTURE, "check_screenshots"))
 STUDIES["--bar-type"] = "check_bar_type"
+STUDIES.update(dict.fromkeys(("--world", "--world-return"), "check_world"))
 STUDIES.update(
     dict.fromkeys(
         ("--clock", "--clock-scale", "--clock-return", "--clock-removed"), "check_clock"
@@ -506,6 +507,7 @@ def check(downloads=False, ui=None, mode="--ui", clock_state=None):
                     "LOCALE_ARCHIVE",
                     "GI_TYPELIB_PATH",
                     "QML_IMPORT_PATH",
+                    "TZDIR",
                     "QT_PLUGIN_PATH",
                     "XKB_CONFIG_ROOT",
                 )
@@ -587,6 +589,14 @@ def check(downloads=False, ui=None, mode="--ui", clock_state=None):
 if __name__ == "__main__":
     if len(sys.argv) == 1:
         check()
+    elif len(sys.argv) == 3 and sys.argv[1] == "--world":
+        with tempfile.TemporaryDirectory() as tmp:
+            prefs = Path(tmp) / "placement"
+            prefs.write_text(
+                '[widgets]\nhome\\clock="{\\"visible\\":true,\\"column\\":2,\\"row\\":1}"\n'
+            )
+            for mode in ("--world", "--world-return"):
+                check(ui=Path(sys.argv[2]) / mode[2:], mode=mode, clock_state=prefs)
     elif len(sys.argv) == 3 and sys.argv[1] == "--clock":
         with tempfile.TemporaryDirectory() as tmp:
             for mode in (

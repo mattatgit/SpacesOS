@@ -72,7 +72,7 @@ def main():
     def observe(_bus, sender, _path, _interface, _method, args, invocation):
         if sender == owner:
             if _method == "Covered":
-                print(json.dumps({"covered": args.unpack()[0]}), flush=True)
+                print(json.dumps({"covered": json.loads(args.unpack()[0])}), flush=True)
             else:
                 state[:] = args.unpack()
                 publish()
@@ -83,7 +83,7 @@ def main():
         '<arg type="b" direction="in"/><arg type="s" direction="in"/>'
         '<arg type="s" direction="in"/><arg type="s" direction="in"/>'
         '<arg type="i" direction="in"/></method>'
-        '<method name="Covered"><arg type="b" direction="in"/></method></interface></node>'
+        '<method name="Covered"><arg type="s" direction="in"/></method></interface></node>'
     )
     bus.register_object("/Focus", info.interfaces[0], observe, None, None)
     bus.signal_subscribe(
