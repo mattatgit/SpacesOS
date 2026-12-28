@@ -66,6 +66,7 @@ STUDIES.update(
     dict.fromkeys(("--cursors", "--cursors-100", "--cursors-125"), "check_cursors")
 )
 
+STUDIES.update(dict.fromkeys(("--tools-layout", "--tools-edit"), "check_tools"))
 STUDIES["--notes-art"] = "check_note_art"
 
 SHADOWS = ("--shadows", "--shadow-uniform", "--shadow-before")

@@ -252,7 +252,9 @@ Item {
             button.forceActiveFocus(Qt.TabFocusReason);
             keyClick(Qt.Key_Return);
             verify(state.toolsOpen && !icon.moving && icon.frame === 24);
-            tryCompare(main, "opacity", 0);
+            // A fuzzy opacity comparison can pass on the penultimate frame.
+            tryCompare(main, "visible", false);
+            compare(main.opacity, 0);
             compare(icon.frame, 0);
             state.reducedMotion = true;
             state.toolsOpen = false;

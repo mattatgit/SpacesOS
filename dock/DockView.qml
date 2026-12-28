@@ -276,6 +276,7 @@ Item {
 
     ToolsDock {
         id: tools
+        z: editing ? 2 : 0
         materialWidth: view.changing ? glass.width : width
         dockState: view.dockState
         tooltipFont: view.tooltipFont
