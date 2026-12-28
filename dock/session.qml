@@ -42,6 +42,21 @@ ShellRoot {
         }
     }
     LayerGuard { id: layers; desktop: desktop; wallpaper: wallpaper; bar: topBar; strip: strip }
+    WidgetPlacement {
+        id: clockPlacement
+        settings: desktop.preferences
+        widgetId: "clock"
+        spaceId: desktop.kwinLogin && desktop.personal ? desktop.navigation.activeSpace.id : ""
+        area: Qt.rect(0, topBar.height, wallpaper.width,
+                      wallpaper.height - topBar.height - desktop.profile - dock.edgeInset)
+    }
+    HomeClock {
+        id: homeClock
+        desktop: desktop
+        placement: clockPlacement
+        online: layers.online && desktop.kwinLogin
+        target: wallpaper.screen
+    }
     IpcHandler {
         target: "loginHealth"
         function repair(): string { return layers.remap(); }
@@ -121,6 +136,20 @@ ShellRoot {
             visible: navigation.inside; reducedMotion: desktop.reducedMotion
         }
         Rectangle {
+            visible: clockPlacement.dragging
+            x: clockPlacement.destination.x; y: clockPlacement.destination.y
+            width: clockPlacement.size; height: width
+            radius: homeClock.corner
+            color: "#20ffffff"
+            border.color: "#90ffffff"
+            Rectangle {
+                anchors.fill: parent; anchors.margins: -1
+                radius: parent.radius + 1
+                color: "transparent"
+                border.color: "#38000000"
+            }
+        }
+        Rectangle {
             anchors.fill: parent
             visible: !!checks.item && checks.item.backdrop !== ""
             color: checks.item?.backdrop || "transparent"
@@ -133,9 +162,30 @@ ShellRoot {
             color: "#dddddd"
         }
         MouseArea {
+            id: wallpaperMouse
             anchors.fill: parent
             enabled: desktop.kwin
+            // Tab is local to an already focused wallpaper. Never install a
+            // global shortcut or take keyboard focus when the clock appears.
+            focus: desktop.kwinLogin
+            property bool movingClock: false
+            onActiveFocusChanged: if (!activeFocus && movingClock) clockPlacement.cancel()
+            Keys.onPressed: event => {
+                if (movingClock) clockPlacement.handleKey(event);
+                else if (event.key === Qt.Key_Tab && homeClock.shown) {
+                    clockPlacement.beginKeyboard();
+                    movingClock = clockPlacement.keyboard;
+                    event.accepted = true;
+                }
+            }
+            Connections {
+                target: clockPlacement
+                function onKeyboardChanged(): void {
+                    if (!clockPlacement.keyboard) wallpaperMouse.movingClock = false;
+                }
+            }
             onClicked: {
+                if (movingClock) clockPlacement.cancel();
                 if (desktop.kwinLogin) desktop.loginFocus.background = true;
                 else desktop.compositor.dispatch({op:"background"});
             }
@@ -155,6 +205,7 @@ ShellRoot {
         color: "transparent"
         SpaceBar {
             id: bar
+            clockSlot: desktop.kwinLogin ? clockPlacement : null
             anchors.fill: parent
             // The bar receives the first click even while Arlo owns the
             // keyboard. Release that seat when the menu takes over.

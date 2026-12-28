@@ -90,6 +90,11 @@ CAPTURE = (
 )
 STUDIES.update(dict.fromkeys(CAPTURE, "check_screenshots"))
 STUDIES["--bar-type"] = "check_bar_type"
+STUDIES.update(
+    dict.fromkeys(
+        ("--clock", "--clock-scale", "--clock-return", "--clock-removed"), "check_clock"
+    )
+)
 
 
 class Virtual(login.Session):
@@ -468,7 +473,7 @@ def guest(action):
     print("PASS virtual login", action, "→ simulated greeter", flush=True)
 
 
-def check(downloads=False, ui=None, mode="--ui"):
+def check(downloads=False, ui=None, mode="--ui", clock_state=None):
     for action in (
         ("notes-switch",)
         if mode == "--notes-switch"
@@ -527,10 +532,21 @@ def check(downloads=False, ui=None, mode="--ui"):
                 directory.mkdir(mode=0o700)
                 env["XDG_" + key] = str(directory)
             env["XDG_DATA_DIRS"] = env["XDG_DATA_HOME"]
+            if clock_state is not None:
+                # Independent shell processes share only the synthetic
+                # Home's placement file, never the host's configuration.
+                preferences = Path(env["XDG_CONFIG_HOME"]) / "SpacesOS/navigation.ini"
+                if clock_state.exists():
+                    preferences.parent.mkdir(exist_ok=True)
+                    preferences.write_bytes(clock_state.read_bytes())
             if ui:
                 ui.mkdir(mode=0o700, parents=True, exist_ok=False)
                 env["SPACES_EVIDENCE"] = str(ui.resolve())
                 env["SPACES_UI_TEST"] = mode
+                # A recorder cannot span the parent output's mode switch.
+                # Capture a still at 125% and record the two 150% passes.
+                if mode in ("--clock-scale", "--clock-removed"):
+                    env.pop("SPACES_RECORD_UI", None)
             if downloads or mode in CAPTURE:
                 from check_downloads import prepare
 
@@ -564,11 +580,26 @@ def check(downloads=False, ui=None, mode="--ui"):
                 if ui
                 else 55,
             )
+            if clock_state is not None:
+                clock_state.write_bytes(preferences.read_bytes())
 
 
 if __name__ == "__main__":
     if len(sys.argv) == 1:
         check()
+    elif len(sys.argv) == 3 and sys.argv[1] == "--clock":
+        with tempfile.TemporaryDirectory() as tmp:
+            for mode in (
+                "--clock",
+                "--clock-scale",
+                "--clock-return",
+                "--clock-removed",
+            ):
+                check(
+                    ui=Path(sys.argv[2]) / mode[2:],
+                    mode=mode,
+                    clock_state=Path(tmp) / "placement",
+                )
     elif len(sys.argv) == 3 and sys.argv[1] in (
         *STUDIES,
         "--notes-switch",

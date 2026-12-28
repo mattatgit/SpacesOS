@@ -7,6 +7,7 @@ Rectangle {
     id: bar
     required property DesktopState desktop
     property var applicationMenu: null
+    property WidgetPlacement clockSlot: null
     property int notificationCount: 0
     readonly property string appHeading: desktop.kwinLogin ? desktop.loginFocus.heading : applicationMenu?.identity ?? ""
     readonly property bool managing: spaceStatus.managing
@@ -460,12 +461,26 @@ Rectangle {
                 }
             }
         }
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
+        BarButton {
+            id: clockButton
+            objectName: "menuClock"
+            enabled: !!bar.clockSlot?.spaceId && bar.desktop.loginFocus.safe
+            hoverEnabled: enabled
+            checked: clockMenu.visible
+            leftPadding: 0; rightPadding: 0
             visible: bar.width >= (bar.desktop.candidate ? 840 : 540)
-            width: 64; horizontalAlignment: Text.AlignHCenter
+            width: 64
             text: Qt.formatTime(clock.date, bar.desktop.arlo.clockFormat === 24 ? "HH:mm" : "h:mm ap")
-            font: menuType.label; color: bar.ink
+            Accessible.name: enabled ? qsTr("Clock, %1").arg(text) : text
+            onEnabledChanged: if (!enabled) clockMenu.close()
+            onActivated: if (dismissed !== clockButton && !clockMenu.visible) clockMenu.open()
+            ClockMenu {
+                id: clockMenu
+                placement: bar.clockSlot
+                material: bar.menuSurface
+                font: menuType.row
+                onClosed: bar.rememberDismissal(clockButton)
+            }
         }
         SpaceStatus {
             id: spaceStatus
