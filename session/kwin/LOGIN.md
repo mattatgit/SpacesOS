@@ -66,6 +66,30 @@ A private PNG at `$XDG_DATA_HOME/SpacesOS/icons/<desktop-id>.png` takes preceden
 
 A launch dot stays with its app and Space until the normal running signal arrives. It grants no window actions. Repeated clicks leave the pulse alone. Failure, cancellation or 15 seconds without a match clears it. Reduced motion uses a still dot and an immediate bar.
 
+## Home clock review (#105)
+
+Click the menu bar time and choose **Add clock to Home**. Drag anywhere on the face. A faint square marks the nearest cell. Release to place it, or press Escape before releasing to leave it where it was.
+
+Choose **Move clock with keys** from the same menu, or press Tab with the wallpaper focused. Use the arrow keys, then Return to place or Escape to cancel. Delete and Backspace remove the selected clock. The clock menu also offers **Remove clock from Home**. Adding it again restores its previous cell.
+
+Home starts clear. Visibility and the preferred row and column are saved under the Space ID. The 160 px tile uses a 24 px gutter and stays between the bar and dock. A smaller work area constrains the displayed cell without overwriting the preference. The Sidebar and other transient controls do not change the grid. Only KWin Home offers this interaction.
+
+The face and its pointer target are separate, tile-sized surfaces below applications. The pointer target stays at the original cell for the duration of the drag. Only an active drag briefly takes the keyboard for Escape. The dial reads local time at one-second boundaries and on return. A read-only Wayland listener reports power changes. The existing Home observer reports whether a window covers the tile, without exporting its position. The dial stops updating when covered, off, locked or absent.
+
+The light tile uses the small widget material. Compare it with the trial dark tint at 68%, the two solid fallbacks and the corner radius scaled from 20 units on the 154-unit study. Materials Studio keeps its own sample.
+
+### Reproduce the clock check
+
+Run these commands in the review checkout. The check creates four private virtual logins and carries only the synthetic navigation preferences across them. It leaves the selected login alone. Omit `SPACES_RECORD_UI=1` for stills only.
+
+```sh
+login=$(nix build --no-link --print-out-paths .#kwin-login)
+review=$(mktemp -d)
+SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --clock "$review"
+```
+
+Compare `clock/light.png` and `clock/dark.png`, then `clock/moving.png`, `clock/moved.png`, `clock-scale/scale-125.png`, `clock-return/restored.png` and `clock-return/removed.png`. The live mode change can lock the virtual output. The 125% view is captured before that change and the next 150% view after a fresh start. The stale-time check simulates resume separately. Keep captures private.
+
 ## Resize cursor trial
 
 The private Adwaita overlay maps opposite sides and corners to the [four original arrows](../../design/cursors/resize-01/README.md). The build renders the full SVG canvas at 24, 30, 36 and 48 pixels with a centred hotspot at each size. It leaves input regions, normal pointing, move, grabbing and splitter behaviour unchanged. Reverting the cursor commit restores the previous overlay independently of the Notes controls.

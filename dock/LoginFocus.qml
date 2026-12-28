@@ -7,6 +7,7 @@ Process {
     id: feed
     required property DesktopState desktop
     property bool safe: false
+    property bool widgetsCovered: false
     property bool ownsWormhole: false
     readonly property bool wormholeRunning: safe && desktop.kwinLogin && desktop.personal
         && desktop.oneOutput && ownsWormhole
@@ -50,6 +51,10 @@ Process {
     stdout: SplitParser {
         onRead: line => {
             const event = JSON.parse(line);
+            if ("covered" in event) {
+                feed.widgetsCovered = event.covered;
+                return;
+            }
             if ("wormhole" in event) {
                 feed.ownsWormhole = event.wormhole;
                 return;

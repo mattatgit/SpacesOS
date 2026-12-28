@@ -63,6 +63,7 @@ ENTRY
   wrapSpacesSession() {
     makeWrapper "$@" \
     ${pkgs.lib.optionalString realKwin ''
+      --prefix PATH : "${import ./kwin/display-power.nix { inherit pkgs; protocols = loginKwin.plasma-wayland-protocols; }}/bin" \
       --prefix GI_TYPELIB_PATH : "${pkgs.librsvg.out}/lib/girepository-1.0" \
       ${pkgs.lib.optionalString (player != null) "--set SPACES_SAVER_PLAYER ${player}/bin/still"} \
       --set SPACES_KWIN_BINARY "${loginKwin.kwin}/bin/kwin_wayland" \
