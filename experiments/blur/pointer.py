@@ -100,6 +100,7 @@ def virtual_keyboard(folder, display):
         packet(6, 0, pack(1, len(layout)), keymap.fileno())
     codes = {
         "Escape": 1,
+        "CapsLock": 58,
         "Tab": 15,
         "Return": 28,
         "a": 30,

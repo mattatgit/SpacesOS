@@ -1,5 +1,6 @@
 # Run inside an isolated NixOS VM. No host user, display, PAM service or bus.
-{ spaces, resume ? false, firstEdit ? null }:
+{ spaces, resume ? false, firstEdit ? null, manual ? false }:
+assert !manual || (!resume && firstEdit == null);
 assert firstEdit == null || (!resume && builtins.elem firstEdit [ "drift-off" "off" ]);
 let
   system = "x86_64-linux";
@@ -66,6 +67,7 @@ let
         exercise ${fixed} ${driver fixed} "$screen-first"
         exercise ${fixed} ${driver fixed} "$screen-retry"
       done
+      ${pkgs.lib.optionalString manual "exercise ${fixed} ${driver fixed} primary-reduced-retry"}
       # A stalled stock greeter leaves logind locked. Always run it last.
       exercise ${stock} ${driver stock} reproduce
     ''}
@@ -78,7 +80,7 @@ in pkgs.testers.runNixOSTest {
       memorySize = 5120;
       cores = 4;
       # Use a panel with integral logical dimensions at 150%.
-      qemu.options = [ "-vga virtio" ] ++ pkgs.lib.optionals (resume || firstEdit != null) [
+      qemu.options = [ "-vga virtio" ] ++ pkgs.lib.optionals (manual || resume || firstEdit != null) [
         "-global virtio-vga.xres=1920" "-global virtio-vga.yres=1200"
       ];
     };
@@ -88,6 +90,7 @@ in pkgs.testers.runNixOSTest {
     services.getty = { autologinUser = "locktest"; autologinOnce = true; };
     security.pam.services.kde = { fprintAuth = false; p11Auth = false; };
     environment.etc."spaces-lock-test".text = "disposable guest";
+    environment.etc."spaces-manual-test" = pkgs.lib.mkIf manual { text = "manual"; };
     environment.systemPackages = with pkgs; [ dbus kbd shadow python3 procps ];
     programs.bash.loginShellInit = ''
       if [ "$(tty)" = /dev/tty1 ] && [ "$USER" = locktest ]; then
