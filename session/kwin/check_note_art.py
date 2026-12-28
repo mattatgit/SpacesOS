@@ -53,7 +53,7 @@ class Study:
 
         png = login.BASE / "dock/assets/notes.png"
         assert hashlib.sha256(png.read_bytes()).hexdigest() == (
-            "66d845cb3fca07bd1aba7edeae2c31df3c5661db12ab896ce0a341be02c10032"
+            "89504b980cfeb96062898210a160154fd635fd2f7e10845631e87776b54c3edf"
         )
         v.wait(lambda: state()["app"].endswith("/assets/notes.png"), 4)
         assert state()["file"].endswith("/assets/manager/note.svg")

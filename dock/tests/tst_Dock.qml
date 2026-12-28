@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import ".."
+import "../DockProfiles.js" as Profiles
 
 Item {
     width: 928
@@ -33,6 +34,7 @@ Item {
         }
 
         function cleanup() {
+            state.launches.clear();
             state.reducedMotion = true;
             state.toolsOpen = state.spacesOpen = false;
             mouseMove(view, 8, 8);
@@ -251,7 +253,9 @@ Item {
             button.forceActiveFocus(Qt.TabFocusReason);
             keyClick(Qt.Key_Return);
             verify(state.toolsOpen && !icon.moving && icon.frame === 24);
-            tryCompare(main, "opacity", 0);
+            // A fuzzy opacity comparison can pass on the penultimate frame.
+            tryCompare(main, "visible", false);
+            compare(main.opacity, 0);
             compare(icon.frame, 0);
             state.reducedMotion = true;
             state.toolsOpen = false;
@@ -422,6 +426,162 @@ Item {
             }
         }
 
+        function test_launchFeedback() {
+            state.continuousDock = true;
+            state.applications = [{id:"sample", name:"Sample", icon:Qt.resolvedUrl("../assets/tools.png")}];
+            state.toolsOpen = true;
+            tryCompare(view, "toolsMix", 1);
+            const indicator = findChild(view.currentDock, "launch-sample-indicator");
+            const launches = state.launches;
+            compare(launches.begin("not-pinned"), 0);
+            const first = launches.begin("sample");
+            verify(first > 0);
+            verify(indicator.visible && !state.hasWindow("sample"));
+            compare(indicator.width, 4);
+            const center = indicator.x + indicator.width / 2;
+            tryVerify(() => indicator.opacity < 0.93);
+            compare(launches.begin("sample"), 0);
+            verify(indicator.opacity >= 0.55 && indicator.opacity < 0.93);
+            state.loginWindowIds = ["sample"];
+            tryVerify(() => indicator.width > 4 && indicator.width < 8);
+            compare(indicator.x + indicator.width / 2, center);
+            tryCompare(indicator, "moving", false);
+            compare(indicator.width, 8);
+            compare(indicator.opacity, 1);
+            compare(launches.active.length, 0);
+            compare(launches.begin("sample"), 0);
+            state.loginWindowIds = [];
+            verify(!indicator.visible);
+            const retry = launches.begin("sample");
+            launches.finish(first);
+            verify(launches.pending("sample"));
+            state.toolsOpen = false;
+            tryCompare(view, "toolsMix", 0);
+            verify(!indicator.moving && launches.pending("sample"));
+            state.navigation.restore("ithos");
+            verify(!launches.pending("sample"));
+            state.navigation.restore("home");
+            verify(launches.pending("sample"));
+            state.reducedMotion = true;
+            state.toolsOpen = true;
+            verify(indicator.visible && !indicator.moving);
+            compare(indicator.width, 4);
+            launches.finish(retry);
+            verify(!indicator.visible);
+            launches.begin("sample");
+            launches.active[0].interval = 40;
+            tryCompare(indicator, "visible", false);
+            state.homeWindowIds = ["sample"];
+            compare(indicator.width, 8);
+            verify(indicator.visible && !indicator.moving);
+        }
+
+        function test_sharedToolsProfiles() {
+            state.continuousDock = true;
+            const sample = Array.from({length: 8}, (_, i) =>
+                ({id: String(i), name: String(i), icon: Qt.resolvedUrl("../assets/tools.png")}));
+            for (const h of [56, 64, 72, 80]) {
+                state.reducedMotion = true;
+                state.toolsOpen = false;
+                state.setProfile(h);
+                const p = Profiles.atHeight(h);
+                state.applications = sample.slice(0, 5);
+                const bin = findChild(view, "bin-artwork");
+                const left = findChild(view, "main-divider-0");
+                const right = findChild(view, "main-divider-1");
+                state.toolsOpen = true;
+                compare(view.toolsMix, 1);
+                const tools = view.currentDock;
+                compare(view.glassTarget.width, p.width);
+                compare(tools.row.icons, p.icons);
+                compare(tools.row.dividers, p.dividers);
+                for (const n of [0, 1, 3, 6, 8]) {
+                    state.applications = sample.slice(0, n);
+                    compare(tools.row.icons[0], p.icons[0]);
+                    compare(tools.width - tools.row.icons[n+1][0], p.width - p.icons[6][0]);
+                    compare(left.centerX, p.dividers[0]);
+                    compare(tools.width - right.centerX, p.width - p.dividers[1]);
+                    compare(findChild(view, "bin-artwork"), bin);
+                }
+            }
+        }
+
+        function test_temporaryCentres_data() {
+            return [{tag:"compact", height:56, four:74.5, five:51},
+                    {tag:"large", height:80, four:96, five:64}];
+        }
+        function test_temporaryCentres(data) {
+            state.setProfile(data.height);
+            const apps = ["a", "b", "c", "d", "e"].map(id =>
+                ({id, name: id, icon: Qt.resolvedUrl("../assets/tools.png"), temporary: id >= "d"}));
+            state.continuousDock = true;
+            state.applications = apps.slice(0,4);
+            state.homeWindowIds = ["d"];
+            state.toolsOpen = true;
+            tryCompare(view, "toolsMix", 1);
+            const tools = view.currentDock;
+            function center() {
+                const button = findChild(tools, "launch-d");
+                const art = findChild(button, "tool-art-" + button.index);
+                const mark = findChild(button, "launch-d-indicator");
+                const x = art.mapToItem(tools, art.width/2, 0).x;
+                verify(mark.visible);
+                fuzzyCompare(mark.mapToItem(tools, mark.width/2, 0).x, x, 0.01);
+                return x - tools.width / 2;
+            }
+            compare(center(), data.four);
+            state.applications = apps;
+            compare(center(), data.four);
+            tryVerify(() => center() < data.four && center() > data.five);
+            const partial = center();
+            state.applications = apps.slice(0,4);
+            fuzzyCompare(center(), partial, 0.01);
+            tryCompare(tools, "width", Profiles.rowWidth(view.profile, 4));
+            compare(center(), data.four);
+            state.applications = apps;
+            tryCompare(tools, "width", view.profile.width);
+            compare(center(), data.five);
+            state.applications = apps.slice(0,4);
+            compare(center(), data.five);
+            state.reducedMotion = true;
+            compare(center(), data.four);
+            state.applications = apps;
+            compare(center(), data.five);
+
+            // A newly running app can sort ahead of another temporary app.
+            state.applications = apps.slice(0,4);
+            state.reducedMotion = false;
+            state.applications = [apps[0], apps[1], apps[2], apps[4], apps[3]];
+            compare(center(), data.four);
+            tryCompare(tools, "width", view.profile.width);
+            const last = view.profile.icons[5];
+            const end = last[0] + last[2] / 2 - view.profile.width / 2;
+            compare(center(), end);
+            state.applications = apps.slice(0,4);
+            compare(center(), end);
+            tryCompare(tools, "width", Profiles.rowWidth(view.profile, 4));
+            compare(center(), data.four);
+        }
+
+        function test_toolsReversal() {
+            state.applications = Array.from({length: 5}, (_, i) =>
+                ({id: String(i), name: String(i), icon: Qt.resolvedUrl("../assets/tools.png")}));
+            state.continuousDock = true;
+            const main = view.currentDock;
+            state.toolsOpen = true;
+            const tools = view.currentDock;
+            tryVerify(() => view.toolsMix > 0 && view.toolsMix < 1);
+            compare(main.opacity + tools.opacity, 1);
+            compare(view.glassTarget.width, 424);
+            const progress = view.toolsMix;
+            state.toolsOpen = false;
+            compare(view.toolsMix, progress);
+            state.applications = state.applications.slice(0, 2);
+            compare(view.glassTarget.width, 424);
+            tryCompare(view, "toolsMix", 0);
+            compare(view.glassTarget.width, 424);
+        }
+
         function test_emptyTools_data() { return test_profiles_data(); }
         function test_emptyTools(profile) {
             state.setProfile(profile.height);
@@ -502,7 +662,7 @@ Item {
         function test_profiles(profile) {
             const dock = findChild(view, "mainDock");
             const bot = findChild(dock, "bot-artwork");
-            const bin = findChild(dock, "bin-artwork");
+            const bin = findChild(view, "bin-artwork");
             const bottom = dock.y + dock.height;
             verify(state.setProfile(profile.height));
             compare(dock.width, profile.width);
@@ -538,8 +698,8 @@ Item {
         function test_pointerAndBin() {
             const dock = findChild(view, "mainDock");
             const bin = findChild(dock, "bin");
-            const full = findChild(bin, "bin-artwork");
-            const empty = findChild(bin, "bin-empty-artwork");
+            const full = findChild(view, "bin-artwork");
+            const empty = findChild(view, "bin-empty-artwork");
             const position = bin.mapToItem(view, 0, 0);
             mouseMove(bin, bin.width / 2, bin.height / 2);
             tryVerify(() => findChild(dock, "tooltip-bin") !== null, 1000);
@@ -605,7 +765,7 @@ Item {
             tryCompare(artwork, "y", 12);
             mouseClick(returnArea);
             verify(!state.spacesOpen);
-            verify(findChild(main, "bin-empty-artwork").visible);
+            verify(findChild(view, "bin-empty-artwork").visible);
         }
 
         function test_resizeFromDividers_data() {
@@ -621,7 +781,7 @@ Item {
             state.spacesOpen = data.spaces;
             const dock = view.currentDock;
             const bottom = dock.y + dock.height;
-            const handle = findChild(dock, data.name);
+            const handle = findChild(view, data.name);
             const start = handle.mapToItem(view, handle.width / 2, handle.height / 2);
             mousePress(view, start.x, start.y);
             mouseMove(view, start.x, start.y - 8);

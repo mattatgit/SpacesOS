@@ -44,7 +44,8 @@ Process {
     }
     function launch(app: string, delay = 0): void {
         if (!desktop.workspaceConfirmed || !desktop.navigation.inside) return;
-        dispatch({op:"launch", app, delay, space:desktop.navigation.activeSpace.id});
+        if (running) dispatch({op:"launch", app, delay, space:desktop.navigation.activeSpace.id,
+            ticket:desktop.launches.begin(app, "adapter")});
     }
     // A running mark is a hint. Never pick a document from a group by app ID.
     function operate(id: string, operation: string): void {
@@ -81,6 +82,7 @@ Process {
     }
     onExited: {
         invalidate();
+        desktop.launches.clear("adapter");
         pending = "";
         if (++failures < 4) retry.restart();
     }
@@ -89,6 +91,7 @@ Process {
         onRead: line => {
             const data = JSON.parse(line);
             if (data.launchError) {
+                bridge.desktop.launches.finish(data.ticket ?? 0);
                 bridge.launchError = data.launchError;
                 bridge.clearError.restart();
                 return;

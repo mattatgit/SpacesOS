@@ -6,9 +6,6 @@ Item {
     required property DockState dockState
     required property string tooltipFont
     property real materialWidth: width
-    function shift(center: real): real {
-        return width > 0 ? (center / width - 0.5) * (materialWidth - width) : 0;
-    }
     required property bool returnHovered
     readonly property var editor: dockState.pinEditor
     property Item owner: null
@@ -21,11 +18,15 @@ Item {
     readonly property int savedCount: dockState.applications.filter(a => !a.temporary).length
     readonly property int slots: pinCount + (editing && sourceIndex < 0 ? 1 : 0)
     readonly property bool overRow: editing && pointer.y >= 0 && pointer.y < hitHeight
-    readonly property bool removing: overRow && !external && !dragged.temporary && pointer.x >= pinBoundary(slots) + gap
-        && pointer.x <= width
-    readonly property int destination: !overRow || pointer.x < pinBoundary(0) - gap / 2
-        || pointer.x > pinBoundary(Math.min(slots, savedCount + 1)) + gap / 2 ? -1
-        : Math.max(0, Math.min(savedCount, slots - 1, Math.floor((pointer.x - pinBoundary(0)) / slotWidth)))
+    readonly property bool removing: overRow && !external && !dragged.temporary
+        && pointer.x >= row.dividers[1] + 6 && pointer.x <= width
+    readonly property int destination: {
+        if (!overRow || pointer.x < row.dividers[0] || pointer.x > row.dividers[1]) return -1;
+        const limit = Math.min(slots, savedCount + 1);
+        for (let i = 0; i < limit; ++i)
+            if (pointer.x < pinBoundary(i + 1) || (i === slots - 1 && pointer.x <= row.dividers[1])) return i;
+        return -1;
+    }
     function begin(area, key, app, fromApps) {
         if (!editor?.ready || editor.editToken !== key || !dockState.personalTools) return;
         token = key;
@@ -49,12 +50,12 @@ Item {
         cancel();
         if (bin || index >= 0) editor.commit(token, id, bin, before);
     }
-    function position(i: int): real {
-        if (i === -1) return inset;
-        if (i === pinCount) return pinBoundary(slots) + gap;
-        if (destination < 0 || i === sourceIndex) return pinBoundary(i);
+    function position(i: int): int {
+        if (i === -1) return 0;
+        if (i === pinCount) return slots + 1;
+        if (destination < 0 || i === sourceIndex) return i + 1;
         const compact = i - (sourceIndex >= 0 && i > sourceIndex ? 1 : 0);
-        return pinBoundary(compact + (compact >= destination ? 1 : 0));
+        return compact + (compact >= destination ? 2 : 1);
     }
     Keys.onEscapePressed: event => {
         event.accepted = editing;
@@ -65,13 +66,51 @@ Item {
         target: dock.editor
         function onEditTokenChanged(): void { dock.cancel(); }
     }
-    readonly property real inset: height * 0.094
-    readonly property real gap: height * 0.1875
-    readonly property real slotWidth: Math.min(height * 0.8125, (width - 2 * (inset + gap)) / (slots + 2))
-    readonly property real iconSize: Math.max(1, Math.min(slotWidth - 4, height * 0.625))
-    readonly property int hitHeight: Math.ceil((height + iconSize) / 2)
+    readonly property var profile: Profiles.atHeight(dockState.profile)
+    required property real maximumWidth
+    property bool animateSlots: false
+    property var layoutIds: []
+    property var movingRow: null
+    property real progress: 1
+    onProgressChanged: if (movement.running)
+        movingRow = Profiles.interpolateRow(movement.startRow, targetRow, progress)
+    readonly property int layoutCount: editing ? slots : layoutIds.length
+    readonly property var targetRow: Profiles.row(profile, layoutCount, maximumWidth)
+    readonly property var row: movingRow ?? targetRow
+    width: row.width
+    function settle(): void {
+        movement.stop();
+        movingRow = null;
+        movement.startRow = null;
+    }
+    function arrange(): void {
+        const ids = dockState.applications.map(app => app.id);
+        if (ids.length === layoutIds.length && ids.every((id, i) => layoutIds[i] === id)) return;
+        // Capture the last displayed frame even if the previous move was interrupted.
+        const start = animateSlots && ids.length !== layoutIds.length
+            ? Profiles.origins(row, layoutIds, ids) : null;
+        movement.stop();
+        // Publish the old positions under their new IDs before changing the
+        // target width. Even widthChanged observers see a continuous path.
+        movingRow = start;
+        movement.startRow = start;
+        layoutIds = ids;
+        if (start) movement.start();
+    }
+    NumberAnimation {
+        id: movement
+        property var startRow: null
+        target: dock; property: "progress"; from: 0; to: 1
+        duration: 160; easing.type: Easing.OutCubic
+        onFinished: dock.settle()
+    }
+    onAnimateSlotsChanged: if (!animateSlots) settle()
+    onProfileChanged: if (movingRow) settle()
+    readonly property int hitHeight: Math.ceil(height * 52 / 64)
     readonly property int pinCount: dockState.applications.length
-    implicitWidth: 2 * (inset + gap) + (slots + 2) * height * 0.8125
+    readonly property bool binHovered: buttons.count > 0 && !!buttons.itemAt(buttons.count - 1)?.hovered
+    readonly property real slotWidth: (row.dividers[1] - row.dividers[0] - 12) / Math.max(1, slots)
+    implicitWidth: Profiles.rowWidth(profile, slots)
     implicitHeight: dockState.profile
     // Keep a stable delegate for Apps and each occupied slot while
     // running marks and the catalogue refresh across the Wayland focus handoff.
@@ -107,24 +146,16 @@ Item {
         focusFirst();
     }
     readonly property var entries: [{name: qsTr("Apps"), icon: Qt.resolvedUrl("assets/manager/apps.png")}]
-        .concat(dockState.applications, [{name: qsTr("Bin"),
-            icon: Qt.resolvedUrl(dockState.binFull ? "assets/bin-full.png" : "assets/bin-empty.png")}])
-    onEntriesChanged: Qt.callLater(restoreSelection)
-    // Slot geometry is independent of animated button positions.
-    function pinBoundary(index: int): real { return inset + gap + (index + 1) * slotWidth; }
+        .concat(dockState.applications, [{name: qsTr("Bin"), icon: ""}])
+    onEntriesChanged: {
+        arrange();
+        Qt.callLater(restoreSelection);
+    }
+    function pinBoundary(index: int): real {
+        return index >= slots ? row.dividers[1] - 6 : Profiles.bounds(row, index + 1)[0];
+    }
 
     Item { id: tips; z: 1; width: parent.width; anchors.bottom: parent.top; anchors.bottomMargin: 8 }
-    Repeater {
-        model: 2
-        DockDivider {
-            id: divider
-            artOffset: dock.shift(divider.centerX)
-            required property int index
-            dockState: dock.dockState
-            centerX: index ? dock.pinBoundary(dock.slots) + dock.gap / 2 : dock.pinBoundary(0) - dock.gap / 2
-            source: "assets/" + Profiles.atHeight(dock.height).divider
-        }
-    }
     readonly property var controller: dockState.windowController
     SpacesMenu {
         id: actions
@@ -172,7 +203,10 @@ Item {
             }
             readonly property bool bin: index === dock.pinCount + 1
             objectName: index === 0 ? "apps-grid" : bin ? "tools-bin" : "launch-" + modelData.id
-            x: dock.position(index - 1)
+            readonly property int slot: dock.position(index - 1)
+            readonly property var box: dock.row.icons[slot] ?? [0,0,0]
+            readonly property var bounds: Profiles.bounds(dock.row, Math.min(slot, dock.row.icons.length - 1))
+            x: bounds[0]
             Behavior on x {
                 enabled: dock.editing && !dock.dockState.reducedMotion
                 NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
@@ -196,7 +230,7 @@ Item {
                 entry: button.modelData
                 onClicked: if (!moved) button.click()
             }
-            width: dock.slotWidth
+            width: bounds[1] - bounds[0]
             height: dock.hitHeight
             label: bin && dock.removing ? qsTr("Remove from Tools") : modelData.name
             notice: bin && dock.removing ? label : ""
@@ -217,42 +251,49 @@ Item {
             }
             background: Item {}
             contentItem: Item {
-                transform: Translate { x: dock.shift(button.x + button.width / 2) }
+                // Don't paint a running bar on its own while a new slot is still closed.
+                visible: button.box[2] > 0
+                // A wider Main tray must not pull the middle apps past
+                // their Tools endpoints during a simultaneous reversal.
+                transform: Translate {
+                    x: Profiles.shift(dock.row, button.slot, !button.index || button.bin
+                        ? dock.materialWidth : Math.min(dock.width, dock.materialWidth))
+                }
                 DockIndicator {
                     objectName: button.objectName + "-indicator"
-                    anchors.horizontalCenter: parent.horizontalCenter
+                    x: artwork.x + (artwork.width - width) / 2
                     dockHeight: dock.height
-                    visible: !!button.modelData.id && dock.dockState.runningMark(button.modelData.id)
+                    app: button.modelData.id ?? ""
+                    running: !!app && dock.dockState.runningMark(app)
+                    pending: !!app && dock.dockState.launches.pending(app)
+                    reducedMotion: dock.dockState.reducedMotion
+                    presented: dock.opacity > 0 && button.opacity > 0 && !!dock.Window.window?.visible
                 }
-                Rectangle {
-                    anchors.centerIn: parent
-                    anchors.verticalCenterOffset: (dock.height - button.height) / 2 - (dock.returnHovered ? 4 : 0)
-                    Behavior on anchors.verticalCenterOffset { enabled: !dock.dockState.reducedMotion; NumberAnimation { duration: 100 } }
-                    width: dock.iconSize; height: width; radius: width / 5
-                    gradient: Gradient {
-                        GradientStop { position: 0; color: button.bin ? "transparent" : "#4df3f3f3" }
-                        GradientStop { position: 1; color: button.bin ? "transparent" : "#4dc1c1c1" }
+                Image {
+                    id: artwork
+                    objectName: "tool-art-" + button.index
+                    x: button.box[0] - button.bounds[0]
+                    y: button.box[1]
+                    width: button.box[2]; height: width
+                    source: button.modelData.icon
+                    sourceSize: Qt.size(128, 128)
+                    fillMode: Image.PreserveAspectFit
+                    mipmap: true
+                    transform: Translate {
+                        y: dock.returnHovered ? -4 : 0
+                        Behavior on y { enabled: !dock.dockState.reducedMotion; NumberAnimation { duration: 100 } }
                     }
-                    border.color: button.bin && dock.removing ? "#d44937" : "transparent"
-                    border.width: dock.removing ? 2 : 1
-                    Image {
-                        anchors.centerIn: parent
-                        width: parent.width * (button.bin ? 0.9 : 0.8); height: width
-                        source: button.modelData.icon
-                        sourceSize: Qt.size(96, 96)
-                        fillMode: Image.PreserveAspectFit; mipmap: true
-                        scale: button.hovered ? 0.96 : 1
-                        Behavior on scale { NumberAnimation { duration: 100 } }
-                    }
+                    scale: button.hovered && !dock.editing ? 0.96 : 1
+                    Behavior on scale { enabled: !dock.dockState.reducedMotion; NumberAnimation { duration: 100 } }
                 }
             }
         }
     }
+    readonly property var dropBox: row.icons[Math.max(0, destination) + 1] ?? profile.icons[1]
     Rectangle {
-        visible: dock.destination >= 0 || (dock.editing && !dock.pinCount)
-        x: dock.pinBoundary(Math.max(0, dock.destination)) + (dock.slotWidth - width) / 2
-        anchors.verticalCenter: parent.verticalCenter
-        width: dock.iconSize; height: width; radius: width / 5
+        visible: dock.destination >= 0
+        x: dock.dropBox[0]; y: dock.dropBox[1]
+        width: dock.dropBox[2]; height: width; radius: width / 5
         color: "#22000000"; border.color: "#80ffffff"
     }
     Image {
@@ -260,7 +301,9 @@ Item {
         z: 3
         x: Math.max(-dock.x, Math.min(dock.parent.width - dock.x - width, dock.pointer.x - width / 2))
         y: Math.max(-dock.y, Math.min(dock.parent.height - dock.y - height, dock.pointer.y - height / 2))
-        width: dock.iconSize; height: width; mipmap: true
+        readonly property int slot: dock.destination >= 0 ? dock.destination : Math.max(0, dock.sourceIndex)
+        width: dock.row.icons[slot + 1]?.[2] ?? dock.profile.icons[1][2]
+        height: width; mipmap: true; sourceSize: Qt.size(128, 128)
         opacity: dock.removing ? 0.45 : 0.86
         source: dock.dragged?.icon ?? ""
         fillMode: Image.PreserveAspectFit

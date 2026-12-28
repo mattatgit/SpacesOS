@@ -55,7 +55,7 @@ class Receiver:
                 const mark=visit(dock.currentDock);
                 return JSON.stringify({tiles,mark,running:desktop.runningMark(id),
                     control:desktop.hasWindow(id),notes:desktop.runningMark("org.spacesos.Notes"),
-                    pins:[desktop.arlo.pins,desktop.applications.map(app=>app.id)]});
+                    pins:[desktop.arlo.pins,desktop.catalogue.pins.map(app=>app.id)]});
             }
             function inspectUi()""",
             )

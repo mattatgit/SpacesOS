@@ -98,8 +98,11 @@ DockState {
     onAppsRequested: openManager("apps")
     onFilesRequested: openManager("files")
     function iconFor(entry) {
+        const local = catalogue.snapshot.overrides?.[entry.id];
+        if (typeof local === "string" && local.startsWith("file:")) return local;
         if (entry.id === "org.spacesos.Materials") return Qt.resolvedUrl("assets/materials.svg");
-        if (kwinLogin && entry.id === "org.spacesos.Notes") return Qt.resolvedUrl("assets/notes.png");
+        if (entry.id === "org.spacesos.Notes") return Qt.resolvedUrl("assets/notes.png");
+        if (entry.id === "org.spacesos.filedrop") return Qt.resolvedUrl("assets/wormhole.png");
         if (kwin && !kwinLogin) return "file://" + Quickshell.env("SPACES_CURSOR_PATH") + "/Adwaita/scalable/mimetypes/" + entry.icon + ".svg";
         if (entry.inkpad) return Qt.resolvedUrl("assets/menu-spaces.svg");
         if (entry.icon.startsWith("/")) return "file://" + entry.icon.split("/").map(encodeURIComponent).join("/");
@@ -116,8 +119,10 @@ DockState {
         managerMode = "";
         yieldTools();
         if (kwinLogin) {
-            if (desktopId === "org.spacesos.Materials") library.showEditor();
-            else if (desktopId === "chatgpt") chatClient.present();
+            if (desktopId === "org.spacesos.Materials") {
+                if (library.draft) launches.begin(desktopId);
+                library.showEditor();
+            } else if (desktopId === "chatgpt") chatClient.present();
             else if (loginFocus.windows.some(w => w.app === desktopId))
                 loginFocus.perform("front", desktopId, loginFocus.target(desktopId));
             else catalogue.launch(desktopId);

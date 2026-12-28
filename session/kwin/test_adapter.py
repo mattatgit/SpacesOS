@@ -55,7 +55,7 @@ class Registration(unittest.TestCase):
                 deadline = adapter.GLib.get_monotonic_time() + (
                     -1 if change == "expired" else 1000000
                 )
-                a.gates = {"one": (child, expected, deadline)}
+                a.gates = {"one": (child, expected, deadline, 17)}
                 a.serial, a.selection, a.last, a.actions = 4, "", None, {}
                 a.send, a.error, a.queue = Mock(), Mock(), [dict(token="one")]
                 a.kwin = "kwin"
@@ -90,6 +90,7 @@ class Registration(unittest.TestCase):
                 else:
                     child.stdin.write.assert_not_called()
                     a.error.assert_called_once()
+                    self.assertEqual(a.error.call_args.args[1], 17)
                     self.assertEqual(a.queue, [])
                 child.stdin.close.assert_called_once()
                 self.assertFalse(a.gates)

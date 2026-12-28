@@ -189,7 +189,7 @@ class Adapter:
         for key in self.handles.keys() - live:
             os.close(self.handles.pop(key))
         if token in self.gates:
-            child, expected, deadline = self.gates[token]
+            child, expected, deadline, _ = self.gates[token]
             if (
                 GLib.get_monotonic_time() < deadline
                 and acknowledged(expected, reply)
@@ -258,15 +258,15 @@ class Adapter:
             except GLib.Error:
                 self.actions.clear()
 
-    def error(self, message):
-        print(json.dumps({"launchError": message}), flush=True)
+    def error(self, message, ticket=0):
+        print(json.dumps({"launchError": message, "ticket": ticket}), flush=True)
         if os.environ.get("SPACES_CHECK"):
             print(message, file=sys.stderr, flush=True)
 
     def cancel(self, token):
         record = self.gates.pop(token, None)
         if record:
-            child, expected, _ = record
+            child, expected, _, ticket = record
             self.queue = [msg for msg in self.queue if msg.get("token") != token]
             try:
                 child.stdin.close()
@@ -274,21 +274,22 @@ class Adapter:
                 pass
             self.send("forget", pid=child.pid, instance=token)
             self.error(
-                f"Could not open {expected['app']}. Check the original Space and retry."
+                f"Could not open {expected['app']}. Check the original Space and retry.",
+                ticket,
             )
         return False
 
-    def launch(self, app, delay):
+    def launch(self, app, delay, ticket):
         space = self.state.get("space")
         if space not in ("home", "ithos"):
-            return
+            return self.error("The launch Space is unavailable.", ticket)
         commands = {
             NOTES: ["gjs", str(BASE / "notes.js")],
             "terminal": ["gjs", str(BASE / "terminal.js")],
             "colour": ["quickshell", "-p", str(BASE / "Colour.qml")],
         }
         if app not in commands:
-            return self.error("This app cannot be assigned to a Space safely.")
+            return self.error("This app cannot be assigned to a Space safely.", ticket)
         # The gate keeps the PID across exec. No client can map before KWin
         # records the initiating Space, even if focus changes during startup.
         token = secrets.token_hex(16)
@@ -305,18 +306,27 @@ class Adapter:
             desktop=self.state["desktop"],
             app=app,
         )
-        self.gates[token] = (process, expected, GLib.get_monotonic_time() + 2500000)
+        self.gates[token] = (
+            process,
+            expected,
+            GLib.get_monotonic_time() + 2500000,
+            ticket,
+        )
         GLib.timeout_add(2500, self.cancel, token)
         self.children[process.pid] = process
-        GLib.child_watch_add(GLib.PRIORITY_DEFAULT, process.pid, self.finished, token)
+        GLib.child_watch_add(
+            GLib.PRIORITY_DEFAULT, process.pid, self.finished, token, ticket
+        )
         self.send("register", **expected)
 
-    def finished(self, pid, status, token):
+    def finished(self, pid, status, token, ticket):
         self.children.pop(pid).returncode = os.waitstatus_to_exitcode(status)
         if token in self.gates:
             self.cancel(token)
         else:
             self.send("forget", pid=pid, instance=token)
+            if status and ticket:
+                self.error("The application exited unexpectedly.", ticket)
 
     def read(self, source, cond):
         line = os.read(0, 65536)
@@ -369,9 +379,12 @@ class Adapter:
             and msg.get("space") == self.state.get("space")
             and not self.selection
         ):
-            self.launch(msg["app"], msg.get("delay", 0))
+            self.launch(msg["app"], msg.get("delay", 0), msg.get("ticket", 0))
         elif op == "launch":
-            self.error("The launch Space is no longer active. Select it and retry.")
+            self.error(
+                "The launch Space is no longer active. Select it and retry.",
+                msg.get("ticket", 0),
+            )
         elif (
             op == "action"
             and msg.get("action") == "timestamp"

@@ -25,6 +25,35 @@ function eligible(app) {
     } catch (_) { return false; }
 }
 
+// Private artwork is optional. Look up only literal desktop IDs in this
+// user's data directory. Never interpret a launcher name as a file path.
+function localIcons(ids) {
+    const directory = Gio.File.new_for_path(GLib.build_filenamev(
+        [GLib.get_user_data_dir(), 'SpacesOS', 'icons']));
+    const overrides = Object.create(null);
+    if (!directory.query_exists(null)) return overrides;
+    for (const id of ids) {
+        const file = directory.get_child(id + '.png');
+        try {
+            const info = file.query_info('standard::type,standard::size',
+                Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null);
+            if (info.get_file_type() !== Gio.FileType.REGULAR || info.get_size() > 8 * 1024 * 1024) continue;
+            const {GdkPixbuf} = imports.gi;
+            const [format, w, h] = GdkPixbuf.Pixbuf.get_file_info(file.get_path());
+            if (format?.get_name() !== 'png' || w < 1 || h < 1 || w > 4096 || h > 4096) continue;
+            // Some decoders return a partial pixbuf even for a truncated
+            // PNG. Require the terminal chunk before accepting the decode.
+            const [, bytes] = file.load_contents(null);
+            const end = [0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130];
+            if (!end.every((v, i) => bytes[bytes.length - end.length + i] === v)) continue;
+            const loader = GdkPixbuf.PixbufLoader.new_with_type('png');
+            loader.set_size(128, 128);
+            if (loader.write(bytes) && loader.close() && loader.get_pixbuf()) overrides[id] = file.get_uri();
+        } catch (_) { /* A missing or unreadable override uses the normal icon. */ }
+    }
+    return overrides;
+}
+
 function refresh() {
     const entries = [];
     apps = new Map();
@@ -40,12 +69,13 @@ function refresh() {
         apps.set(id, app);
         entries.push({
             id, name: app.get_name(), wmClass: app.get_startup_wm_class() || "",
-            icon: icon instanceof Gio.FileIcon ? icon.get_file().get_path()
+            icon: icon instanceof Gio.FileIcon ? (icon.get_file().query_exists(null) ? icon.get_file().get_path() : '')
                 : icon instanceof Gio.ThemedIcon ? icon.get_names()[0] : '',
             categories: (app.get_categories() || '').split(';').filter(Boolean)
         });
     }
-    print(JSON.stringify({entries, revision: generation + ':' + (++serial)}));
+    const overrides = localIcons([...apps.keys(), 'org.spacesos.Materials', 'chatgpt']);
+    print(JSON.stringify({entries, overrides, revision: generation + ':' + (++serial)}));
 }
 
 // Check the compositor as well as the shell at dispatch time. A request
@@ -94,7 +124,7 @@ function launch(request) {
         Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE);
     process.wait_check_async(null, (child, result) => {
         try { child.wait_check_finish(result); }
-        catch (_) { print(JSON.stringify({failed: true})); }
+        catch (_) { print(JSON.stringify({failed: true, ticket:request.ticket})); }
     });
 }
 
@@ -106,8 +136,9 @@ function read() {
     input.read_line_async(GLib.PRIORITY_DEFAULT, null, (_, result) => {
         const [line] = input.read_line_finish_utf8(result);
         if (line === null) { loop.quit(); return; }
-        try { launch(JSON.parse(line)); }
-        catch (_) { print(JSON.stringify({failed: true})); refresh(); }
+        let request;
+        try { request = JSON.parse(line); launch(request); }
+        catch (_) { print(JSON.stringify({failed: true, ticket:request?.ticket})); refresh(); }
         read();
     });
 }

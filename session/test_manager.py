@@ -74,6 +74,24 @@ class ManagerTests(unittest.TestCase):
         data = json.loads(self.invoke("catalogue.js").stdout)
         self.assertEqual(fixture_ids(data), {"example"})
 
+    def test_local_icons_are_optional_and_keyed_by_desktop_id(self):
+        icons = self.entries.parent / "SpacesOS/icons"
+        icons.mkdir(parents=True)
+        for key in ("example", "same-name", "broken", "linked"):
+            (self.entries / (key + ".desktop")).write_text(
+                "[Desktop Entry]\nType=Application\nName=Example\nExec=true\nIcon=original\n"
+            )
+        data = (BASE.parent / "dock/assets/notes.png").read_bytes()
+        (icons / "example.png").write_bytes(data)
+        (icons / "broken.png").write_bytes(data[:64])
+        (icons / "linked.png").symlink_to(icons / "example.png")
+        result = self.invoke("catalogue.js")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        snapshot = json.loads(result.stdout)
+        self.assertEqual(snapshot["overrides"], {"example": (icons / "example.png").as_uri()})
+        originals = [row["icon"] for row in snapshot["entries"] if row["name"] == "Example"]
+        self.assertEqual(originals, ["original"] * 4)
+
     def test_private_collections(self):
         docs = self.home / "Documents"
         docs.mkdir()
@@ -200,7 +218,7 @@ class ManagerTests(unittest.TestCase):
         (incoming / "old.txt").write_text("before startup")
         (self.home / "Desktop").mkdir()
         with subprocess.Popen(
-            ["gjs", BASE / "folder.js", "--serve"],
+            ["dbus-run-session", "--", "gjs", BASE / "folder.js", "--serve"],
             env=self.env,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
