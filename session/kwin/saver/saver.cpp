@@ -8,6 +8,7 @@
 #include "window.h"
 #include "virtualdesktops.h"
 #include "core/session.h"
+#include "core/inputdevice.h"
 #include "core/output.h"
 #include "core/backendoutput.h"
 #include "cursor.h"
@@ -55,6 +56,11 @@ class Saver final : public Plugin, public InputEventFilter {
     QTimer startup;
     QTimer health;
     QTimer scrollTail;
+    // A trackpad often reports a few pixels of travel just before the
+    // mechanical click. The child can already be gone by the next packet.
+    QPointer<InputDevice> motionDevice;
+    QPointF motionOrigin;
+    std::chrono::microseconds motionTime{};
     QSet<quint32> keys, buttons;
     QSet<qint32> touches;
     QString comparison;
@@ -151,6 +157,7 @@ class Saver final : public Plugin, public InputEventFilter {
 
     void interrupt() {
         lastInterrupt = now();
+        motionDevice.clear();
         keys.clear();
         buttons.clear();
         touches.clear();
@@ -219,10 +226,24 @@ class Saver final : public Plugin, public InputEventFilter {
         study = value;
     }
 
+    bool unlocked() const {
+        return Locker::self()->lockState() == Locker::Unlocked && !waylandServer()->isScreenLocked()
+            && kwinApp()->session()->isActive();
+    }
+
     bool wake() {
-        if (!playing || Locker::self()->lockState() != Locker::Unlocked) return false;
+        if (!playing || !unlocked()) return false;
         stop();
         return true;
+    }
+
+    // Bound by input timestamps, not by player shutdown time or event loop
+    // latency. Larger travel, a different device or a key ends the gesture.
+    template<typename Event>
+    bool followsMotion(Event *event) const {
+        const auto delta = event->position - motionOrigin;
+        return motionDevice && motionDevice == event->device && event->timestamp >= motionTime
+            && event->timestamp - motionTime <= 220ms && QPointF::dotProduct(delta, delta) <= 64;
     }
 
 public:
@@ -263,6 +284,8 @@ public:
     }
 
     bool keyboardKey(KeyboardKeyEvent *e) override {
+        if (!unlocked()) return false;
+        motionDevice.clear();
         if (e->state == KeyboardKeyState::Released && keys.remove(e->nativeScanCode)) return true;
         if (keys.contains(e->nativeScanCode)) return true;
         if (keys.isEmpty() && !wake()) return false;
@@ -272,15 +295,36 @@ public:
         }
         return true;
     }
-    bool pointerMotion(PointerMotionEvent *e) override { return !e->warp && wake(); }
+    bool pointerMotion(PointerMotionEvent *e) override {
+        if (e->warp || !unlocked()) return false;
+        if (!buttons.isEmpty()) return true;
+        if (motionDevice && !followsMotion(e)) motionDevice.clear();
+        if (!playing) return false;
+        if (!cancelling) {
+            motionDevice = e->device;
+            motionOrigin = e->position - e->delta;
+            motionTime = e->timestamp;
+        }
+        return wake();
+    }
     bool pointerButton(PointerButtonEvent *e) override {
+        if (!unlocked()) return false;
         if (e->state == PointerButtonState::Released && buttons.remove(e->nativeButton)) return true;
-        if (!wake()) return false;
-        if (e->state == PointerButtonState::Pressed) buttons.insert(e->nativeButton);
+        const bool continuation = followsMotion(e);
+        motionDevice.clear();
+        if (!wake() && !continuation && buttons.isEmpty()) return false;
+        if (e->state == PointerButtonState::Pressed) {
+            if (binding.guest) qWarning() << "Ridgeline wake press"
+                << (continuation ? (playing ? "before exit" : "after exit") : "stationary");
+            buttons.insert(e->nativeButton);
+        }
         return true;
     }
-    bool pointerAxis(PointerAxisEvent *) override {
-        if (!scrollTail.isActive() && !wake()) return false;
+    bool pointerAxis(PointerAxisEvent *e) override {
+        if (!unlocked()) return false;
+        const bool continuation = followsMotion(e);
+        motionDevice.clear();
+        if (!wake() && !continuation && !scrollTail.isActive()) return false;
         scrollTail.start(180);
         return true;
     }

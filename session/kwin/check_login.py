@@ -34,6 +34,7 @@ SAVERS = (
     "--saver-failure",
     "--saver-sleep",
     "--saver-activity",
+    "--saver-caret",
     "--saver-power",
     "--saver-output",
     "--saver-geometry",

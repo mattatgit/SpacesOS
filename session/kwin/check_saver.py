@@ -192,10 +192,10 @@ class Study:
             const {Gtk,Gdk,GLib} = imports.gi;
             Gtk.init(null);
             const w = new Gtk.Window({title:'Input check',default_width:640,default_height:480});
-            w.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.SCROLL_MASK |
+            w.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.SCROLL_MASK |
                          Gdk.EventMask.SMOOTH_SCROLL_MASK);
             let count = 0;
-            for (const type of ['key-press-event','button-press-event','scroll-event'])
+            for (const type of ['key-press-event','button-press-event','button-release-event','scroll-event'])
                 w.connect(type, () => { GLib.file_set_contents(ARGV[0],String(++count)); return true; });
             w.show_all();
             Gtk.main();
@@ -256,11 +256,18 @@ class Study:
             v.click.scroll(0.5, True)
             v.click.scroll(0, True)
 
+        def motion_scroll():
+            v.click.position(963, 600)
+            time.sleep(0.08)
+            assert not self.children()
+            finger()
+
         for name, action in (
             ("range", lambda: v.key("a")),
             ("pulse", click),
             ("drift", finger),
             ("range", lambda: v.click.scroll(1)),
+            ("drift", motion_scroll),
             ("pulse", lambda: v.click.position(953, 610)),
             ("drift", lambda: v.key("F11")),
         ):
@@ -289,6 +296,80 @@ class Study:
         self.command("off")
         v.key("b")
         v.wait(lambda: proof.read_text() == "2", 2)
+        v.click.scroll(1)
+        v.wait(lambda: int(proof.read_text()) > 2, 2)
+        print("PASS deliberate keyboard and scroll after wake", flush=True)
+
+    def caret(self):
+        # Exercise a real two-line Notes document, including the subsequent
+        # edits. Observing focus alone cannot detect a leaked click.
+        v = self.v
+        notes = sp.Popen(
+            ["gjs", login.BASE / "session/kwin/notes.js", "--home"], env=self.s.env
+        )
+        v.stack.callback(login.stop, notes)
+
+        def focused():
+            return query(
+                v,
+                f"""
+                const w = workspace.activeWindow;
+                return w?.pid === {notes.pid} ? [w.x,w.y] : null;
+            """,
+            )
+
+        v.wait(focused, 5)
+        time.sleep(0.35)
+        x, y = focused()
+
+        def pos():
+            return query(v, "return [workspace.cursorPos.x,workspace.cursorPos.y];")
+
+        # Empty area after the first word, well inside the first line.
+        px, py = round((x + 140) * 1.5), round((y + 65) * 1.5)
+        for char in ("a", "Return", "b"):
+            v.key(char, 0.04, 0.04)
+        folder = Path.home() / "Notes"
+        path = v.wait(lambda: next(folder.glob("*.txt"), None), 4)
+        first, second = "a", "b"
+        assert path.read_text() == "a\nb"
+        for order in ("stationary", "after-exit", "before-exit"):
+            v.click.position(px - 18, py)
+            time.sleep(0.12)
+            v.click.position(px, py)
+            time.sleep(0.15)
+            assert pos() == [round(px / 1.5), round(py / 1.5)]
+            self.launch("drift")
+            if order != "stationary":
+                v.click.position(px + 3, py)
+                if order == "after-exit":
+                    deadline = time.monotonic() + 0.18
+                    while self.children():
+                        assert time.monotonic() < deadline
+                        time.sleep(0.002)
+                    time.sleep(0.04)
+            v.click.state(True)
+            # Release can arrive long after the player and motion guard end.
+            time.sleep(0.29)
+            v.click.state(False)
+            v.wait(lambda: not self.children() and focused(), 2)
+            v.key("c", 0.02, 0.03)
+            v.key("Ctrl+s", 0.04, 0.03)
+            second += "c"
+            time.sleep(0.18)
+            assert path.read_text() == first + "\n" + second, (order, path.read_text())
+            v.click.position(px + 5, py)
+            time.sleep(0.1)
+            v.click.state(True)
+            time.sleep(0.06)
+            v.click.state(False)
+            v.key("d", 0.04, 0.03)
+            v.key("Ctrl+s", 0.04, 0.03)
+            first += "d"
+            time.sleep(0.25)
+            assert path.read_text() == first + "\n" + second
+            v.key("Ctrl+End")
+            print("PASS caret, next key and deliberate click", order, flush=True)
 
     def failure(self):
         # Replace the executable only in this guest. Missing at first, then
@@ -440,6 +521,8 @@ class Study:
         assert self.command() == "off"
         if MODE == "--saver":
             return self.controls()
+        if MODE == "--saver-caret":
+            return self.caret()
         if MODE == "--saver-activity":
             return self.activity()
         if MODE == "--saver-failure":
