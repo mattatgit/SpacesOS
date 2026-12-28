@@ -215,7 +215,11 @@ Item {
                     objectName: button.objectName + "-indicator"
                     x: artwork.x + (artwork.width - width) / 2
                     dockHeight: dock.height
-                    visible: !!button.modelData.id && dock.dockState.runningMark(button.modelData.id)
+                    app: button.modelData.id ?? ""
+                    running: !!app && dock.dockState.runningMark(app)
+                    pending: !!app && dock.dockState.launches.pending(app)
+                    reducedMotion: dock.dockState.reducedMotion
+                    presented: dock.opacity > 0 && button.opacity > 0 && !!dock.Window.window?.visible
                 }
                 Image {
                     id: artwork

@@ -124,7 +124,7 @@ function launch(request) {
         Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE);
     process.wait_check_async(null, (child, result) => {
         try { child.wait_check_finish(result); }
-        catch (_) { print(JSON.stringify({failed: true})); }
+        catch (_) { print(JSON.stringify({failed: true, ticket:request.ticket})); }
     });
 }
 
@@ -136,8 +136,9 @@ function read() {
     input.read_line_async(GLib.PRIORITY_DEFAULT, null, (_, result) => {
         const [line] = input.read_line_finish_utf8(result);
         if (line === null) { loop.quit(); return; }
-        try { launch(JSON.parse(line)); }
-        catch (_) { print(JSON.stringify({failed: true})); refresh(); }
+        let request;
+        try { request = JSON.parse(line); launch(request); }
+        catch (_) { print(JSON.stringify({failed: true, ticket:request?.ticket})); refresh(); }
         read();
     });
 }

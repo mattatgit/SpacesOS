@@ -31,6 +31,7 @@ QtObject {
     property bool studioRunning: false
     property bool chatRunning: false
     property bool wormholeRunning: false
+    readonly property DockLaunches launches: DockLaunches { dockState: state }
     function runningMark(id: string): bool {
         return hasWindow(id) || (personalTools && id === "org.spacesos.filedrop" && wormholeRunning);
     }

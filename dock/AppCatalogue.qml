@@ -55,17 +55,21 @@ Process {
     }
     function launch(id: string): void {
         if (!running || !desktop.personal || !ready || !installed.some(a => a.id === id)) return;
-        write(JSON.stringify({id, revision: snapshot.revision}) + "\n");
+        if (desktop.launches.pending(id) && !desktop.runningMark(id)) return;
+        const ticket = desktop.launches.begin(id, "catalogue");
+        write(JSON.stringify({id, revision: snapshot.revision, ticket}) + "\n");
     }
     stdout: SplitParser {
         onRead: line => {
-            if (!catalogue.desktop.personal) return;
             const data = JSON.parse(line);
-            if (data.failed) catalogue.desktop.launchFailed();
-            else catalogue.snapshot = data;
+            if (data.failed) {
+                catalogue.desktop.launches.finish(data.ticket ?? 0);
+                if (catalogue.desktop.personal) catalogue.desktop.launchFailed();
+            } else if (catalogue.desktop.personal) catalogue.snapshot = data;
         }
     }
     onExited: {
+        desktop.launches.clear("catalogue");
         snapshot = { entries: [], revision: "" };
         if (desktop.personal) desktop.launchFailed();
     }

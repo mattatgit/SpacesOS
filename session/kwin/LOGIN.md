@@ -64,6 +64,8 @@ Main and Tools share their icon boxes, handles, glass and Bin. Five middle apps 
 
 A private PNG at `$XDG_DATA_HOME/SpacesOS/icons/<desktop-id>.png` takes precedence for that app. The default data root is `~/.local/share`. Use the catalogue ID without `.desktop`, preserving case. Reopen the shell to pick up artwork changes. Removing the file restores the bundled, installed or generic icon. Keep personal overrides outside the repository.
 
+A launch dot stays with its app and Space until the normal running signal arrives. It grants no window actions. Repeated clicks leave the pulse alone. Failure, cancellation or 15 seconds without a match clears it. Reduced motion uses a still dot and an immediate bar.
+
 ## Resize cursor trial
 
 The private Adwaita overlay maps opposite sides and corners to the [four original arrows](../../design/cursors/resize-01/README.md). The build renders the full SVG canvas at 24, 30, 36 and 48 pixels with a centred hotspot at each size. It leaves input regions, normal pointing, move, grabbing and splitter behaviour unchanged. Reverting the cursor commit restores the previous overlay independently of the Notes controls.
@@ -94,9 +96,10 @@ SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --conversation "$checks/thr
 "$login/libexec/check-kwin-login" --notes-art "$checks/notes-art"
 # Disposable 150% KWin. The optional SPACES_REVIEW_ICONS directory supplies
 # approved local comparison artwork only to this temporary Home.
-for mode in tools-layout tools-edit; do
+for mode in tools-layout tools-edit tools-launch; do
     SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" "--$mode" "$checks/$mode"
 done
+# The delayed GTK client and failed launcher are fixtures. Quick launch uses Notes.
 # Additional isolated checks for keyboard focus, menus and the networkless receiver.
 for mode in tools home wormhole; do
     "$login/libexec/check-kwin-login" "--$mode" "$checks/$mode"

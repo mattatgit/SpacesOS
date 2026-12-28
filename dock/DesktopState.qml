@@ -119,8 +119,10 @@ DockState {
         managerMode = "";
         yieldTools();
         if (kwinLogin) {
-            if (desktopId === "org.spacesos.Materials") library.showEditor();
-            else if (desktopId === "chatgpt") chatClient.present();
+            if (desktopId === "org.spacesos.Materials") {
+                if (library.draft) launches.begin(desktopId);
+                library.showEditor();
+            } else if (desktopId === "chatgpt") chatClient.present();
             else if (loginFocus.windows.some(w => w.app === desktopId))
                 loginFocus.perform("front", desktopId, loginFocus.target(desktopId));
             else catalogue.launch(desktopId);

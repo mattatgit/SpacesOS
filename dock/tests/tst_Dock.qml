@@ -34,6 +34,7 @@ Item {
         }
 
         function cleanup() {
+            state.launches.clear();
             state.reducedMotion = true;
             state.toolsOpen = state.spacesOpen = false;
             mouseMove(view, 8, 8);
@@ -423,6 +424,56 @@ Item {
                 compare(tools.destination, -1);
                 tools.cancel();
             }
+        }
+
+        function test_launchFeedback() {
+            state.continuousDock = true;
+            state.applications = [{id:"sample", name:"Sample", icon:Qt.resolvedUrl("../assets/tools.png")}];
+            state.toolsOpen = true;
+            tryCompare(view, "toolsMix", 1);
+            const indicator = findChild(view.currentDock, "launch-sample-indicator");
+            const launches = state.launches;
+            compare(launches.begin("not-pinned"), 0);
+            const first = launches.begin("sample");
+            verify(first > 0);
+            verify(indicator.visible && !state.hasWindow("sample"));
+            compare(indicator.width, 4);
+            const center = indicator.x + indicator.width / 2;
+            tryVerify(() => indicator.opacity < 0.93);
+            compare(launches.begin("sample"), 0);
+            verify(indicator.opacity >= 0.55 && indicator.opacity < 0.93);
+            state.loginWindowIds = ["sample"];
+            tryVerify(() => indicator.width > 4 && indicator.width < 8);
+            compare(indicator.x + indicator.width / 2, center);
+            tryCompare(indicator, "moving", false);
+            compare(indicator.width, 8);
+            compare(indicator.opacity, 1);
+            compare(launches.active.length, 0);
+            compare(launches.begin("sample"), 0);
+            state.loginWindowIds = [];
+            verify(!indicator.visible);
+            const retry = launches.begin("sample");
+            launches.finish(first);
+            verify(launches.pending("sample"));
+            state.toolsOpen = false;
+            tryCompare(view, "toolsMix", 0);
+            verify(!indicator.moving && launches.pending("sample"));
+            state.navigation.restore("ithos");
+            verify(!launches.pending("sample"));
+            state.navigation.restore("home");
+            verify(launches.pending("sample"));
+            state.reducedMotion = true;
+            state.toolsOpen = true;
+            verify(indicator.visible && !indicator.moving);
+            compare(indicator.width, 4);
+            launches.finish(retry);
+            verify(!indicator.visible);
+            launches.begin("sample");
+            launches.active[0].interval = 40;
+            tryCompare(indicator, "visible", false);
+            state.homeWindowIds = ["sample"];
+            compare(indicator.width, 8);
+            verify(indicator.visible && !indicator.moving);
         }
 
         function test_sharedToolsProfiles() {

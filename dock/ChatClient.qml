@@ -7,6 +7,7 @@ import "WindowIdentity.js" as Identity
 Process {
     id: client
     required property DesktopState desktop
+    property int ticket: 0
     property string error: ""
     readonly property string config: Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config"
     // labwc masks non-Home clients and rechecks workspace on activation.
@@ -23,7 +24,10 @@ Process {
         if (desktop.kwinLogin) {
             // The installed single-instance client owns activation. No
             // inference from titles, app IDs or a saved window handle.
-            if (!running) running = true;
+            if (!running && !desktop.launches.pending("chatgpt")) {
+                ticket = desktop.launches.begin("chatgpt");
+                running = true;
+            }
             return;
         }
         if (available) {
@@ -46,6 +50,7 @@ Process {
     }
     onExited: (code, status) => {
         if (!available && (code !== 0 || status !== 0)) {
+            desktop.launches.finish(ticket);
             pending.stop();
             error = qsTr("The installed ChatGPT app is unavailable.")
         }
