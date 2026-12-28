@@ -35,6 +35,17 @@ The opt-in module adds a separately named GDM entry, an emergency command, the p
 
 Open **Spaces → Settings → Screensaver**, choose **Range**, **Pulse** or **Drift**, then choose **Preview**. **Off** is the default. Artwork starts after two idle minutes. The password lock stays at five minutes from the last activity. See [the trial guide](RIDGELINE.md) for the wake behaviour, isolated checks and performance comparison.
 
+### First edit after automatic lock
+
+These two [guest checks](../../tests/kwin-lock/test_edit.py) use the normal five-minute timer, a virtual display at 150% and a disposable password. The first keeps the same unsaved editor window open through Drift and then Off in one login. The other starts with Off in a fresh login. Allow about eleven and six minutes respectively on a KVM builder.
+
+```sh
+nix build --no-link -L --impure --expr 'import ./tests/kwin-lock { firstEdit = "drift-off"; spaces = builtins.getFlake ("path:" + toString ./.); }'
+nix build --no-link -L --impure --expr 'import ./tests/kwin-lock { firstEdit = "off"; spaces = builtins.getFlake ("path:" + toString ./.); }'
+```
+
+The guest checks KWin’s active window identity once on unlock. Independently, the driver looks for the editor’s colour in memory after guest authentication succeeds. It sends the first edit once on the first matching frame, without waiting for a focus report or adding a delay. The editor checks focus, the exact edit and the saved caret position. A different second edit checks continued typing. Only state and pass/fail are reported. A guest cannot establish the timing of a physical keyboard or the first frame on the laptop panel.
+
 ## Home Notes trial (#95)
 
 Open **Apps → Notes**, or pin it using the usual Tools controls. Write straight into the blank window. The first non-empty line becomes its title. **File → New Note** (Ctrl+N) opens another window. Use Edit for undo, redo, clipboard commands and Select All. Ctrl+W and the window close control both flush the last edit. The #94 Fold and fullscreen controls still belong to the window.

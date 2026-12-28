@@ -1,5 +1,6 @@
 # Run inside an isolated NixOS VM. No host user, display, PAM service or bus.
-{ spaces, resume ? false }:
+{ spaces, resume ? false, firstEdit ? null }:
+assert firstEdit == null || (!resume && builtins.elem firstEdit [ "drift-off" "off" ]);
 let
   system = "x86_64-linux";
   pkgs = spaces.inputs.nixpkgs.legacyPackages.${system};
@@ -55,7 +56,9 @@ let
         dbus-run-session --config-file=${../../session/kwin/bus.conf} -- "$2" "$3" ${./editor.js} >"$3.log" 2>&1
       touch "$3.done"
     }
-    ${if resume then ''
+    ${if firstEdit != null then ''
+      exercise ${trial} ${driver trial} primary-edit-${firstEdit}
+    '' else if resume then ''
       exercise ${trial} ${driver trial} primary-resume
     '' else ''
       exercise ${fixed} ${driver fixed} primary-dock
@@ -75,7 +78,7 @@ in pkgs.testers.runNixOSTest {
       memorySize = 5120;
       cores = 4;
       # Use a panel with integral logical dimensions at 150%.
-      qemu.options = [ "-vga virtio" ] ++ pkgs.lib.optionals resume [
+      qemu.options = [ "-vga virtio" ] ++ pkgs.lib.optionals (resume || firstEdit != null) [
         "-global virtio-vga.xres=1920" "-global virtio-vga.yres=1200"
       ];
     };
@@ -92,5 +95,7 @@ in pkgs.testers.runNixOSTest {
       fi
     '';
   };
-  testScript = builtins.readFile (if resume then ./test_resume.py else ./test.py);
+  testScript = if firstEdit != null then
+    builtins.replaceStrings [ "@sequence@" ] [ firstEdit ] (builtins.readFile ./test_edit.py)
+  else builtins.readFile (if resume then ./test_resume.py else ./test.py);
 }

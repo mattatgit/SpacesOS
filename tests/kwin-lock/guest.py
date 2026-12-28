@@ -120,10 +120,53 @@ def resume(s):
     print("PASS changed then restored scale still refused after unlock", flush=True)
 
 
+def automatic_edits(s):
+    from check_saver import Study
+    from check_windows import query
+
+    v = SimpleNamespace(s=s, wait=wait)
+    study = Study(v)
+    assert study.command() == "off"
+    editor = s.start(["gjs", editor_script, mode])
+    focus = Path(f"{mode}.focus")
+    wait(lambda: focus.exists() and focus.read_text() == "yes", 10)
+    original = query(
+        v,
+        f"const w = workspace.activeWindow; return w?.pid === {editor.pid} ? w.internalId : null;",
+    )
+    assert original
+    mark("ready")
+    for choice in mode.removeprefix("primary-edit-").split("-"):
+        start = time.monotonic()
+        assert study.command(choice) == choice
+        seen = False
+        while not guard.locked(s.bus):
+            assert time.monotonic() - start < 320
+            if study.children() and not seen:
+                assert choice == "drift"
+                seen = bool(study.mapped())
+            time.sleep(0.25)
+        elapsed = round(time.monotonic() - start)
+        assert 275 <= elapsed <= 320 and seen == (choice == "drift")
+        wait(lambda: greeter(s.kwin.pid) and not study.children(), 12)
+        print("AUTO", choice, "lock", elapsed, "artwork", seen, flush=True)
+        mark(choice + "-prompt")
+        # Observe once at unlock. Input is driven independently by the
+        # QEMU display marker, without waiting for this query or for focus.
+        wait(lambda: not guard.locked(s.bus), 45)
+        current = query(v, "return workspace.activeWindow?.internalId ?? null;")
+        print("AUTO", choice, "original window", current == original, flush=True)
+        wait(lambda: Path(f"{mode}.{choice}-typed").exists(), 15)
+        assert current == original and editor.poll() is None
+    assert s.health() == s.env["SPACES_KWIN_HOME"]
+
+
 def exercise(s):
     wait(lambda: s.ready, 55)
     home = s.health()
     assert not guard.locked(s.bus)
+    if mode.startswith("primary-edit-"):
+        return automatic_edits(s)
     if mode == "primary-resume":
         return resume(s)
     if mode == "primary-dock":
