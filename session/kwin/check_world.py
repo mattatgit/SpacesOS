@@ -146,6 +146,9 @@ class Study(check_clock.Study):
         assert len(state["cities"]) == 2 and all(c[1] for c in state["cities"])
         v.capture("restored")
         self.check_hints()
+        # Measure the restored dials together, before opening any clients.
+        # The longer walkthrough overlaps the 30 s Quick Settings expiry.
+        self.check_seconds()
         print(
             "PASS restored favourites, two independent tiles and legacy Home cell",
             flush=True,

@@ -230,17 +230,24 @@ class Study:
         v.capture("dark-solid")
         call("glass")
         v.capture("dark-moved")
+        self.check_seconds()
         self.check_power()
+
+    def check_seconds(self):
+        before = self.expect(tick=True)
+        time.sleep(2.4)
+        after = self.v.state()
+        assert 1500 < after["now"] - before["now"] < 3600, (before, after)
+        cities = {c[0]: c[2] for c in before["cities"]}
+        assert set(cities) == {c[0] for c in after["cities"]}
+        for city, ticking, now, _ in after["cities"]:
+            assert ticking and 1500 < now - cities[city] < 3600, (before, after)
+        assert after["frames"] == before["frames"], (before, after)
+        print("PASS seconds advance with no dock frames", flush=True)
 
     def check_power(self):
         v = self.v
         s = v.s
-        before = self.expect(tick=True)
-        time.sleep(2.4)
-        after = v.state()
-        assert 1500 < after["now"] - before["now"] < 3600, (before, after)
-        assert after["frames"] == before["frames"], (before, after)
-        print("PASS seconds advance with no dock frames", flush=True)
         # Exercise the exact wake path with a stale display time first.
         # Real KWin may lock the guest on DPMS. Never defeat that lock.
         s.shell_call("pauseClock")
