@@ -1,5 +1,7 @@
 # Open Studio 01 · #109
 
+For two full desktops connected through Core, use [Open Studio 04 · #115](CORE.md). The standalone study and pair below remain independent.
+
 From the review checkout in a Wayland session, run this command at the repository root.
 
 ```sh

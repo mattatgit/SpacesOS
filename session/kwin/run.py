@@ -10,7 +10,8 @@ import signal
 import select
 import shutil
 import json
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
+from types import SimpleNamespace
 import recovery
 
 BASE = Path(__file__).resolve().parent
@@ -46,13 +47,15 @@ def child(stack, args, env, **options):
     return proc
 
 
-def main(binary, check, mode):
+@contextmanager
+def desktop(binary, check, mode, endpoint=None):
     assert "arlo/demo.py" in (BASE.parents[1] / "dock/ArloController.qml").read_text()
     studio = mode in ("--studio", "--check-opaque")
     pair = mode in ("--open-studio-pair", "--check-open-studio")
     canvas = mode in ("--open-studio", "--check-open-studio-desktop")
+    server = outer = click = sway = None
     with ExitStack() as stack:
-        if not studio and not check:
+        if not studio and not check and not endpoint:
             server = recovery.listener(stack, os.environ["XDG_RUNTIME_DIR"])
             print("Exit from the parent with scripts/spaces-kwin --stop", flush=True)
         root = Path(
@@ -103,7 +106,7 @@ def main(binary, check, mode):
             XCURSOR_SIZE="24",
             SPACES_KWIN="1",
             SPACES_CANDIDATE="1"
-            if check or studio or os.environ.get("XDG_CURRENT_DESKTOP") == "Spaces"
+            if check or studio or endpoint or os.environ.get("XDG_CURRENT_DESKTOP") == "Spaces"
             else "0",
             SPACES_STUDIO="1" if studio else "0",
             GTK_A11Y="none",
@@ -140,7 +143,7 @@ def main(binary, check, mode):
             Path(check).resolve() / "materials"
             if check
             else root / "materials"
-            if pair or canvas
+            if pair or canvas or endpoint
             else host_state / "SpacesOS" / "materials-candidate"
         )
         daemon = child(
@@ -197,16 +200,19 @@ def main(binary, check, mode):
         env["WAYLAND_DISPLAY"] = str(parent)
         started = time.monotonic()
         guest = stack.enter_context(ExitStack())
-        if pair or canvas:
-            room = root / "room"
-            room.mkdir(mode=0o700)
+        if pair or canvas or endpoint:
+            room = endpoint or root / "room"
             env["SPACES_OPEN_STUDIO"] = str(room)
-            env["SPACES_OPEN_STUDIO_VIEW"] = "desktop" if canvas else "pair"
+            env["SPACES_OPEN_STUDIO_VIEW"] = "pair" if pair else "desktop"
+            if endpoint:
+                env["SPACES_CORE_SEAT"] = endpoint.name
             env["SPACES_REDUCED_MOTION"] = (
                 "1" if os.getenv("SPACES_REDUCED_MOTION") == "1" else "0"
             )
             if check and os.getenv("SPACES_RECORD_UI") == "1":
                 env["SPACES_RECORD_UI"] = "1"
+        if pair or canvas:
+            room.mkdir(mode=0o700)
             child(guest, ["python3", "-B", BASE / "openstudio/room.py"], env)
             wait(lambda: (room / "leo").is_socket())
             if canvas:
@@ -244,6 +250,84 @@ def main(binary, check, mode):
         env["SPACES_BLUR"] = "1" if blur_capability(str(display)) else "0"
         path = BASE.parents[1] / "dock/session.qml"
         shell = child(guest, ["quickshell", "-p", path], env)
+
+        yield SimpleNamespace(
+            env=env,
+            outer=outer,
+            click=click,
+            path=path,
+            shell=shell,
+            kwin=kwin,
+            root=root,
+            server=server,
+            guest=guest,
+            daemon=daemon,
+            sway=sway,
+            started=started,
+        )
+
+
+def shared(binary, check, mode):
+    with ExitStack() as stack:
+        if not check:
+            server = recovery.listener(stack, os.environ["XDG_RUNTIME_DIR"])
+            print("Exit both desktops with scripts/spaces-kwin --stop", flush=True)
+        root = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="ithos-")))
+        role = "check" if check else "viewer" if mode.endswith("-viewer") else "editor"
+        host = child(
+            stack,
+            [
+                sys.executable,
+                "-B",
+                "-m",
+                "session.kwin.openstudio.local_core",
+                root,
+                role,
+            ],
+            {k: os.environ[k] for k in ("PATH", "LANG") if k in os.environ},
+            cwd=BASE.parents[1],
+            stdin=sp.PIPE if check else sp.DEVNULL,
+            stdout=sp.PIPE,
+        )
+        if (
+            not select.select([host.stdout], [], [], 15)[0]
+            or host.stdout.readline() != b"ready\n"
+        ):
+            raise RuntimeError("Ithos host failed to start")
+        clients = [
+            stack.enter_context(
+                desktop(binary, Path(check) / seat if check else "", mode, root / seat)
+            )
+            for seat in ("iris", "leo")
+        ]
+        if check:
+            from openstudio.check_core import exercise_core
+
+            exercise_core(Path(check), host, *clients)
+            return
+        while all(d.shell.poll() is None and d.kwin.poll() is None for d in clients):
+            if select.select([server], [], [], 0.25)[0] and recovery.requested(server):
+                break
+
+
+def main(binary, check, mode):
+    if mode in (
+        "--open-studio-core",
+        "--open-studio-core-viewer",
+        "--check-open-studio-core",
+    ):
+        return shared(binary, check, mode)
+    studio = mode in ("--studio", "--check-opaque")
+    with desktop(binary, check, mode) as d, ExitStack() as stack:
+        kwin, shell, env, path = d.kwin, d.shell, d.env, d.path
+        root, server, guest = d.root, d.server, d.guest
+        outer, click, sway, daemon, started = (
+            d.outer,
+            d.click,
+            d.sway,
+            d.daemon,
+            d.started,
+        )
 
         def open_editor():
             if kwin.poll() is not None or shell.poll() is not None:
@@ -338,7 +422,13 @@ if __name__ == "__main__":
 
     signal.signal(signal.SIGTERM, terminate)
     args = sys.argv[2:]
-    if args in (["--studio"], ["--open-studio"], ["--open-studio-pair"]):
+    if len(args) == 1 and args[0] in (
+        "--studio",
+        "--open-studio",
+        "--open-studio-pair",
+        "--open-studio-core",
+        "--open-studio-core-viewer",
+    ):
         main(sys.argv[1], "", args[0])
         sys.exit(0)
     if args and (
@@ -348,6 +438,7 @@ if __name__ == "__main__":
             "--check-shell",
             "--check-open-studio",
             "--check-open-studio-desktop",
+            "--check-open-studio-core",
             "--check-arlo-panel",
             "--check-dock",
             "--check-corner",

@@ -2,7 +2,7 @@
 pkgs.writeShellApplication {
   name = "spaces-kwin";
   runtimeInputs = with pkgs; [
-    (python3.withPackages (p: [ p.pygobject3 ])) quickshell gjs glib gtk3 coreutils bash
+    (python3.withPackages (p: [ p.pygobject3 p.cryptography ])) quickshell gjs glib gtk3 coreutils bash
     sway wf-recorder ffmpeg-headless libxkbcommon wayland-utils grim dbus adwaita-icon-theme librsvg
   ];
   text = ''
