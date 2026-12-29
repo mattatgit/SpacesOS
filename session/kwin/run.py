@@ -49,6 +49,7 @@ def child(stack, args, env, **options):
 def main(binary, check, mode):
     assert "arlo/demo.py" in (BASE.parents[1] / "dock/ArloController.qml").read_text()
     studio = mode in ("--studio", "--check-opaque")
+    pair = mode in ("--open-studio", "--check-open-studio")
     with ExitStack() as stack:
         if not studio and not check:
             server = recovery.listener(stack, os.environ["XDG_RUNTIME_DIR"])
@@ -137,6 +138,8 @@ def main(binary, check, mode):
         env["SPACES_MATERIALS"] = str(
             Path(check).resolve() / "materials"
             if check
+            else root / "materials"
+            if pair
             else host_state / "SpacesOS" / "materials-candidate"
         )
         daemon = child(
@@ -193,6 +196,17 @@ def main(binary, check, mode):
         env["WAYLAND_DISPLAY"] = str(parent)
         started = time.monotonic()
         guest = stack.enter_context(ExitStack())
+        if pair:
+            room = root / "room"
+            room.mkdir(mode=0o700)
+            env["SPACES_OPEN_STUDIO"] = str(room)
+            env["SPACES_REDUCED_MOTION"] = (
+                "1" if os.getenv("SPACES_REDUCED_MOTION") == "1" else "0"
+            )
+            if check and os.getenv("SPACES_RECORD_UI") == "1":
+                env["SPACES_RECORD_UI"] = "1"
+            child(guest, ["python3", "-B", BASE / "openstudio/room.py"], env)
+            wait(lambda: (room / "leo").is_socket())
         kwin = child(
             guest,
             [
@@ -244,7 +258,11 @@ def main(binary, check, mode):
         if check:
             from check import exercise
 
-            if mode == "--check-recovery":
+            if mode == "--check-open-studio":
+                from openstudio.check_pair import exercise_pair
+
+                exercise_pair(Path(check), env, outer, click, path)
+            elif mode == "--check-recovery":
                 server = recovery.listener(stack, outer["XDG_RUNTIME_DIR"])
                 wait(lambda: (root / "inner/quickshell/by-id").exists())
                 time.sleep(2)
@@ -312,14 +330,15 @@ if __name__ == "__main__":
 
     signal.signal(signal.SIGTERM, terminate)
     args = sys.argv[2:]
-    if args == ["--studio"]:
-        main(sys.argv[1], "", "--studio")
+    if args in (["--studio"], ["--open-studio"]):
+        main(sys.argv[1], "", args[0])
         sys.exit(0)
     if args and (
         args[0]
         not in (
             "--check",
             "--check-shell",
+            "--check-open-studio",
             "--check-arlo-panel",
             "--check-dock",
             "--check-corner",
