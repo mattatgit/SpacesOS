@@ -156,13 +156,17 @@ ShellRoot {
 
     PanelWindow {
         id: wallpaper
+        readonly property bool studio: desktop.kwin && !desktop.loginSession
+            && Quickshell.env("SPACES_OPEN_STUDIO_VIEW") === "desktop"
+        readonly property bool inStudio: studio && desktop.workspaceConfirmed
+            && desktop.navigation.inside && desktop.navigation.activeSpace.id === "ithos"
         visible: layers.online
         Binding on screen { when: desktop.kwin; value: layers.target }
         anchors { left: true; right: true; top: true; bottom: true }
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.namespace: "spaces-wallpaper"
         WlrLayershell.layer: WlrLayer.Background
-        WlrLayershell.keyboardFocus: desktop.kwinLogin ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+        WlrLayershell.keyboardFocus: desktop.kwinLogin || inStudio ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
         // Pass only the bare wallpaper through to labwc's Desktop context.
         mask: Region { width: desktop.kwin ? wallpaper.width : 0; height: wallpaper.height }
         color: "#242725"
@@ -246,6 +250,20 @@ ShellRoot {
                 if (desktop.kwinLogin) desktop.loginFocus.background = true;
                 else desktop.compositor.dispatch({op:"background"});
             }
+        }
+        // Keep the study in the desktop layer. Applications, menus, the dock
+        // and the sidebar keep their normal surfaces and input regions.
+        Loader {
+            id: workspace
+            anchors.fill: parent
+            active: wallpaper.studio
+            source: active ? "file://" + Quickshell.shellPath("../session/kwin/openstudio/StudioDesktop.qml") : ""
+            visible: wallpaper.inStudio
+            focus: visible
+            readonly property real topInset: topBar.height
+            readonly property real dockHeight: desktop.profile
+            readonly property real edgeInset: dock.edgeInset
+            readonly property bool reduce: desktop.reducedMotion || Quickshell.env("SPACES_REDUCED_MOTION") === "1"
         }
     }
     PanelWindow {

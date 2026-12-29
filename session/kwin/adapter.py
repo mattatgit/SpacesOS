@@ -80,6 +80,8 @@ def acknowledged(expected, reply):
 
 
 class Adapter:
+    pair = None
+
     def __init__(self):
         self.kwin = lookup("GetNameOwner", "org.kde.KWin")
         self.pending = None
@@ -111,6 +113,10 @@ class Adapter:
         GLib.timeout_add(1000, self.tick)
         self.deadline = GLib.get_monotonic_time() + 5000000
         self.serial = 0
+        if os.environ.get("SPACES_OPEN_STUDIO"):
+            from openstudio.pair import Pair
+
+            self.pair = Pair(self, os.environ["SPACES_OPEN_STUDIO"])
 
     def ready(self, *args):
         self.send(
@@ -233,6 +239,8 @@ class Adapter:
         owner = menu_owner(focused, windows)
         state.update(owner=owner, app=focused["app"] if focused else "")
         self.state = state
+        if self.pair:
+            self.pair.observe(state)
         if state != self.last:
             if (
                 not self.last
@@ -288,6 +296,10 @@ class Adapter:
             "terminal": ["gjs", str(BASE / "terminal.js")],
             "colour": ["quickshell", "-p", str(BASE / "Colour.qml")],
         }
+        if space == "ithos" and self.pair:
+            client = self.pair.command(app)
+            if client:
+                commands[app] = client
         if app not in commands:
             return self.error("This app cannot be assigned to a Space safely.", ticket)
         # The gate keeps the PID across exec. No client can map before KWin
@@ -296,7 +308,9 @@ class Adapter:
         process = subprocess.Popen(
             ["bash", "-c", 'read -r go && exec "$@"', "gate", *commands[app]],
             stdin=subprocess.PIPE,
-            stdout=subprocess.DEVNULL,
+            stdout=sys.stderr
+            if os.getenv("SPACES_CHECK") == "--check-open-studio"
+            else subprocess.DEVNULL,
             env=dict(os.environ, SPACES_NOTE_DELAY=str(delay), SPACES_INSTANCE=token),
         )
         expected = dict(
@@ -314,12 +328,16 @@ class Adapter:
         )
         GLib.timeout_add(2500, self.cancel, token)
         self.children[process.pid] = process
+        if self.pair and app in ("Iris", "Leo"):
+            self.pair.clients[app] = process.pid
         GLib.child_watch_add(
             GLib.PRIORITY_DEFAULT, process.pid, self.finished, token, ticket
         )
         self.send("register", **expected)
 
     def finished(self, pid, status, token, ticket):
+        if self.pair:
+            self.pair.finished(pid)
         self.children.pop(pid).returncode = os.waitstatus_to_exitcode(status)
         if token in self.gates:
             self.cancel(token)
@@ -370,6 +388,8 @@ class Adapter:
     def handle(self, msg):
         op = msg["op"]
         if op == "switch" and msg["space"] in ("home", "ithos", "overview"):
+            if self.pair and msg["space"] != "ithos":
+                self.pair.visibility(False)
             self.selection = secrets.token_hex(16)
             self.actions.clear()
             self.last = None
