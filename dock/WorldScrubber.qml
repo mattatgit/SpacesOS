@@ -1,10 +1,9 @@
 import QtQuick
+import QtQuick.Effects
 
 Item {
     id: scrub
     required property color ink
-    required property string family
-    required property color accent
     required property double live
     property double preview: 0
     readonly property double instant: preview || live
@@ -31,55 +30,50 @@ Item {
     Accessible.name: qsTr("Preview time, %1").arg(reviewing ? difference : qsTr("Now"))
     Accessible.onIncreaseAction: nudge(1)
     Accessible.onDecreaseAction: nudge(-1)
+    // The track spans the content insets, with a round cap beyond each
+    // endpoint. Keep the same neutral treatment while previewing.
     Rectangle {
-        width: parent.width; height: 1
-        color: Qt.alpha(scrub.ink,0.13)
+        y: -1; width: parent.width; height: 1
+        color: scrub.ink.hslLightness > .5 ? Qt.alpha(scrub.ink, .09) : "#f3f3f3"
+    }
+    Rectangle {
+        anchors.centerIn: parent
+        width: parent.width + height; height: 4; radius: 2
+        color: "#9ea39e"
     }
     Item {
-        id: rail
-        x: 5; y: 12; width: parent.width-10; height: 2
-        Rectangle { anchors.fill: parent; radius: 1; color: Qt.alpha(scrub.ink,0.26) }
-        Repeater {
-            model: 9
+        id: head
+        anchors.verticalCenter: parent.verticalCenter
+        x: scrub.fraction * scrub.width - width / 2
+        width: 16; height: width
+        // The broad blur of a 16 px disc is very faint. Qt's analytical
+        // shadow keeps full density at the edge, so attenuate this layer.
+        RectangularShadow {
+            anchors.fill: parent
+            radius: 8; blur: 50
+            color: "#04000000"
+        }
+        RectangularShadow {
+            anchors.fill: parent
+            radius: 8; blur: 4
+            color: "#80000000"
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: 8; color: "white"
             Rectangle {
-                required property int index
-                x: Math.round(index*rail.width/8)
-                width: 1; height: index === 4 ? 10 : 6
-                anchors.verticalCenter: parent.verticalCenter
-                color: Qt.alpha(scrub.ink,0.45)
+                anchors.centerIn: parent
+                width: 8; height: width
+                radius: 4; color: "#cdd1cd"
             }
-        }
-        Rectangle {
-            x: (scrub.fraction < .5 ? scrub.fraction : .5)*rail.width
-            width: Math.abs(scrub.fraction-.5)*rail.width
-            height: 2; color: scrub.accent
-        }
-        Rectangle {
-            anchors.verticalCenter: parent.verticalCenter
-            x: Math.round(scrub.fraction*rail.width) - width/2
-            width: seekArea.pressed ? 14 : 11; height: width
-            radius: width/2
-            color: scrub.reviewing ? scrub.accent : scrub.ink
         }
     }
     MouseArea {
-        id: seekArea
         anchors.fill: parent
-        anchors.bottomMargin: 15
+        anchors.leftMargin: -head.width / 2
+        anchors.rightMargin: -head.width / 2
         cursorShape: Qt.PointingHandCursor
-        onPressed: event => scrub.seek((event.x-rail.x)/rail.width)
-        onPositionChanged: event => { if (pressed) scrub.seek((event.x-rail.x)/rail.width); }
-    }
-    Repeater {
-        model: ["−12h", scrub.reviewing ? scrub.difference : qsTr("Now"), "+12h"]
-        Text {
-            required property string modelData
-            required property int index
-            y: 21
-            x: index*(parent.width-width)/2
-            text: modelData
-            color: index === 1 ? scrub.ink : Qt.alpha(scrub.ink,0.78)
-            font.family: scrub.family; font.pixelSize: 10; font.weight: Font.Medium
-        }
+        onPressed: event => scrub.seek((event.x + x) / scrub.width)
+        onPositionChanged: event => { if (pressed) scrub.seek((event.x + x) / scrub.width); }
     }
 }

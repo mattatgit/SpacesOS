@@ -241,8 +241,7 @@ Popup {
             id: scrub
             visible: menu.page === "list" && !menu.moving && !menu.dragging && !menu.notice
             x: 16; y: 296; width: 184; height: 40
-            ink: menu.ink; accent: menu.accent
-            family: menu.font.family
+            ink: menu.ink
             live: Math.floor(menu.liveTime.getTime()/60000)*60000
         }
         Caption {

@@ -60,22 +60,23 @@ class Study(check_clock.Study):
         self.open()
         before = self.expect(preview=False, rows=["clock", MEL, LA, CHIANG])
         v.capture("cities")
-        v.click.position(round(1.5 * (self.x + 108)), round(1.5 * (self.y + 309)))
+        v.click.position(round(1.5 * (self.x + 108)), round(1.5 * (self.y + 316)))
         time.sleep(0.14)
         v.click.state(1)
         for i in range(1, 25):
             v.click.position(
-                round(1.5 * (self.x + 108 + i)), round(1.5 * (self.y + 309))
+                round(1.5 * (self.x + 108 + i)), round(1.5 * (self.y + 316))
             )
             time.sleep(0.038)
         v.click.state(0)
         s = self.expect(preview=True)
         assert s["instant"] > before["instant"] + 1800000
         assert s["instant"] % 900000 == 0
+        v.click.position(1480, 750)
         v.capture("midnight")
         # Two logical pixels should reach the adjacent quarter-hour at
-        # this point on the 174 px rail. Arrows handle minute precision.
-        self.press(134, 309)
+        # this point on the 184 px rail. Arrows handle minute precision.
+        self.press(134, 316)
         self.expect(instant=s["instant"] + 900000)
         v.key("Right")
         fine = self.expect(instant=s["instant"] + 900000 + 60000)
@@ -100,9 +101,10 @@ class Study(check_clock.Study):
         v.capture("melbourne")
         self.open()
         self.pull(2, 288, 152)
-        self.expect(tiles=TILES, slot=[2, 1])
         v.click.position(1550, 850)
+        self.expect(tiles=TILES, slot=[2, 1], hints=[])
         v.capture("pair")
+        self.check_hints()
         print(
             "PASS two live cities dragged from menu, local saved cell untouched",
             flush=True,
@@ -125,12 +127,25 @@ class Study(check_clock.Study):
         v.key("Escape")
         print("PASS occupied rejection, Escape during drag, search, scroll", flush=True)
 
+    def check_hints(self):
+        v = self.v
+        for x, city, shot in [(104, MEL, "hover-melbourne"), (288, LA, "hover-la")]:
+            v.click.position(round((x + 54) * 1.5), 137)
+            self.expect(hints=[city])
+            v.capture(shot)
+        # The caption itself must leave the wallpaper's input region intact.
+        v.click.position(432, 366)
+        self.expect(hints=[])
+        v.capture("idle")
+        print("PASS hover identifies just one city, grid gap clears hint", flush=True)
+
     def check_return(self):
         v = self.v
         rows = ["clock", MEL, LA, CHIANG, SAPPORO]
         state = self.expect(tiles=TILES, slot=[2, 1], rows=rows)
         assert len(state["cities"]) == 2 and all(c[1] for c in state["cities"])
         v.capture("restored")
+        self.check_hints()
         print(
             "PASS restored favourites, two independent tiles and legacy Home cell",
             flush=True,
@@ -164,7 +179,7 @@ class Study(check_clock.Study):
         self.open()
         v.key("Down")
         v.key("Return")
-        self.expect(keyboard=True, pending=[0, 0])
+        self.expect(keyboard=True, pending=[0, 0], hints=[MEL])
         v.key("Down")
         v.key("Return")
         moved = {**TILES, MEL: {"column": 0, "row": 1}}

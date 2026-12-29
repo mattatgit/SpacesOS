@@ -21,7 +21,7 @@ Item {
     WorldScrubber {
         id: scrub
         width: 184; height: 40
-        ink: "black"; accent: "blue"; family: "sans-serif"
+        ink: "black"
         live: Date.UTC(2026,0,1,23,57)
     }
     TestCase {
@@ -91,6 +91,16 @@ Item {
             scrub.nudge(-15);
             compare(scrub.instant,scrub.live-43200000);
             scrub.reset();
+            verify(!scrub.reviewing);
+        }
+        function test_scrubTrack() {
+            // Exercise the full-width track, including the lower half of
+            // the footer, without depending on the diameter of the head.
+            mouseClick(scrub, 46, 30);
+            compare(scrub.instant, Date.UTC(2026,0,1,18,0));
+            mouseClick(scrub, 138, 10);
+            compare(scrub.instant, Date.UTC(2026,0,2,6,0));
+            mouseClick(scrub, 92, 20);
             verify(!scrub.reviewing);
         }
         function test_personalAndPerSpace() {

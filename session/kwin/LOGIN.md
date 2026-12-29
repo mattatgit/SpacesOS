@@ -72,7 +72,7 @@ Click the menu bar time. The first row follows the device. Use **+** to search f
 
 Drag the slider up to twelve hours either side of now. Release to hold the preview. Day labels are relative to today's device date. The bar and tiles stay live. **Now**, Home or closing the popover resets the preview. The slider snaps to quarter hours. Use Left or Right for one minute, or Shift with either arrow for fifteen minutes.
 
-Drag a row out of the menu onto a free cell or move a tile by dragging its face. Dropping on an occupied cell, dropping back in the menu or pressing Escape cancels the draft. Dragging a city again moves its single tile. The sun and moon use 06:00 and 18:00 in the city's zone as simple day and night cues.
+Drag a row out of the menu onto a free cell or move a tile by dragging its face. Dropping on an occupied cell, dropping back in the menu or pressing Escape cancels the draft. Dragging a city again moves its single tile. Hover over a city clock or select it with the keyboard to see its name below the full-size dial. The sun and moon use 06:00 and 18:00 in the city's zone as simple day and night cues.
 
 With World clock open, use A to search, Up and Down to select, M for row actions, or Return to start placement. With the wallpaper focused, Tab cycles through all placed clocks, including cities removed from the menu. Use arrows to position the clock, Return to place, Escape to cancel or Backspace to remove the tile. The original device clock keeps its existing saved position.
 

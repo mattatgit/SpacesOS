@@ -19,6 +19,9 @@ Scope {
         Math.round(placement.face.x) + "," + Math.round(placement.face.y))
     readonly property bool shown: available && powered
     readonly property bool ticking: shown && !desktop.managerMode && !covered
+    readonly property bool hintVisible: !local && ticking && !grip.pressed
+        && (world.active ? world.draft.keyboard && world.draft.widgetId === placement.widgetId
+                         : grip.containsMouse)
     readonly property real corner: placement.size * 20 / 154
     property date now: new Date()
     readonly property string label: wall ? city + ", " + world.timeText(wall) + " " + world.suffix(wall)
@@ -39,34 +42,13 @@ Scope {
         library: clock.desktop.library
         corner: clock.corner
         Loader {
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: clock.local ? parent.width : 136
-            height: width
+            anchors.fill: parent
             active: clock.shown
             sourceComponent: AnalogueDial {
                 family: clock.desktop.fontFamily
                 time: clock.now
                 wall: clock.wall
                 ink: face.ink
-            }
-        }
-        Row {
-            visible: !clock.local
-            anchors.horizontalCenter: parent.horizontalCenter
-            y: 133; spacing: 5
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                text: clock.wall && clock.wall.hour >= 6 && clock.wall.hour < 18 ? "☀" : "☾"
-                font.pixelSize: 13
-                color: face.ink
-            }
-            Text {
-                width: Math.min(implicitWidth, 117)
-                elide: Text.ElideRight
-                text: clock.city
-                font.family: clock.desktop.fontFamily
-                font.pixelSize: 12; font.weight: Font.DemiBold
-                color: face.ink
             }
         }
     }
@@ -76,7 +58,10 @@ Scope {
         screen: clock.target
         anchors { left: true; top: true }
         margins { left: clock.placement.position.x; top: clock.placement.position.y }
-        implicitWidth: clock.placement.size; implicitHeight: clock.placement.size
+        implicitWidth: clock.placement.size
+        // Paint the hint in the existing grid gap. Only the square face
+        // accepts input, so entering the gap leaves the clock immediately.
+        implicitHeight: clock.placement.size + (clock.local ? 0 : clock.placement.gap)
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.layer: WlrLayer.Bottom
         WlrLayershell.namespace: "spaces-widget-handle"
@@ -85,7 +70,8 @@ Scope {
         mask: Region { item: grip; radius: clock.corner }
         MouseArea {
             id: grip
-            anchors.fill: parent
+            width: clock.placement.size; height: width
+            hoverEnabled: !clock.local
             cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
             Accessible.role: Accessible.Clock
             Accessible.name: qsTr("Home clock, %1").arg(clock.label)
@@ -114,6 +100,37 @@ Scope {
                 target: clock.placement
                 function onDraggingChanged(): void {
                     if (!clock.placement.dragging) grip.eligible = false;
+                }
+            }
+        }
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: grip.height + (clock.placement.gap - height) / 2
+            width: caption.width + 18; height: 20; radius: height / 2
+            visible: opacity > 0
+            opacity: clock.hintVisible ? 1 : 0
+            color: face.dark ? "#ed242424" : "#f5fafafa"
+            Behavior on opacity {
+                enabled: !clock.desktop.reducedMotion && clock.hintVisible
+                NumberAnimation { duration: 110; easing.type: Easing.OutQuad }
+            }
+            Row {
+                id: caption
+                anchors.centerIn: parent
+                spacing: 5
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: clock.wall && clock.wall.hour >= 6 && clock.wall.hour < 18 ? "☀" : "☾"
+                    font.pixelSize: 13
+                    color: face.ink
+                }
+                Text {
+                    width: Math.min(implicitWidth, grip.width - 40)
+                    elide: Text.ElideRight
+                    text: clock.city
+                    font.family: clock.desktop.fontFamily
+                    font.pixelSize: 12; font.weight: Font.DemiBold
+                    color: face.ink
                 }
             }
         }

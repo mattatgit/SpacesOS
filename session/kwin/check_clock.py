@@ -41,6 +41,7 @@ class Study:
                     preview: menu?.instant !== Math.floor(menu?.liveTime.getTime()/60000)*60000, results: menu?.results.slice(0,3),
                     tiles: world.tiles, drop: d.dragging, accepted: d.accepted, pending:[d.pending.x,d.pending.y],
                     cities: cityClocks.instances.map(i => [i.modelData,i.ticking,i.now.getTime(),i.label]),
+                    hints: cityClocks.instances.filter(i => i.hintVisible).map(i => i.modelData),
                     button: button.mapToItem(bar,32,24).x, menu: button.checked,
                     time: button.text, label: homeClock.label, now: homeClock.now.getTime(),
                     shown: homeClock.shown, tick: homeClock.ticking, power: homeClock.powered,
