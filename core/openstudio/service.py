@@ -133,7 +133,12 @@ class Service:
                 self.stop_sharing(former, "membership_ended")
             return {}
         if op == "home":
-            self.stop_sharing([peer], "home")
+            device_peers = [
+                other
+                for other in self.peers
+                if other.key == peer.key and (other.sharing or other is peer)
+            ]
+            self.stop_sharing(device_peers, "home")
             return {}
         member = self.store.membership(actor)
         check(member, "membership_required")

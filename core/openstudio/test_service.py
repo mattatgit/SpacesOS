@@ -333,6 +333,53 @@ class ServiceTests(unittest.TestCase):
         self.assertFalse(a.event("settled")["committed"])
         a.event("gone")
 
+    def test_home_ends_all_subscriptions_for_only_the_calling_device(self):
+        self.join_member()
+        self.a.result("authorize_device", key=self.public["spare"])
+        sibling = self.connect("first")
+        spare = self.connect("spare")
+        board = self.enter(self.a)
+        self.enter(sibling)
+        spare_id = self.enter(spare)["presence_id"]
+
+        for client, item in ((self.a, "fold"), (sibling, "wave"), (spare, "dawn")):
+            client.result("view", x=100, y=200, scale=1, pointer=dict(x=20, y=30))
+            client.result("begin", id=item)
+            client.result("move", id=item, x=40, y=80)
+
+        self.assertEqual(self.a.error("home", space="another-space"), "wrong_space")
+        held = self.enter(self.b)["holds"]
+        self.assertCountEqual([hold["id"] for hold in held], ["fold", "wave", "dawn"])
+
+        # A status reply drains earlier events on that connection.
+        for client in (self.a, sibling):
+            client.result("status")
+            client.events.clear()
+        self.a.result("home")
+        for client in (self.a, sibling):
+            client.result("status")
+            self.assertEqual(client.events, [dict(op="away", space=SPACE, reason="home")])
+            client.events.clear()
+
+        releases = [self.b.event("settled"), self.b.event("settled")]
+        self.assertCountEqual([event["item"]["id"] for event in releases], ["fold", "wave"])
+        self.assertFalse(any(event["committed"] for event in releases))
+        snapshot = self.enter(self.b)
+        self.assertEqual(set(snapshot["people"]), {spare_id, snapshot["presence_id"]})
+        self.assertEqual(set(snapshot["views"]), {spare_id})
+        self.assertEqual(snapshot["holds"], [dict(id="dawn", who=spare_id, x=40, y=80)])
+        for item in ("fold", "wave"):
+            self.assertEqual(snapshot["items"][item], board["items"][item])
+
+        spare.result("commit", id="dawn", x=42, y=83)
+        settled = self.b.event("settled")
+        self.assertTrue(settled["committed"])
+        self.assertEqual((settled["item"]["x"], settled["item"]["y"]), (42, 83))
+        for client in (self.a, sibling):
+            self.assertEqual(client.error("begin", id="fold"), "enter_required")
+            self.assertFalse(client.events)
+        self.assertEqual(self.enter(sibling)["items"]["dawn"], settled["item"])
+
     def test_device_revocation_and_membership_lifetimes(self):
         iid = self.join_member()
         self.b.result("authorize_device", key=self.public["spare"])
