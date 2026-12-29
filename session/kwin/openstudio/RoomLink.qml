@@ -9,6 +9,13 @@ Scope {
     required property var pointer
     property bool joined: true
     property bool ready: false
+    readonly property bool core: !!Quickshell.env("SPACES_CORE_SEAT")
+    property string role: ""
+    property string reason: ""
+    property string presenceId: seat
+    property string peerId: ""
+    property string peerName: ""
+    readonly property bool canEdit: ready && (!core || role === "editor" || role === "owner")
     property var objects: ({})
     property var keys: []
     property var holds: ({})
@@ -24,7 +31,7 @@ Scope {
     signal disconnected()
 
     function send(op, payload={}) {
-        if (!ready || !socket.connected) return;
+        if (!ready || !socket.connected || (!canEdit && op !== "view")) return;
         socket.write(JSON.stringify(Object.assign({space:"ithos", op},payload))+"\n");
         socket.flush();
     }
@@ -41,18 +48,33 @@ Scope {
         joined = true;
         socket.connected = true;
     }
-    function suspend() {
+    function suspend(why = "offline") {
         ready = false;
+        reason = why;
         peer = null;
+        peerId = peerName = role = "";
         held = "";
         holds = {};
         camera.stop();
         disconnected();
+        if (core) {
+            // Do not leave a former member's board or editor in the scene.
+            keys = [];
+            objects = {};
+            palette = [];
+            design = {title:"", tone:0, revision:0};
+            presenceId = "";
+        }
+    }
+    function identify(id, person) {
+        if (id === presenceId) return;
+        peerId = id;
+        peerName = person?.name ?? "";
     }
     function receive(m) {
         if (m.space !== "ithos") return;
         if (m.op === "away") {
-            suspend();
+            suspend(m.reason ?? "home");
         } else if (m.op === "snapshot") {
             camera.worldWidth = m.size[0]; camera.worldHeight = m.size[1];
             objects = m.items;
@@ -62,9 +84,17 @@ Scope {
             for (const h of m.holds) active[h.id] = h;
             holds = active;
             if (!keys.length) keys = Object.keys(objects);
-            peer = m.views[other] ?? null;
+            reason = "";
+            role = m.role ?? "editor";
+            presenceId = m.presence_id ?? seat;
+            peerId = core ? "" : other;
+            peerName = "";
+            for (const id of Object.keys(m.people ?? {})) identify(id, m.people[id]);
+            peer = m.views[peerId] ?? null;
             ready = true;
             publish();
+        } else if (m.op === "arrived") {
+            identify(m.who, m.person);
         } else if (m.op === "pose") {
             holds = Object.assign({},holds,{[m.pose.id]:m.pose});
         } else if (m.op === "settled") {
@@ -73,18 +103,19 @@ Scope {
             delete active[m.item.id];
             holds = active;
             released(m.item.id);
-        } else if (m.op === "presence") {
+        } else if (m.op === "presence" && m.who === peerId) {
             peer = m.view;
             camera.track(peer);
-        } else if (m.op === "gone") {
+        } else if (m.op === "gone" && m.who === peerId) {
             peer = null;
+            if (core) peerId = peerName = "";
             camera.following = false;
         } else if (m.op === "denied") {
             if (m.id) released(m.id);
             notice(m.reason);
         } else if (m.op === "design") {
             design = m.design;
-            if (m.who === seat && m.field === "title") applied();
+            if (m.who === presenceId && m.field === "title") applied();
         }
     }
     onPointerChanged: dirty = true
@@ -100,7 +131,11 @@ Scope {
     }
     Timer {
         interval: 1300; running: room.ready; repeat: true
-        onTriggered: room.send("ping",{id:room.held})
+        onTriggered: {
+            // A stationary Viewer may only send view, never an editor lease.
+            if (room.held) room.send("ping",{id:room.held});
+            else room.publish();
+        }
     }
     Timer {
         interval: 800; running: room.joined && !socket.connected; repeat: true

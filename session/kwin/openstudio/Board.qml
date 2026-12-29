@@ -16,7 +16,7 @@ FocusScope {
     readonly property bool personOpen: person.visible
     readonly property alias link: room
     readonly property alias marker: marker
-    readonly property string peerName: seat === "iris" ? "Leo" : "Iris"
+    readonly property string peerName: room.peerName || (seat === "iris" ? "Leo" : "Iris")
     readonly property color ownColor: seat === "iris" ? "#80b7b4" : "#f6c54b"
     readonly property color peerColor: seat === "iris" ? "#f6c54b" : "#80b7b4"
     readonly property real soften: Math.max(0, Math.min(1,(1-cam.zoom)/.9))
@@ -48,7 +48,7 @@ FocusScope {
         fitMargins: board.desktop ? Qt.size(20, 20) : Qt.size(33, 54)
         vh: board.height-board.topInset-board.bottomInset
         topInset: board.topInset
-        startScale: board.seat === "iris" ? 1 : .39
+        startScale: board.desktop || board.seat === "iris" ? 1 : .39
         reduced: board.reduced
         onNavigating: { mapLife.restart(); board.previewTone = -1; }
     }
@@ -65,6 +65,10 @@ FocusScope {
             board.previewTone = -1;
             board.spaceHeld = false;
             board.panning = false;
+            board.oldView = null;
+            popup.close();
+            person.close();
+            toastLife.stop();
         }
     }
     function say(text) { message = text; toastLife.restart(); }
@@ -89,6 +93,7 @@ FocusScope {
         mapLife.restart();
     }
     function begin(key, p, pickup=false) {
+        if (!room.canEdit) return;
         const item = room.objects[key];
         const point = cam.logical(p.x,p.y);
         dragPose = {x:item.x, y:item.y};
@@ -252,6 +257,7 @@ FocusScope {
     }
     CanvasNavigation {
         id: controls; board: content.scene; backdrop: paper
+        visible: !room.core || room.ready
         x: board.desktop ? 16 : 14; y: board.height-height-board.stripInset
         z: 20
     }
@@ -274,7 +280,7 @@ FocusScope {
             onTriggered: if (popup.key) board.jumpObject(popup.key); else board.jump(popup.point)
         }
         MenuItem {
-            visible: !!popup.key; height: visible ? implicitHeight : 0
+            visible: !!popup.key && room.canEdit; height: visible ? implicitHeight : 0
             text: "Pick up"
             onTriggered: {
                 board.begin(popup.key,popup.point,true);

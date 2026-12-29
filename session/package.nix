@@ -28,6 +28,7 @@ pkgs.runCommand (if realKwin then "spaces-kwin-login" else "spaces-wayland-sessi
   mkdir -p $out/lib/spaces/file-drop/app/assets/wormhole
   cp ${src}/file-drop/app/assets/wormhole/{Inter-Medium.ttf,Inter-LICENSE.txt} $out/lib/spaces/file-drop/app/assets/wormhole/
   ${pkgs.lib.optionalString simulated ''
+    cp -R ${src}/core $out/lib/spaces/
     substituteInPlace $out/lib/spaces/dock/ArloController.qml --replace-fail arlo/service.py arlo/demo.py
     substituteInPlace $out/lib/spaces/dock/ArloInput.qml --replace-fail 'qsTr("ChatGPT")' 'qsTr("Simulation")'
   ''}

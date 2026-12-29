@@ -9,7 +9,7 @@ Item {
     readonly property var item: room.objects[key]
     readonly property var hold: room.holds[key]
     readonly property bool mine: board.dragId === key
-    readonly property bool busy: !!hold && hold.who !== room.seat
+    readonly property bool busy: !!hold && hold.who !== room.presenceId
     readonly property bool tool: key === "sleeve"
     readonly property bool palette: key === "palette"
     readonly property bool tile: board.camera.zoom < .6
@@ -56,7 +56,7 @@ Item {
                     }
                     MouseArea {
                         anchors.fill: parent
-                        enabled: !work.tile
+                        enabled: !work.tile && work.room.canEdit
                         hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                         onEntered: work.board.previewTone = parent.index
                         onExited: work.board.previewTone = -1
@@ -71,7 +71,7 @@ Item {
         }
     }
     Grid {
-        visible: work.palette && !work.tile
+        visible: work.palette && !work.tile && work.room.canEdit
         anchors.right: parent.right; anchors.rightMargin: 13
         anchors.verticalCenter: parent.verticalCenter
         columns: 2; spacing: 3
@@ -91,8 +91,8 @@ Item {
     MouseArea {
         id: grip
         anchors.right: parent.right
-        width: work.palette && !work.tile ? 36 : parent.width
-        height: work.editable ? 36 : parent.height
+        width: work.palette && !work.tile && work.room.canEdit ? 36 : parent.width
+        height: work.editable && work.room.canEdit ? 36 : parent.height
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
         preventStealing: true
@@ -103,7 +103,8 @@ Item {
         function at(m) { return mapToItem(work.board,m.x,m.y); }
         onPressed: m => {
             start = at(m);
-            pan = m.button === Qt.MiddleButton || work.board.spaceHeld;
+            pan = m.button === Qt.MiddleButton || work.board.spaceHeld
+                || (!work.room.canEdit && !work.tile);
             if (m.button === Qt.RightButton) work.board.context(start,work.key);
             else if (pan) work.board.beginPan(start);
             else work.board.interact();
@@ -113,7 +114,7 @@ Item {
             const p = at(m);
             if (pan) work.board.pan(p);
             else if (work.mine) work.board.drag(p);
-            else if (!work.board.cancelled && Math.hypot(p.x-start.x,p.y-start.y) > 4
+            else if (work.room.canEdit && !work.board.cancelled && Math.hypot(p.x-start.x,p.y-start.y) > 4
                      && !(work.tile && (work.tool || work.palette))) {
                 work.board.begin(work.key,start);
                 work.board.drag(p);
@@ -129,7 +130,7 @@ Item {
     }
     // Prevent bare paper in the editor from initiating a pan through it.
     MouseArea {
-        visible: work.editable
+        visible: work.editable && work.room.canEdit
         y: 36; width: parent.width; height: 249
         acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
         onPressed: m => {

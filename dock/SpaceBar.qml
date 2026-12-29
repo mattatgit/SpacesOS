@@ -414,7 +414,9 @@ Rectangle {
         }
         BarButton {
             visible: bar.desktop.candidate
-            text: Quickshell.env("SPACES_STUDIO") === "1" ? qsTr("Return to Spaces") : qsTr("Candidate · Return to Spaces")
+            readonly property string seat: Quickshell.env("SPACES_CORE_SEAT")
+            text: seat && !bar.desktop.loginSession ? qsTr("%1 · Exit both desktops").arg(seat === "iris" ? "Iris" : "Leo")
+                : Quickshell.env("SPACES_STUDIO") === "1" ? qsTr("Return to Spaces") : qsTr("Candidate · Return to Spaces")
             onClicked: bar.exitSession()
         }
         StatusIcon {

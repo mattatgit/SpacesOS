@@ -2,6 +2,8 @@
 
 For the separately packaged **Spaces · KWin** login, recovery and physical checks, see [KWin 2 review](LOGIN.md). The instructions below run a disposable desktop.
 
+For [Open Studio 04](openstudio/CORE.md), run `scripts/spaces-kwin --open-studio-core` to open two full desktops on one disposable Core service. Each has its own participant, input and camera.
+
 For [Open Studio 01](openstudio/README.md), run `scripts/spaces-kwin --open-studio` to try Ithos Studio as a full desktop with a simulated participant. The separate two-window fixture uses `--open-studio-pair`.
 
 For Downloads, the lock wallpaper, confirmations, Arlo and the top-left corner, see the [integrated KWin review](INTEGRATED.md).
