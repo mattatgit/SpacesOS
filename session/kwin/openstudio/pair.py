@@ -1,6 +1,7 @@
 """Only the opt-in disposable compositor instantiates this controller."""
 
 from pathlib import Path
+import os
 import socket
 from gi.repository import GLib
 
@@ -13,6 +14,7 @@ LAYOUT = {
 class Pair:
     def __init__(self, adapter, directory):
         self.adapter = adapter
+        self.paired = os.environ.get("SPACES_OPEN_STUDIO_VIEW") == "pair"
         self.control = socket.socket(socket.AF_UNIX)
         self.control.connect(str(Path(directory) / "visibility"))
         self.starting = True
@@ -34,7 +36,7 @@ class Pair:
                 self.adapter.handle(dict(op="switch", space="ithos"))
                 return
         self.visibility(space == "ithos")
-        if not self.active:
+        if not self.active or not self.paired:
             return
         for seat in LAYOUT:
             if seat not in self.clients:
@@ -53,7 +55,7 @@ class Pair:
         return False
 
     def command(self, app):
-        if app in LAYOUT and app not in self.clients and self.active:
+        if self.paired and app in LAYOUT and app not in self.clients and self.active:
             return ["quickshell", "-p", str(Path(__file__).with_name(app + ".qml"))]
 
     def finished(self, pid):

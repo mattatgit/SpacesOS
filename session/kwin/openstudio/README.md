@@ -1,29 +1,35 @@
 # Open Studio 01 · #109
 
-From the review branch in a Wayland session, run the following from the repository root.
+From the review checkout in a Wayland session, run this command at the repository root.
 
 ```sh
 scripts/spaces-kwin --open-studio
 ```
 
-This opens the disposable KWin desktop in Ithos Studio. Iris and Leo are two native Qt Quick processes in one local study. Drag a window by its top bar and resize from the lower right. Use the desktop return control, close the outer window, or run `scripts/spaces-kwin --stop` from the parent session to finish. **Exiting the entire study discards the board.** No installation or login change is needed. For immediate camera jumps, prefix the launch with `SPACES_REDUCED_MOTION=1`.
+This opens Iris’s desktop in a disposable KWin session. Ithos Studio is the work surface beneath the usual menu bar, dock and sidebar. Leo is a simulated participant who moves between two prints. Use the desktop return control, close the outer window or run `scripts/spaces-kwin --stop` from the parent session. **Exiting the entire study discards the board.** No installation or login change is needed. Prefix the launch with `SPACES_REDUCED_MOTION=1` for immediate camera jumps.
 
-## Try it
+## Try the desktop
 
-1. Iris starts at 100% and Leo at 39%. Click the sleeve in Leo's view. Below 60%, the first click only brings the tool to working scale.
-2. Select **All** in each view. In Iris, drag the small pink **Folds** print from above and left of the central cluster to the far lower right. Point at it and press **Z**. The thin outer line in All marks the real edges of the 7200 × 4800 Space.
-3. Click the purple **I** in Leo's overview. The target stays still under hover or keyboard focus. **Visit** jumps once to the current pointer or the other camera's centre. Pan in Iris, then use **Back** in Leo to return to All. Now try **Follow**. Local navigation, Escape or the other person's departure ends it.
-4. Return Iris to **Start**. Drag the sleeve by its header. Type a new title, compare both sleeves and press Return or **Apply**. Escape discards an unfinished title. Hover over a swatch for a local preview, click to commit, and use the dotted grip to move the palette.
-5. To try competing moves with one mouse, right-click a print and select **Pick up**. Try dragging the same print in the other window. Refocus the first window via the title bar and press Escape. The print returns to its last committed position.
-6. Try **Leave** and **Rejoin** in one view. Switch to Home from the shell, type in a disposable Notes document, return to Ithos and switch back. Iris stops publishing while away. Leo stays connected even while the guest desktop hides the two windows.
+1. Watch Leo’s gold pointer over **Solstice**. At working scale you can click and drag a print through the pointer and portrait. Open the sidebar from the top right. Click a swatch to change the sleeve while Shared files is open.
+2. Click the four corners in the lower-left strip for **All**. The thin line marks the edges of the 7200 × 4800 Space. Wait for Leo to reach the distant pink **Folds** print. Hover or Tab to hold the portrait steady. Click it or press Return to jump once to his pointer at 100%. If the pointer is absent, the jump uses his camera centre.
+3. Try minus, then click the percentage for **100% here**. The house restores the starting view of Ithos at 100%. To switch to the **personal Home Space**, use Spaces in the dock. Iris stops publishing while away and Leo stays connected.
+4. In All, right-click the portrait and choose **Follow**. Local navigation, Escape and departure end following. Backspace or **Back** in the context menu restores a previous view. The background menu also offers the participant menu and **Find palette**.
+5. Drag the sleeve by its header. Type a new title and press Return or **Apply**. Escape discards a draft. Hover over a swatch for a private preview and drag the dotted grip to move the palette. Below 60%, clicking the sleeve or palette first brings it to working scale.
 
-Drag the background to pan. Middle-drag or hold Space and drag over a print. Use the wheel or pinch to zoom around the pointer, or use + and −. Pixel scrolling pans, and Ctrl with vertical scrolling zooms. **A** fits All, **S** or Home restores Start, **Z** jumps to the pointed object or spot at 100%, and Backspace goes back. Right-click also offers navigation. Canvas shortcuts stay out of the title field.
+Drag the background to pan. Middle-drag or hold Space and drag over a print. Wheel or pinch to zoom around the pointer. Pixel scrolling pans, and Ctrl with vertical scrolling zooms. **A** fits All, **S** or Home restores the starting view, **Z** jumps to the pointed object or spot at 100%, and + and − zoom around the centre. Canvas shortcuts stay out of the title field.
 
-## Where the state lives
+## Two-window test fixture
 
-- `room.py` owns stable object IDs, geometry, stacking and the committed sleeve in memory. It accepts a small set of messages for `ithos` over private local sockets. Each new connection receives a snapshot. First acquisition wins. The service separates live drag positions from commits, releases abandoned holds and rejects stale title edits.
-- `RoomLink.qml` exchanges logical coordinates and the shared edits. Each view owns its camera, history, viewport, draft, hover preview and focus. Presence includes a centre, scale and optional pointer. The minimap is local. No window pixels, keystrokes or personal files travel between participants.
-- `pair.py` uses the disposable adapter's existing window registration and routes Iris with the guest Space. It starts a replacement after a dropped client, up to three restarts per seat. The service stays alive across these restarts. The two names simulate people sharing one input seat. The sockets assume a trusted test environment. There is no remote transport or account system.
+Run `scripts/spaces-kwin --open-studio-pair` for two independently resizable Qt Quick clients. Iris starts at 100% and Leo at 39%. Open a participant’s menu from the portrait in the opposite window’s header. Use **Leave** and **Rejoin** to test a departure.
+
+Fit All in both views. Move Folds to the far lower right in one view, press Z there, then visit from the other view. Compare private drafts with committed edits. To test competing moves with one mouse, right-click a print and choose **Pick up**. Try dragging the same print in the other window. Refocus the first via the title bar and press Escape. The last committed arrangement returns.
+
+## Boundaries
+
+- `room.py` owns stable object IDs, geometry, stacking, holds and committed changes for one run. `RoomLink.qml` handles the local socket and snapshot. Cameras, history, previews, drafts and focus stay local. Only the centre, scale, optional pointer and shared work cross the boundary. No window pixels, keystrokes, accounts or personal files cross it.
+- `StudioDesktop.qml` and `StudioWindow.qml` host the same board. The desktop uses `participant.py` as the second socket client. The fixture replaces it with Leo’s independent window. Neither host depends on Core or a remote service.
+- `pair.py` gates Iris on the compositor’s Space selection. In the two-window fixture it also registers the clients and restarts a dropped process up to three times per seat. The service keeps committed work across these restarts. The sockets assume a trusted disposable environment.
+- The pointer images are approved 4× renders of the 20 px Figma arrows with their white edges and shadow margins. The small portrait sheet contains fictional, generated faces. Missing portraits fall back to initials.
 
 ## Reproduce the checks
 
@@ -31,10 +37,10 @@ Drag the background to pan. Middle-drag or hold Space and drag over a print. Use
 nix develop --command python3 -B session/kwin/openstudio/test_room.py
 nix develop --command env QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software qmltestrunner -input session/kwin/openstudio/tests
 review=$(mktemp -d)
-scripts/spaces-kwin --check-open-studio "$review/normal"
-SPACES_REDUCED_MOTION=1 scripts/spaces-kwin --check-open-studio "$review/reduced"
+scripts/spaces-kwin --check-open-studio-desktop "$review/desktop"
+scripts/spaces-kwin --check-open-studio "$review/pair"
 ```
 
-The last two commands drive real windows with synthetic input on the existing headless KWin test rig. They check the sequence above, a process exit during a hold, exact shared state after rejoin, Home typing and focus, the header drag, both resize grips and the wheel anchor. The timing sample measures input release to the peer's QML model update with millisecond clock resolution. It excludes presentation and network latency.
+Both KWin checks drive only a private virtual display at 150%. The desktop check exercises the real sidebar, swatches, avatar actions, keyboard focus, both Home routes and the strip at all three dock sizes. The pair check also covers a process exit mid-drag, restoration on rejoin, Home typing, header drag, both resize grips and pointer zoom. Its local timing sample excludes display and network latency.
 
-The check saves synthetic guest stills. Set `SPACES_RECORD_UI=1` on a check for a walkthrough recording of that virtual output. Keep evidence private and outside the repository. The interactive launcher does not record.
+Checks save synthetic guest stills. Set `SPACES_RECORD_UI=1` on either check to record the virtual output. Keep the evidence private and outside the repository. The interactive launcher does not record.
