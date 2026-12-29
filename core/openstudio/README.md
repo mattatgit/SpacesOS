@@ -2,6 +2,8 @@
 
 Two people can return to the same prints and sleeve from independent client processes. The host owns one Space, `ithos`. Each client has a private pair of pipes. The runner starts them under the same OS user. This proves service behaviour in isolation. Desktop integration belongs to Build.
 
+For the network transport, Build client interface and later Mac guest trial, see [Open Studio 03](NETWORK.md).
+
 ## Reproduce
 
 From the repository root with Python 3.11+ and PyCA cryptography 40+:
