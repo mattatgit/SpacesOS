@@ -7,7 +7,7 @@ Rectangle {
     id: bar
     required property DesktopState desktop
     property var applicationMenu: null
-    property WidgetPlacement clockSlot: null
+    property WorldClocks world: null
     property int notificationCount: 0
     readonly property string appHeading: desktop.kwinLogin ? desktop.loginFocus.heading : applicationMenu?.identity ?? ""
     readonly property bool managing: spaceStatus.managing
@@ -464,7 +464,7 @@ Rectangle {
         BarButton {
             id: clockButton
             objectName: "menuClock"
-            enabled: !!bar.clockSlot?.spaceId && bar.desktop.loginFocus.safe
+            enabled: !!bar.world?.tileKey && bar.desktop.loginFocus.safe
             hoverEnabled: enabled
             checked: clockMenu.visible
             leftPadding: 0; rightPadding: 0
@@ -474,9 +474,16 @@ Rectangle {
             Accessible.name: enabled ? qsTr("Clock, %1").arg(text) : text
             onEnabledChanged: if (!enabled) clockMenu.close()
             onActivated: if (dismissed !== clockButton && !clockMenu.visible) clockMenu.open()
+            Item {
+                id: clockAnchor
+                anchors.centerIn: parent
+                width: clockMenu.width; height: parent.height
+            }
             ClockMenu {
                 id: clockMenu
-                placement: bar.clockSlot
+                parent: clockAnchor
+                world: bar.world
+                liveTime: clock.date
                 material: bar.menuSurface
                 font: menuType.row
                 onClosed: bar.rememberDismissal(clockButton)

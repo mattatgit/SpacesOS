@@ -75,7 +75,8 @@ ENTRY
       --set SPACES_KWIN_GREETER "${loginKwin.kscreenlocker}/libexec/kscreenlocker_greet" \
       --prefix SPACES_LOCK_PLUGINS : "${loginKwin.corners}/lib/qt-6/plugins" \
     ''}\
-    --prefix QML_IMPORT_PATH : "${import ./file-transfer.nix { inherit pkgs; }}:${pkgs.qt6.qtmultimedia}/lib/qt-6/qml" \
+    --set-default TZDIR "${pkgs.tzdata}/share/zoneinfo" \
+    --prefix QML_IMPORT_PATH : "${import ./file-transfer.nix { inherit pkgs; }}:${import ./world-time.nix { inherit pkgs; }}:${pkgs.qt6.qtmultimedia}/lib/qt-6/qml" \
     --prefix QT_PLUGIN_PATH : "${pkgs.qt6.qtmultimedia}/lib/qt-6/plugins" \
     --set SPACES_DOCK_DEVSHELL 1 \
     --set SPACES_TAPPING_CONFIG "${import ./tapping.nix { inherit pkgs; }}" \

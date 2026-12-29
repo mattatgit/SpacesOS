@@ -45,6 +45,7 @@ PanelWindow {
         radius: surface.corner
         color: "transparent"
         border.color: panel.ink; border.width: 2
-        visible: panel.placement.keyboard
+        visible: panel.placement.keyboard || (!!panel.placement.board?.draft.keyboard
+            && panel.placement.board.draft.widgetId === panel.placement.widgetId)
     }
 }

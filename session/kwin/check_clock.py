@@ -17,7 +17,7 @@ class Study:
     def __init__(self, view):
         self.v = view
         instrument("""
-            function inspectStudy(): string {
+            function clockButton() {
                 function find(root) {
                     if (root.objectName === "menuClock") return root;
                     for (const child of root.children) {
@@ -26,30 +26,53 @@ class Study:
                     }
                     return null;
                 }
-                const button = find(bar);
+                return find(bar);
+            }
+            function worldPopup() { return clockButton().data.find(c => c.objectName === "worldMenu"); }
+            function inspectStudy(): string {
+                const button = clockButton();
+                const menu = worldPopup();
                 const c = clockPlacement;
+                const d = world.draft;
+                const f = d.keyboard ? d.at(d.pending) : c.face;
                 return JSON.stringify({
+                    page: menu?.page, global: menu?.visible ? menu.contentItem.mapToGlobal(0,0) : null,
+                    rows: world.rows, selected: menu?.selected, instant: menu?.instant,
+                    preview: menu?.instant !== Math.floor(menu?.liveTime.getTime()/60000)*60000, results: menu?.results.slice(0,3),
+                    tiles: world.tiles, drop: d.dragging, accepted: d.accepted, pending:[d.pending.x,d.pending.y],
+                    cities: cityClocks.instances.map(i => [i.modelData,i.ticking,i.now.getTime(),i.label]),
+                    hints: cityClocks.instances.filter(i => i.hintVisible).map(i => i.modelData),
                     button: button.mapToItem(bar,32,24).x, menu: button.checked,
                     time: button.text, label: homeClock.label, now: homeClock.now.getTime(),
                     shown: homeClock.shown, tick: homeClock.ticking, power: homeClock.powered,
                     glass: desktop.library.live, safe: desktop.loginFocus.safe,
                     slot: [c.cell.x, c.cell.y], pos: [c.position.x, c.position.y],
-                    face: [c.face.x,c.face.y], destination: [c.destination.x, c.destination.y],
-                    drag: c.dragging, keyboard: c.keyboard, saved: c.saved,
+                    face: [f.x,f.y], destination: [c.destination.x, c.destination.y],
+                    drag: c.dragging, keyboard: c.keyboard || d.keyboard, saved: c.saved,
                     area: [wallpaper.width,wallpaper.height], sidebar: desktop.sidebarOpen,
-                    frames: desktop.stripFrames, covered: desktop.loginFocus.widgetsCovered,
+                    frames: desktop.stripFrames, covered: homeClock.covered,
                     tools: desktop.toolsOpen, apps: desktop.loginWindowIds, title: bar.appHeading
                 });
+            }
+            function fixture(): void {
+                for (const id of ["Australia/Melbourne","America/Los_Angeles","city:Chiang Mai"])
+                    world.add(id);
+                worldPopup().liveTime = new Date(2026,11,31,23,30,0);
+            }
+            function wideNames(): void {
+                desktop.arlo.clockFormat = 24;
+                world.favourites = ["Asia/Kathmandu","Antarctica/DumontDUrville","Europe/London"];
+                world.catalogue["Antarctica/DumontDUrville"].name = "Dumont d’Urville Research Station";
             }
             function light(): void { desktop.library.appearance = "light"; }
             function dark(): void { desktop.library.appearance = "dark"; }
             function opaque(): void { desktop.library.preview = "Opaque"; }
             function glass(): void { desktop.library.preview = "Live"; }
             function pauseClock(): void {
-                homeClock.powered = false;
+                clockPower.powered = false;
                 homeClock.now = new Date(2001,1,1,3,15);
             }
-            function resumeClock(): void { homeClock.powered = true; }
+            function resumeClock(): void { clockPower.powered = true; }
         """)
 
         login.SHELL.write_text(
@@ -128,8 +151,9 @@ class Study:
             self.expect(shown=True, tick=True, slot=[2, 1])
             v.capture("restored")
             self.check_desktop()
-            x = self.menu()
-            v.press(x, 108)
+            self.menu()
+            v.key("Return")
+            v.key("BackSpace")
             self.expect(shown=False, tick=False)
             v.capture("removed")
             print(
@@ -138,9 +162,10 @@ class Study:
             return
         self.expect(shown=False, tick=False, glass=True, saved=None)
         v.capture("empty")
-        x = self.menu()
+        self.menu()
         v.capture("add")
-        v.press(x, 78)
+        v.key("Return")
+        v.key("Return")
         added = self.expect(menu=False, shown=True, tick=True)
         assert added["apps"] == [] and added["time"] == added["label"]
         assert abs(added["now"] / 1000 - time.time()) < 1.5
@@ -172,9 +197,9 @@ class Study:
         self.expect(slot=[2, 1], drag=False)
         v.click.position(1600, 730)
         v.capture("moved")
-        x = self.menu()
+        self.menu()
         v.capture("menu")
-        v.press(x, 78)
+        v.key("Return")
 
         self.expect(keyboard=True)
         v.key("Right")
@@ -205,17 +230,24 @@ class Study:
         v.capture("dark-solid")
         call("glass")
         v.capture("dark-moved")
+        self.check_seconds()
         self.check_power()
+
+    def check_seconds(self):
+        before = self.expect(tick=True)
+        time.sleep(2.4)
+        after = self.v.state()
+        assert 1500 < after["now"] - before["now"] < 3600, (before, after)
+        cities = {c[0]: c[2] for c in before["cities"]}
+        assert set(cities) == {c[0] for c in after["cities"]}
+        for city, ticking, now, _ in after["cities"]:
+            assert ticking and 1500 < now - cities[city] < 3600, (before, after)
+        assert after["frames"] == before["frames"], (before, after)
+        print("PASS seconds advance with no dock frames", flush=True)
 
     def check_power(self):
         v = self.v
         s = v.s
-        before = self.expect(tick=True)
-        time.sleep(2.4)
-        after = v.state()
-        assert 1500 < after["now"] - before["now"] < 3600, (before, after)
-        assert after["frames"] == before["frames"], (before, after)
-        print("PASS seconds advance with no dock frames", flush=True)
         # Exercise the exact wake path with a stale display time first.
         # Real KWin may lock the guest on DPMS. Never defeat that lock.
         s.shell_call("pauseClock")
@@ -228,9 +260,12 @@ class Study:
         doctor = os.environ["SPACES_KWIN_OUTPUTS"]
         login.run([doctor, "--dpms", "off"], s.env)
         try:
-            held = self.expect(tick=False, power=False)["now"]
+            off = self.expect(tick=False, power=False)
+            held = off["now"]
+            assert not any(c[1] for c in off["cities"])
             time.sleep(1.25)
-            assert v.state()["now"] == held
+            later = v.state()
+            assert later["now"] == held and later["cities"] == off["cities"]
         finally:
             login.run([doctor, "--dpms", "on"], s.env)
         if guard.locked(s.bus):
@@ -304,6 +339,7 @@ class Study:
         v.key("BackSpace")
         self.expect(shown=False, tick=False, menu=False)
         self.menu()
+        v.key("Return")
         v.key("Return")
         self.expect(shown=True, tick=True, slot=[2, 1])
         print("PASS keyboard removal and re-add at previous cell", flush=True)

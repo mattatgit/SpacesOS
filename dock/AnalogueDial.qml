@@ -9,8 +9,9 @@ Item {
     required property color ink
     readonly property color accent: "#f55a24"
     readonly property real unit: Math.min(width, height) / 154
-    readonly property int minute: time.getMinutes()
-    readonly property int hour: time.getHours() % 12
+    property var wall: null
+    readonly property int minute: wall?.minute ?? time.getMinutes()
+    readonly property int hour: (wall?.hour ?? time.getHours()) % 12
     readonly property real hourAngle: hour * 30 + minute / 2
 
     component Radial: Item {
@@ -64,7 +65,7 @@ Item {
     }
     Radial { rotation: dial.hourAngle; forward: 31; end: -5; thickness: 4 }
     Radial { rotation: dial.minute * 6; forward: 49; end: -6; thickness: 3 }
-    Radial { rotation: dial.time.getSeconds() * 6; forward: 54; end: -10; thickness: 1.5; paint: dial.accent }
+    Radial { rotation: (dial.wall?.second ?? dial.time.getSeconds()) * 6; forward: 54; end: -10; thickness: 1.5; paint: dial.accent }
     Rectangle {
         anchors.centerIn: parent
         anchors.alignWhenCentered: false

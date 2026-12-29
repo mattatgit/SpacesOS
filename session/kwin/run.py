@@ -70,6 +70,7 @@ def main(binary, check, mode):
                 "XCURSOR_PATH",
                 "SPACES_CURSOR_PATH",
                 "QML_IMPORT_PATH",
+                "TZDIR",
                 "GI_TYPELIB_PATH",
                 "SPACES_POINTER",
                 "XKB_CONFIG_ROOT",
