@@ -8,8 +8,27 @@ TestCase {
     function init() {
         camera.reduced = true;
         camera.vw = 680;
+        camera.topInset = 0;
+        camera.startScale = 1;
         camera.start();
         camera.history = [];
+    }
+    function test_desktopControls() {
+        camera.topInset = 48;
+        camera.startScale = .39;
+        camera.place(1650, 970, .55);
+        const before = camera.logical(137,184);
+        camera.zoomAt(137,184,1.25);
+        const after = camera.logical(137,184);
+        fuzzyCompare(before.x,after.x,.001);
+        fuzzyCompare(before.y,after.y,.001);
+        const here = camera.current();
+        camera.actualSize();
+        compare(camera.cx, here.x);
+        compare(camera.cy, here.y);
+        compare(camera.zoom, 1);
+        camera.start();
+        compare(camera.current(), {x:3600,y:2400,scale:1,all:false});
     }
     function test_pointerAnchor() {
         const before = camera.logical(123,301);

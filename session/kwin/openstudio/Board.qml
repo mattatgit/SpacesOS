@@ -7,12 +7,20 @@ FocusScope {
     id: board
     required property string seat
     required property bool reduced
+    property bool desktop: false
+    property real topInset: 0
+    property real rightInset: 0
+    property real bottomInset: 0
+    property real stripInset: 14
+    Behavior on rightInset { enabled: !board.reduced; NumberAnimation { duration: 100 } }
     readonly property alias camera: cam
+    readonly property alias strip: controls
+    readonly property bool personOpen: person.visible
     readonly property alias link: room
     readonly property alias marker: marker
     readonly property string peerName: seat === "iris" ? "Leo" : "Iris"
-    readonly property color ownColor: seat === "iris" ? "#6852de" : "#00796e"
-    readonly property color peerColor: seat === "iris" ? "#00796e" : "#6852de"
+    readonly property color ownColor: seat === "iris" ? "#80b7b4" : "#f6c54b"
+    readonly property color peerColor: seat === "iris" ? "#f6c54b" : "#80b7b4"
     readonly property real soften: Math.max(0, Math.min(1,(1-cam.zoom)/.9))
     readonly property var visibleArea: ({x:-cam.left/cam.zoom, y:-cam.top/cam.zoom,
         right:(width-cam.left)/cam.zoom, bottom:(height-cam.top)/cam.zoom})
@@ -29,14 +37,16 @@ FocusScope {
     property string message: ""
     property bool picking: false
     readonly property var pointer: {
-        if (!hover.hovered || !Window.active || !room.ready) return null;
+        if (!hover.hovered || !Window.active || !room.ready || !visible) return null;
         const p = cam.logical(hover.point.position.x,hover.point.position.y);
         return p.x >= 0 && p.y >= 0 && p.x<=cam.worldWidth && p.y<=cam.worldHeight ? p : null;
     }
     clip: true
     focus: true
     Camera {
-        id: cam; vw: board.width; vh: board.height
+        id: cam; vw: board.width-board.rightInset
+        vh: board.height-board.topInset-board.bottomInset
+        topInset: board.topInset
         startScale: board.seat === "iris" ? 1 : .39
         reduced: board.reduced
         onNavigating: { mapLife.restart(); board.previewTone = -1; }
@@ -122,6 +132,9 @@ FocusScope {
         const p = room.peer?.pointer ?? room.peer;
         if (p) cam.focusAt(p.x,p.y);
     }
+    function personAt(point) {
+        if (room.peer) person.popup(point.x, point.y);
+    }
     function follow() {
         focusSink.forceActiveFocus();
         if (cam.following) { cam.stop(); return; }
@@ -150,130 +163,126 @@ FocusScope {
         else if (event.key === Qt.Key_S || event.key === Qt.Key_Home) cam.start();
         else if (event.key === Qt.Key_Backspace) cam.back();
         else if (event.key === Qt.Key_Space) spaceHeld = true;
-        else if (event.key === Qt.Key_Plus || event.key === Qt.Key_Equal) cam.zoomAt(width/2,height/2,1.25);
-        else if (event.key === Qt.Key_Minus) cam.zoomAt(width/2,height/2,.8);
+        else if (event.key === Qt.Key_Plus || event.key === Qt.Key_Equal) controls.zoom(1.25);
+        else if (event.key === Qt.Key_Minus) controls.zoom(.8);
         else return;
         event.accepted = true;
     }
     Keys.onReleased: e => { if (e.key === Qt.Key_Space) spaceHeld = false; }
     onActiveFocusChanged: if (!activeFocus) spaceHeld = false
 
-    Image {
-        id: wallpaper
-        anchors.fill: parent; source: "file://" + Quickshell.shellPath("../../../dock/assets/ithos-wallpaper.jpg")
-        fillMode: Image.PreserveAspectCrop; mipmap:true
-        layer.enabled: board.soften > 0
-        layer.effect: MultiEffect {
-            blurEnabled: true; blurMax:48; blur: board.soften; autoPaddingEnabled:false
-        }
-    }
-    Rectangle { anchors.fill: parent; color:"#15211f"; opacity: .12+board.soften*.23 }
-    Canvas {
-        id: dots
-        anchors.fill: parent
-        opacity: board.soften*.78
-        visible: opacity > 0
-        readonly property real gap: 96*cam.zoom*Math.pow(2,Math.ceil(Math.log2(19/(96*cam.zoom))))
-        readonly property real dx: cam.left % gap
-        readonly property real dy: cam.top % gap
-        onDxChanged: requestPaint()
-        onDyChanged: requestPaint()
-        onGapChanged: requestPaint()
-        onVisibleChanged: requestPaint()
-        onPaint: {
-            const c=getContext("2d"); c.reset(); c.fillStyle="#deeeee";
-            c.beginPath();
-            for(let x=dx;x<width;x+=gap)
-                for(let y=dy;y<height;y+=gap) {
-                    if (x<cam.left || y<cam.top || x>cam.left+cam.worldWidth*cam.zoom || y>cam.top+cam.worldHeight*cam.zoom) continue;
-                    c.moveTo(x+1,y); c.arc(x,y,1,0,Math.PI*2);
-                }
-            c.fill();
-        }
-    }
-    Rectangle {
-        x:cam.left; y:cam.top; width:cam.worldWidth*cam.zoom; height:cam.worldHeight*cam.zoom
-        color:"transparent"; border.color:"#63ffffff"; border.width:1
-    }
-    MouseArea {
-        anchors.fill: parent; acceptedButtons: Qt.LeftButton|Qt.MiddleButton|Qt.RightButton
-        cursorShape: board.panning ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-        onPressed: m => {
-            if (m.button===Qt.RightButton) board.context(Qt.point(m.x,m.y));
-            else board.beginPan(Qt.point(m.x,m.y));
-        }
-        onPositionChanged: m => {
-            if (pressedButtons & (Qt.LeftButton | Qt.MiddleButton)) board.pan(Qt.point(m.x,m.y));
-        }
-        onReleased: { board.panning = false; board.oldView = null; }
-        onCanceled: { board.panning = false; board.oldView = null; }
-    }
     Item {
-        id: content
-        readonly property var scene: board
-        x: cam.left; y:cam.top; scale:cam.zoom; transformOrigin: Item.TopLeft
-        width: cam.worldWidth; height:cam.worldHeight
-        Repeater {
-            id: pieces
-            model: room.keys
-            Work { required property string modelData; key:modelData; board: content.scene }
-        }
-    }
-    HoverHandler { id:hover }
-    WheelHandler {
-        target:null
-        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-        onWheel: e => {
-            const dy = e.pixelDelta.y || e.angleDelta.y/3;
-            if (e.pixelDelta.y && !(e.modifiers & Qt.ControlModifier)) {
-                cam.manual(!wheelPan.running);
-                wheelPan.restart();
-                cam.place(cam.cx-e.pixelDelta.x/cam.zoom,cam.cy-e.pixelDelta.y/cam.zoom,cam.zoom);
-            } else cam.zoomAt(e.x,e.y, Math.exp(dy*.005));
-            if (board.dragId) board.drag(Qt.point(e.x,e.y));
-        }
-    }
-    Timer { id: wheelPan; interval: 300 }
-    PinchHandler {
-        target: null
-        onScaleChanged: delta => cam.zoomAt(centroid.position.x,centroid.position.y,delta)
-    }
-    MouseArea {
+        id: paper
         anchors.fill: parent
-        visible: board.picking
-        hoverEnabled: true
-        cursorShape: Qt.ClosedHandCursor
-        onPositionChanged: m => board.drag(Qt.point(m.x,m.y))
-        onClicked: board.finish(true)
+        Image {
+            id: wallpaper
+            anchors.fill: parent
+            source: "file://" + Quickshell.shellPath(board.desktop ? "assets/ithos-wallpaper.jpg"
+                                                                  : "../../../dock/assets/ithos-wallpaper.jpg")
+            fillMode: Image.PreserveAspectCrop; mipmap:true
+            layer.enabled: board.soften > 0
+            layer.effect: MultiEffect {
+                blurEnabled: true; blurMax:48; blur: board.soften; autoPaddingEnabled:false
+            }
+        }
+        Rectangle { anchors.fill: parent; color:"#15211f"; opacity: .12+board.soften*.23 }
+        Canvas {
+            id: dots
+            anchors.fill: parent
+            opacity: board.soften*.78
+            visible: opacity > 0
+            readonly property real gap: 96*cam.zoom*Math.pow(2,Math.ceil(Math.log2(19/(96*cam.zoom))))
+            readonly property real dx: cam.left % gap
+            readonly property real dy: cam.top % gap
+            onDxChanged: requestPaint()
+            onDyChanged: requestPaint()
+            onGapChanged: requestPaint()
+            onVisibleChanged: requestPaint()
+            onPaint: {
+                const c=getContext("2d"); c.reset(); c.fillStyle="#deeeee";
+                c.beginPath();
+                for(let x=dx;x<width;x+=gap)
+                    for(let y=dy;y<height;y+=gap) {
+                        if (x<cam.left || y<cam.top || x>cam.left+cam.worldWidth*cam.zoom || y>cam.top+cam.worldHeight*cam.zoom) continue;
+                        c.moveTo(x+1,y); c.arc(x,y,1,0,Math.PI*2);
+                    }
+                c.fill();
+            }
+        }
+        Rectangle {
+            x:cam.left; y:cam.top; width:cam.worldWidth*cam.zoom; height:cam.worldHeight*cam.zoom
+            color:"transparent"; border.color:"#63ffffff"; border.width:1
+        }
+        MouseArea {
+            anchors.fill: parent; acceptedButtons: Qt.LeftButton|Qt.MiddleButton|Qt.RightButton
+            cursorShape: board.panning ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+            onPressed: m => {
+                if (m.button===Qt.RightButton) board.context(Qt.point(m.x,m.y));
+                else board.beginPan(Qt.point(m.x,m.y));
+            }
+            onPositionChanged: m => {
+                if (pressedButtons & (Qt.LeftButton | Qt.MiddleButton)) board.pan(Qt.point(m.x,m.y));
+            }
+            onReleased: { board.panning = false; board.oldView = null; }
+            onCanceled: { board.panning = false; board.oldView = null; }
+        }
+        Item {
+            id: content
+            readonly property var scene: board
+            x: cam.left; y:cam.top; scale:cam.zoom; transformOrigin: Item.TopLeft
+            width: cam.worldWidth; height:cam.worldHeight
+            Repeater {
+                id: pieces
+                model: room.keys
+                Work { required property string modelData; key:modelData; board: content.scene }
+            }
+        }
+        HoverHandler { id:hover }
+        WheelHandler {
+            target:null
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: e => {
+                const dy = e.pixelDelta.y || e.angleDelta.y/3;
+                if (e.pixelDelta.y && !(e.modifiers & Qt.ControlModifier)) {
+                    cam.manual(!wheelPan.running);
+                    wheelPan.restart();
+                    cam.place(cam.cx-e.pixelDelta.x/cam.zoom,cam.cy-e.pixelDelta.y/cam.zoom,cam.zoom);
+                } else cam.zoomAt(e.x,e.y, Math.exp(dy*.005));
+                if (board.dragId) board.drag(Qt.point(e.x,e.y));
+            }
+        }
+        Timer { id: wheelPan; interval: 300 }
+        PinchHandler {
+            target: null
+            onScaleChanged: delta => cam.zoomAt(centroid.position.x,centroid.position.y,delta)
+        }
+        MouseArea {
+            anchors.fill: parent
+            visible: board.picking
+            hoverEnabled: true
+            cursorShape: Qt.ClosedHandCursor
+            onPositionChanged: m => board.drag(Qt.point(m.x,m.y))
+            onClicked: board.finish(true)
+        }
     }
     Presence { id: marker; board: content.scene }
     Timer { id:mapLife; interval:1250 }
     MiniMap {
         camera:cam; room:room
-        anchors.right: parent.right; anchors.margins:14
-        y: board.width>565 ? board.height-height-14 : 14
+        x: cam.vw-width-14
+        y: cam.vw>565 ? cam.topInset+cam.vh-height-14 : cam.topInset+14
         visible: opacity>0
         opacity: mapLife.running && !cam.all ? 1:0
         Behavior on opacity { enabled: !board.reduced; NumberAnimation { duration:140 } }
     }
-    Rectangle {
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.bottom: parent.bottom; anchors.bottomMargin:14
-        height:40; width: controls.width+10; radius:20; color:"#f6fbfaf8"
-        z:20
-        Row {
-            id:controls; anchors.centerIn: parent; spacing:2
-            Chip { text:"Back"; enabled: cam.history.length>0; onClicked: cam.back() }
-            Chip { text:"Start"; onClicked: cam.start() }
-            Chip { text:"All"; chosen:cam.all; onClicked: cam.go({all:true}) }
-            Chip { text:"−"; onClicked: cam.zoomAt(board.width/2,board.height/2,.8) }
-            Chip { text: Math.round(cam.zoom*100)+"%"; width:58; onClicked:cam.focusAt(cam.cx,cam.cy) }
-            Chip { text:"+"; onClicked: cam.zoomAt(board.width/2,board.height/2,1.25) }
-        }
+    CanvasNavigation {
+        id: controls; board: content.scene; backdrop: paper
+        x: board.desktop ? 16 : 14; y: board.height-height-board.stripInset
+        z: 20
     }
     Timer { id:toastLife; interval:1900 }
     Rectangle {
-        anchors.horizontalCenter: parent.horizontalCenter; y:12; height:32; radius:16
+        x: (cam.vw-width)/2; y:cam.topInset+12; height:32; radius:16
         width: toast.width+28; color:"#ed1d2222"; visible: toastLife.running || cam.following
         Text {
             id:toast; anchors.centerIn:parent; color:"white"; font.family:"Inter Tight"; font.pixelSize:13
@@ -298,7 +307,25 @@ FocusScope {
             }
         }
         MenuItem { text:"Show all"; onTriggered:cam.go({all:true}) }
-        MenuItem { text:"Return to start"; onTriggered:cam.start() }
+        MenuItem { text:"Home view"; onTriggered:cam.start() }
         MenuItem { text:"Back"; enabled:!!cam.history.length; onTriggered:cam.back() }
+        MenuItem { text:"Find palette"; onTriggered:board.jumpObject("palette") }
+        MenuItem {
+            text: board.peerName + "…"; enabled: !!room.peer
+            onTriggered: board.personAt(popup.point)
+        }
+    }
+    Menu {
+        id: person
+        width: 180
+        MenuItem { text: "Visit " + board.peerName; onTriggered: board.visit() }
+        MenuItem {
+            text: cam.following ? "Stop following" : "Follow " + board.peerName
+            onTriggered: board.follow()
+        }
+        Connections {
+            target: room
+            function onPeerChanged() { if (!room.peer) person.close(); }
+        }
     }
 }

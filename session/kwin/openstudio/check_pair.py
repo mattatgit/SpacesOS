@@ -195,7 +195,13 @@ def exercise(stack, out, env, outer, click, path):
     print(
         "PASS far edge, Z, one-shot visit, independent pan and Back to All", flush=True
     )
-    press(b, 438, -23)
+
+    def follow():
+        press(b, frames[b][2] - 94, -23)
+        time.sleep(0.18)
+        press(b, frames[b][2] - 110, 59)
+
+    follow()
     verify(b, lambda s: s["following"], "follow")
     press(a, 70, 40)
     travel(a, "s", lambda c: c["scale"] == 1 and c["x"] == 3600)
@@ -361,11 +367,11 @@ def exercise(stack, out, env, outer, click, path):
     verify(a, lambda s: not s["travel"] and s["camera"]["scale"] == 1, "context zoom")
     print("PASS native resizing, wheel anchor and context jump", flush=True)
     # Follow also stops on Escape or a clean departure.
-    press(b, frames[b][2] - 110, -22)
+    follow()
     verify(b, lambda s: s["following"], "follow again")
     key("Escape")
     verify(b, lambda s: not s["following"], "Escape")
-    press(b, frames[b][2] - 110, -22)
+    follow()
     verify(b, lambda s: s["following"], "follow before departure")
     press(a, frames[a][2] - 39, -22)
     verify(b, lambda s: not s["following"] and not s["peer"], "leave")

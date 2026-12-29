@@ -29,35 +29,25 @@ Window {
         }
         Row {
             x:14; y:9; spacing:9
-            Rectangle {
-                width:28; height:28; radius:14; color:scene.ownColor
-                Text {
-                    anchors.centerIn:parent; text:win.name.substring(0,1)
-                    font.family:"Inter Tight"; font.pixelSize:15; font.bold:true; color:"white"
-                }
-            }
+            Portrait { width: 28; height: 28; seat: win.seat; accent: scene.ownColor }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Ithos Studio"; font.family:"Inter Tight"; font.pixelSize:15; font.weight:Font.DemiBold; color:"#202322"
             }
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                visible:win.width > 475
-                text: win.name; font.family:"Inter Tight"; font.pixelSize:14; color:"#656765"
-            }
         }
         Row {
             anchors.right:parent.right; anchors.rightMargin:10; y:8; spacing:3
-            Chip {
+            AbstractButton {
                 visible: !!win.link.peer
-                text:"Visit "+scene.peerName; ink:scene.peerColor
-                onClicked: { scene.interact(); scene.visit(); }
-            }
-            Chip {
-                visible:!!win.link.peer
-                text: win.camera.following ? "Stop" : "Follow"
-                chosen:win.camera.following; ink:scene.peerColor
-                onClicked:scene.follow()
+                width: 36; height: 30; hoverEnabled: true
+                Accessible.name: scene.peerName
+                contentItem: Item {
+                    Portrait {
+                        anchors.centerIn: parent; width: 28; height: 28
+                        seat: win.link.other; accent: scene.peerColor
+                    }
+                }
+                onClicked: scene.personAt(Qt.point(scene.width-188, 0))
             }
             Chip {
                 text: win.link.joined ? "Leave" : "Rejoin"

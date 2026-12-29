@@ -1,20 +1,25 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Effects
 
 Item {
     id: marker
     required property var board
     readonly property var peer: board.link.peer
     readonly property var camera: board.camera
-    readonly property bool overview: camera.all || camera.zoom < .25
-    readonly property bool pinned: overview && !camera.travelling && (avatar.hovered || avatar.activeFocus)
+    readonly property bool overview: camera.all
+    readonly property bool pinned: !!peer && overview && !camera.travelling
+        && (avatar.hovered || avatar.activeFocus || board.personOpen)
     readonly property var target: peer?.pointer ?? peer
     readonly property real px: camera.left + (target?.x ?? 0)*camera.zoom
     readonly property real py: camera.top + (target?.y ?? 0)*camera.zoom
     property point anchor
     function snapped() {
-        return Qt.point(Math.max(4,Math.min(board.width-width-4,px+(overview ? 4 : 12))),
-                        Math.max(4,Math.min(board.height-height-4,py+(overview ? -height-4 : 17))));
+        // In All the print can be smaller than the portrait. Leave both visible.
+        const dx = overview ? 9 : px+width+14 > camera.vw ? -width-6 : 14;
+        const dy = overview ? -height-8 : py+height+14 > camera.vh+camera.topInset ? -height-6 : 14;
+        return Qt.point(Math.max(4,Math.min(camera.vw-width-4,px+dx)),
+                        Math.max(camera.topInset+4,Math.min(camera.vh+camera.topInset-height-4,py+dy)));
     }
     Binding {
         target: marker; property: "anchor"
@@ -22,51 +27,52 @@ Item {
         value: marker.snapped()
         restoreMode: Binding.RestoreNone
     }
-    x: anchor.x
-    y: anchor.y
-    width: overview ? 34 : 84; height: overview ? 34 : 30
-    visible: !!peer && (pinned || overview || (!!peer.pointer && px>=0 && py>=0 && px<=board.width && py<=board.height))
+    x: anchor.x; y: anchor.y
+    width: overview ? 36 : 24; height: width
+    visible: !!peer && (overview || (!!peer.pointer && px>=0 && py>=camera.topInset
+        && px<=camera.vw && py<=camera.topInset+camera.vh))
     z: 10
-    Canvas {
-        visible: !marker.overview && !marker.pinned
-        x: marker.px-marker.x-1; y: marker.py-marker.y-1
-        width: 20; height: 24
-        onPaint: {
-            const c=getContext("2d"); c.reset(); c.lineJoin="round";
-            c.moveTo(1,1); c.lineTo(18,13); c.lineTo(10,14); c.lineTo(6,22); c.closePath();
-            c.fillStyle=board.peerColor; c.fill(); c.lineWidth=1.5; c.strokeStyle="white"; c.stroke();
-        }
+    // A 20 px Figma frame plus the original shadow bleed. Anchor at the tip.
+    Image {
+        visible: !marker.overview
+        x: marker.px-marker.x-4; y: marker.py-marker.y-4
+        width: 24.695; height: 24.688; mipmap: true
+        source: marker.board.seat === "iris" ? "gold.png" : "teal.png"
     }
+    RectangularShadow {
+        anchors.fill: photo; radius: width/2
+        color: "#54000000"; blur: 6; offset: Qt.vector2d(0, 1)
+    }
+    Portrait {
+        id: photo
+        anchors.fill: parent
+        seat: marker.board.link.other; accent: marker.board.peerColor
+    }
+    // A working pointer and its portrait are entirely transparent to input.
+    // Only All exposes a button, including to keyboard navigation.
     AbstractButton {
         id: avatar
-        anchors.fill: parent; hoverEnabled: marker.overview; focusPolicy: marker.overview ? Qt.TabFocus : Qt.NoFocus
+        anchors.fill: parent
+        visible: marker.overview
+        enabled: visible
+        hoverEnabled: true
+        focusPolicy: Qt.TabFocus
         Accessible.name: "Visit " + marker.board.peerName
         onClicked: { marker.board.interact(); marker.board.visit(); }
         Keys.onReturnPressed: click()
+        Keys.onMenuPressed: marker.openMenu()
         background: Rectangle {
-            radius: height/2; color: marker.board.peerColor
-            border.width: avatar.hovered || avatar.visualFocus ? 3 : 1.5
-            border.color:"white"
+            color: "transparent"; radius: width/2
+            border.color: "white"; border.width: avatar.hovered || avatar.visualFocus ? 2 : 1
         }
-        contentItem: Row {
-            spacing: 5
-            Rectangle {
-                width: marker.height-8; height: width; radius: width/2
-                anchors.verticalCenter: parent.verticalCenter
-                color: "#fff7dd"
-                Text {
-                    anchors.centerIn: parent
-                    text: marker.board.peerName.substring(0,1)
-                    color: "#222322"; font.family: "Inter Tight"; font.pixelSize: 14; font.bold: true
-                }
-            }
-            leftPadding: 4
-            Text {
-                visible: !marker.overview
-                anchors.verticalCenter: parent.verticalCenter; color:"white"
-                text: marker.board.peerName
-                font.family:"Inter Tight"; font.pixelSize:13; font.bold:true
-            }
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.RightButton
+            onClicked: marker.openMenu()
         }
+        ToolTip.visible: hovered && !marker.board.personOpen
+        ToolTip.delay: 600
+        ToolTip.text: marker.board.peerName
     }
+    function openMenu() { board.personAt(Qt.point(x+width, y)); }
 }

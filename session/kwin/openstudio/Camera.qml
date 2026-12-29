@@ -6,6 +6,7 @@ QtObject {
     required property real vw
     required property real vh
     required property real startScale
+    property real topInset: 0
     property bool reduced: false
     property real worldWidth: 7200
     property real worldHeight: 4800
@@ -17,7 +18,7 @@ QtObject {
     property var history: []
     readonly property real fit: Math.max(.01, Math.min((vw-66)/worldWidth,(vh-108)/worldHeight))
     readonly property real left: vw/2 - cx*zoom
-    readonly property real top: vh/2 - cy*zoom
+    readonly property real top: topInset + vh/2 - cy*zoom
     readonly property bool travelling: travel.running
     property var origin
     property var goal
@@ -62,7 +63,8 @@ QtObject {
         history = history.slice(0,-1);
         go(target,false);
     }
-    function start() { go({x:worldWidth/2,y:worldHeight/2,scale:startScale}); }
+    function start() { go({x:worldWidth/2,y:worldHeight/2,scale:1}); }
+    function actualSize() { focusAt(cx,cy); }
     function focusAt(x,y) { go({x,y,scale:1}); }
     function zoomAt(x,y,factor) {
         const spot = logical(x,y);
@@ -72,7 +74,7 @@ QtObject {
         if (s <= fit) {
             all = true;
             place(worldWidth/2,worldHeight/2,fit);
-        } else place(spot.x+(vw/2-x)/s,spot.y+(vh/2-y)/s,s);
+        } else place(spot.x+(vw/2-x)/s,spot.y+(topInset+vh/2-y)/s,s);
     }
     function track(view) {
         if (!view || !following) return;

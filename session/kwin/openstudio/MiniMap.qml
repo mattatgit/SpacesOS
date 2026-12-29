@@ -22,7 +22,7 @@ Rectangle {
         }
         Rectangle {
             x: -map.camera.left*parent.unit / map.camera.zoom
-            y: -map.camera.top*parent.unit / map.camera.zoom
+            y: (map.camera.topInset-map.camera.top)*parent.unit / map.camera.zoom
             width: map.camera.vw*parent.unit/map.camera.zoom
             height: map.camera.vh*parent.unit/map.camera.zoom
             border.color:"white"; color:"#22ffffff"
