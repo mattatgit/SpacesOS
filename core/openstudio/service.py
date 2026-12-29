@@ -7,6 +7,7 @@ import json
 import os
 import sqlite3
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
@@ -103,6 +104,10 @@ class Service:
         actor = person["id"]
         op = m.get("op")
         check(isinstance(op, str), "bad_request")
+        if op == "heartbeat":
+            if peer.sharing and peer.presence in self.room.online:
+                self.room.seen[peer.presence] = time.monotonic()
+            return {}
         if op == "status":
             return dict(person=person, membership=self.store.membership(actor))
         if op in ("authorize_device", "revoke_device"):
@@ -154,19 +159,22 @@ class Service:
         self.room.receive(peer.presence, m)
         return {}
 
-    async def connect(self, reader, writer):
+    async def connect(self, reader, writer, *, verified_key=None):
         peer = Peer(writer)
         self.peers.add(peer)
         try:
-            # Authentication precedes even the private status response.
-            hello = await reader.readline()
-            if not hello:
-                return
-            check(json.loads(hello) == {"op": "hello"}, "hello_required")
-            nonce = challenge()
-            peer.write({"challenge": nonce.hex()})
-            proof = await asyncio.wait_for(reader.readline(), timeout=30)
-            peer.key = verify(nonce, json.loads(proof))
+            if verified_key is None:
+                # Only the local pipe adapter uses the challenge exchange.
+                hello = await reader.readline()
+                if not hello:
+                    return
+                check(json.loads(hello) == {"op": "hello"}, "hello_required")
+                nonce = challenge()
+                peer.write({"challenge": nonce.hex()})
+                proof = await asyncio.wait_for(reader.readline(), timeout=30)
+                peer.key = verify(nonce, json.loads(proof))
+            else:
+                peer.key = verified_key
             peer.person = self.store.authenticate(peer.key)["id"]
             peer.write({"ready": True})
             while line := await reader.readline():
@@ -222,22 +230,27 @@ async def attach(service, incoming, outgoing):
         read_transport.close()
 
 
-async def run(directory, peer_fds):
+@contextmanager
+def open_service(directory):
     db = directory / "studio.sqlite"
     # A second authority must never serve an independently cached copy of this board.
     with db.open("rb") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         store = Store(db)
         try:
-            service = Service(store)
-            async with asyncio.TaskGroup() as tasks:
-                for incoming, outgoing in peer_fds:
-                    tasks.create_task(attach(service, incoming, outgoing))
-                tasks.create_task(service.expire())
-                print("ready", flush=True)
-                await service.failure
+            yield Service(store)
         finally:
             store.db.close()
+
+
+async def run(directory, peer_fds):
+    with open_service(directory) as service:
+        async with asyncio.TaskGroup() as tasks:
+            for incoming, outgoing in peer_fds:
+                tasks.create_task(attach(service, incoming, outgoing))
+            tasks.create_task(service.expire())
+            print("ready", flush=True)
+            await service.failure
 
 
 if __name__ == "__main__":

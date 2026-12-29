@@ -39,13 +39,14 @@ Board {
     }
 
     Loader {
-        active: ["--check-open-studio-desktop", "--check-open-studio-core"].includes(Quickshell.env("SPACES_CHECK"))
+        active: ["--check-open-studio-desktop", "--check-open-studio-core", "--check-open-studio-network"].includes(Quickshell.env("SPACES_CHECK"))
         sourceComponent: IpcHandler {
             target: "canvas"
             function inspect(): string {
                 return JSON.stringify({ready:scene.link.ready, visible:scene.visible, peer:scene.link.peer,
                     role:scene.link.role, reason:scene.link.reason, seat:scene.seat, holds:scene.link.holds,
                     preview:scene.previewTone, peerName:scene.peerName, presence:scene.link.presenceId,
+                    identity:scene.link.personId, name:scene.link.personName, peerIdentity:scene.link.peerPersonId,
                     draft:scene.Window.activeFocusItem?.objectName === "sleeve-title" ? scene.Window.activeFocusItem.text : "",
                     camera:scene.camera.current(), travel:scene.camera.travelling, following:scene.camera.following,
                     marker:[scene.marker.x,scene.marker.y,scene.marker.visible,scene.marker.pinned],
