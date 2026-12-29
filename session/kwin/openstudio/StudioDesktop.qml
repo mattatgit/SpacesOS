@@ -9,7 +9,6 @@ Board {
     topInset: parent?.topInset ?? 48
     bottomInset: (parent?.edgeInset ?? 8) + (parent?.dockHeight ?? 64)
     stripInset: (parent?.edgeInset ?? 8) + ((parent?.dockHeight ?? 64) - 46) / 2
-    rightInset: parent?.rightInset ?? 0
     reduced: parent?.reduce ?? false
     visible: link.ready
 

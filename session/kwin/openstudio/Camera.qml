@@ -16,7 +16,9 @@ QtObject {
     property bool all: false
     property bool following: false
     property var history: []
-    readonly property real fit: Math.max(.01, Math.min((vw-66)/worldWidth,(vh-108)/worldHeight))
+    property size fitMargins: Qt.size(20, 20)
+    readonly property real fit: Math.max(.01, Math.min(
+        (vw-2*fitMargins.width)/worldWidth, (vh-2*fitMargins.height)/worldHeight))
     readonly property real left: vw/2 - cx*zoom
     readonly property real top: topInset + vh/2 - cy*zoom
     readonly property bool travelling: travel.running

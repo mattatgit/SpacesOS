@@ -60,6 +60,11 @@ def exercise_desktop(out, env, outer, click, path):
     left, top, width, height = s["strip"]
     assert (left, top, width, height) == (16, 737, 232, 46), s["strip"]
 
+    def layout():
+        # A stationary logical camera alone cannot detect an inset change.
+        v = canvas()
+        return v["left"], v["top"], v["camera"], v["objects"], v["strip"]
+
     def control(x):
         press(left + x, top + height / 2)
 
@@ -97,22 +102,28 @@ def exercise_desktop(out, env, outer, click, path):
             time.sleep(0.25)
         started = time.monotonic()
         shot("workspace", 0.55)
+        working = layout()
         press(1256, 24)
         wait(lambda: shell()["sidebar"])
         aim(741, 638)
         shot("sidebar", 0.45)
+        assert layout() == working, "opening the sidebar shifted the work"
         swatch(1)
         aim(733, 675)
         shot("palette")
         press(1256, 24)
         wait(lambda: not shell()["sidebar"])
         time.sleep(0.24)
-        print("PASS single desktop, normal sidebar, palette reachable", flush=True)
+        assert layout() == working, "closing the sidebar shifted the work"
+        print("PASS sidebar overlay, stable layout and reachable palette", flush=True)
 
         control(162)
         until(lambda v: v["camera"]["all"])
         aim(250, 688)
         shot("all")
+        x, y, camera, _, _ = layout()
+        assert abs(x - 160) < 0.01 and abs(y - 68) < 0.01, (x, y)
+        assert abs(7200 * camera["scale"] - 960) < 0.01, camera
         distant = until(lambda v: v["peer"]["x"] < 1550, 24)
         time.sleep(0.42)
         x, y, shown, _ = canvas()["marker"]
@@ -214,6 +225,15 @@ def exercise_desktop(out, env, outer, click, path):
         key("Escape")
         until(lambda v: not v["following"])
         print("PASS keyboard hold, person menu, Follow and Escape", flush=True)
+        control(162)
+        until(lambda v: v["camera"]["all"])
+        overview = layout()
+        for opened in (True, False):
+            press(1256, 24)
+            wait(lambda: shell()["sidebar"] == opened)
+            time.sleep(0.20)
+            assert layout() == overview, "sidebar changed the fitted view"
+        print("PASS All framing unchanged across sidebar reveal and dismissal", flush=True)
         for size in (56, 80, 64):
             shell("height", value=size)
             until(lambda v: v["strip"][1] + 23 == 800 - 8 - size / 2)

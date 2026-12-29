@@ -8,10 +8,26 @@ TestCase {
     function init() {
         camera.reduced = true;
         camera.vw = 680;
+        camera.vh = 570;
         camera.topInset = 0;
         camera.startScale = 1;
         camera.start();
         camera.history = [];
+    }
+    function test_framedDesktop() {
+        camera.topInset = 48;
+        camera.vw = 1280;
+        camera.vh = 800-48-64-8;
+        camera.go({all:true});
+        compare(camera.left, 160);
+        compare(camera.top, 68);
+        compare(camera.worldWidth*camera.zoom, 960);
+        compare(camera.worldHeight*camera.zoom, 640);
+        // A narrower display must constrain the width instead.
+        camera.vw = 880;
+        compare(camera.left, 20);
+        compare(camera.worldWidth*camera.zoom, 840);
+        compare(camera.worldHeight*camera.zoom, 560);
     }
     function test_desktopControls() {
         camera.topInset = 48;

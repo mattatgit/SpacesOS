@@ -263,7 +263,6 @@ ShellRoot {
             readonly property real topInset: topBar.height
             readonly property real dockHeight: desktop.profile
             readonly property real edgeInset: dock.edgeInset
-            readonly property real rightInset: desktop.sidebarOpen ? shelf.implicitWidth : 0
             readonly property bool reduce: desktop.reducedMotion || Quickshell.env("SPACES_REDUCED_MOTION") === "1"
         }
     }

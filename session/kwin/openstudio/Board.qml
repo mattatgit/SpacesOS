@@ -9,10 +9,8 @@ FocusScope {
     required property bool reduced
     property bool desktop: false
     property real topInset: 0
-    property real rightInset: 0
     property real bottomInset: 0
     property real stripInset: 14
-    Behavior on rightInset { enabled: !board.reduced; NumberAnimation { duration: 100 } }
     readonly property alias camera: cam
     readonly property alias strip: controls
     readonly property bool personOpen: person.visible
@@ -44,7 +42,10 @@ FocusScope {
     clip: true
     focus: true
     Camera {
-        id: cam; vw: board.width-board.rightInset
+        id: cam
+        // The sidebar overlays the Space. Its reveal never moves the camera.
+        vw: board.width
+        fitMargins: board.desktop ? Qt.size(20, 20) : Qt.size(33, 54)
         vh: board.height-board.topInset-board.bottomInset
         topInset: board.topInset
         startScale: board.seat === "iris" ? 1 : .39
@@ -182,37 +183,11 @@ FocusScope {
             fillMode: Image.PreserveAspectCrop; mipmap:true
             layer.enabled: board.soften > 0
             layer.effect: MultiEffect {
-                blurEnabled: true; blurMax:48; blur: board.soften; autoPaddingEnabled:false
+                blurEnabled: true; blurMax:64; blur: board.soften; autoPaddingEnabled:false
             }
         }
-        Rectangle { anchors.fill: parent; color:"#15211f"; opacity: .12+board.soften*.23 }
-        Canvas {
-            id: dots
-            anchors.fill: parent
-            opacity: board.soften*.78
-            visible: opacity > 0
-            readonly property real gap: 96*cam.zoom*Math.pow(2,Math.ceil(Math.log2(19/(96*cam.zoom))))
-            readonly property real dx: cam.left % gap
-            readonly property real dy: cam.top % gap
-            onDxChanged: requestPaint()
-            onDyChanged: requestPaint()
-            onGapChanged: requestPaint()
-            onVisibleChanged: requestPaint()
-            onPaint: {
-                const c=getContext("2d"); c.reset(); c.fillStyle="#deeeee";
-                c.beginPath();
-                for(let x=dx;x<width;x+=gap)
-                    for(let y=dy;y<height;y+=gap) {
-                        if (x<cam.left || y<cam.top || x>cam.left+cam.worldWidth*cam.zoom || y>cam.top+cam.worldHeight*cam.zoom) continue;
-                        c.moveTo(x+1,y); c.arc(x,y,1,0,Math.PI*2);
-                    }
-                c.fill();
-            }
-        }
-        Rectangle {
-            x:cam.left; y:cam.top; width:cam.worldWidth*cam.zoom; height:cam.worldHeight*cam.zoom
-            color:"transparent"; border.color:"#63ffffff"; border.width:1
-        }
+        Rectangle { anchors.fill: parent; color:"#15211f"; opacity: .12 * (1-frame.wash) }
+        FramedCanvas { id: frame; anchors.fill: parent; camera: cam }
         MouseArea {
             anchors.fill: parent; acceptedButtons: Qt.LeftButton|Qt.MiddleButton|Qt.RightButton
             cursorShape: board.panning ? Qt.ClosedHandCursor : Qt.OpenHandCursor
