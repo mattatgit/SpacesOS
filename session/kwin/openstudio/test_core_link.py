@@ -29,7 +29,25 @@ async def read_until(reader, op):
     return (await through(reader, op))[-1]
 
 
-class DesktopCase(unittest.IsolatedAsyncioTestCase):
+class CanvasCase(unittest.IsolatedAsyncioTestCase):
+    async def attach(self, stack, root, links):
+        self.links = links
+        self.board, self.gate, self.snap = {}, {}, {}
+        for seat, link in links.items():
+            async for server in link.serve(root / seat, seat):
+                await stack.enter_async_context(server)
+            _, gate = await asyncio.open_unix_connection(root / seat / "visibility")
+            self.gate[seat] = gate
+            reader, writer = await asyncio.open_unix_connection(root / seat / seat)
+            self.board[seat] = reader, writer
+            for stream in (gate, writer):
+                stack.push_async_callback(stream.wait_closed)
+                stack.callback(stream.close)
+            gate.write(b"ithos\n")
+            self.snap[seat] = await read_until(reader, "snapshot")
+
+
+class DesktopCase(CanvasCase):
     role = "viewer"
 
     async def asyncSetUp(self):
@@ -44,19 +62,7 @@ class DesktopCase(unittest.IsolatedAsyncioTestCase):
         self.monitor = monitor = asyncio.create_task(self.study.monitor())
         stack.push_async_callback(asyncio.gather, monitor, return_exceptions=True)
         stack.callback(monitor.cancel)
-        self.board, self.gate, self.snap = {}, {}, {}
-        for seat, link in self.study.links.items():
-            async for server in link.serve(root / seat, seat):
-                await stack.enter_async_context(server)
-            _, gate = await asyncio.open_unix_connection(root / seat / "visibility")
-            self.gate[seat] = gate
-            reader, writer = await asyncio.open_unix_connection(root / seat / seat)
-            self.board[seat] = reader, writer
-            for stream in (gate, writer):
-                stack.push_async_callback(stream.wait_closed)
-                stack.callback(stream.close)
-            gate.write(b"ithos\n")
-            self.snap[seat] = await read_until(reader, "snapshot")
+        await self.attach(stack, root, self.study.links)
 
 
 class LinkTests(DesktopCase):
@@ -117,9 +123,7 @@ class LinkTests(DesktopCase):
         )
 
 
-class TimingTests(DesktopCase):
-    role = "editor"
-
+class DeliveryChecks:
     async def drag_home(self, delay, *, release=True):
         """One second at 60 Hz plus 30 interleaved camera publications."""
         reader, owner = self.board["iris"]
@@ -127,7 +131,7 @@ class TimingTests(DesktopCase):
         send(owner, "begin", id="wave")
         send(owner, "commit", id="wave", x=1642, y=1180)
         await read_until(other, "settled")
-        client = self.study.links["iris"].client
+        client = self.links["iris"].client
         call = client.call
 
         async def delayed(op, **args):
@@ -169,6 +173,44 @@ class TimingTests(DesktopCase):
 
     async def test_held_move_cancels_on_home_with_slow_receipts(self):
         await self.drag_home(0.020, release=False)
+
+    async def test_pipe_loss_discards_unconfirmed_and_queued_actions(self):
+        reader, owner = self.board["iris"]
+        other, _ = self.board["leo"]
+        link = self.links["iris"]
+        call = link.client.call
+        release = asyncio.Event()
+
+        async def pause(op, **fields):
+            reply = await call(op, **fields)
+            if op == "title":
+                await release.wait()
+            return reply
+
+        link.client.call = pause
+        send(owner, "title", value="First", revision=0)
+        await read_until(other, "design")
+        try:
+            send(owner, "title", value="Unsent", revision=1)
+            async with asyncio.timeout(2):
+                while not link.outbox:
+                    await asyncio.sleep(0.005)
+            self.kill_owner()
+            self.assertEqual((await read_until(reader, "away"))["reason"], "offline")
+        finally:
+            release.set()
+        snap = await read_until(reader, "snapshot")
+        self.assertNotEqual(snap["presence_id"], self.snap["iris"]["presence_id"])
+        self.assertEqual(snap["design"]["title"], "First")
+        send(owner, "tone", value=2)
+        self.assertEqual((await read_until(other, "design"))["design"]["revision"], 1)
+
+
+class TimingTests(DeliveryChecks, DesktopCase):
+    role = "editor"
+
+    def kill_owner(self):
+        self.study.clients["iris"].kill()
 
     async def test_idle_waits_for_canvas_and_refreshes_from_core(self):
         reader, owner = self.board["iris"]
@@ -246,37 +288,6 @@ class TimingTests(DesktopCase):
             [e["design"]["tone"] for e in events if e["op"] == "design"], [2, 1]
         )
         self.assertTrue(events[1]["committed"])
-
-    async def test_pipe_loss_discards_unconfirmed_and_queued_actions(self):
-        reader, owner = self.board["iris"]
-        other, _ = self.board["leo"]
-        link = self.study.links["iris"]
-        call = link.client.call
-        release = asyncio.Event()
-
-        async def pause(op, **fields):
-            reply = await call(op, **fields)
-            if op == "title":
-                await release.wait()
-            return reply
-
-        link.client.call = pause
-        send(owner, "title", value="First", revision=0)
-        await read_until(other, "design")
-        try:
-            send(owner, "title", value="Unsent", revision=1)
-            async with asyncio.timeout(2):
-                while not link.outbox:
-                    await asyncio.sleep(0.005)
-            self.study.clients["iris"].kill()
-            self.assertEqual((await read_until(reader, "away"))["reason"], "offline")
-        finally:
-            release.set()
-        snap = await read_until(reader, "snapshot")
-        self.assertNotEqual(snap["presence_id"], self.snap["iris"]["presence_id"])
-        self.assertEqual(snap["design"]["title"], "First")
-        send(owner, "tone", value=2)
-        self.assertEqual((await read_until(other, "design"))["design"]["revision"], 1)
 
     async def test_home_and_removal_ignore_resumed_publications(self):
         reader, editor = self.board["leo"]

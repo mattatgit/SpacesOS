@@ -7,34 +7,12 @@ import os
 from pathlib import Path
 import signal
 import sys
-from uuid import uuid4
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from core.openstudio.store import Store
 from .core_link import Client, DesktopLink
-
-
-async def stop(process):
-    if process.returncode is None:
-        with suppress(ProcessLookupError):
-            process.kill()
-    await process.wait()
-
-
-async def launch(stack, module, fds, *args):
-    proc = await asyncio.create_subprocess_exec(
-        sys.executable,
-        "-B",
-        "-m",
-        "core.openstudio." + module,
-        *args,
-        pass_fds=fds,
-        stdin=asyncio.subprocess.PIPE,
-        stdout=asyncio.subprocess.PIPE,
-    )
-    stack.push_async_callback(stop, proc)
-    return proc
+from .study_common import controls, invite, launch, remove_member, stop
 
 
 class Study:
@@ -128,23 +106,17 @@ class Study:
         self.host = None
 
     async def grant(self, role):
-        invitation = await self.links["iris"].client.call(
-            "invite", recipient=self.people["leo"], role=role, request_id=uuid4().hex
+        await invite(
+            self.links["iris"].client,
+            self.links["leo"].client,
+            self.people["leo"],
+            role,
         )
-        leo = self.links["leo"].client
-        receipt = await leo.call("accept", invitation=invitation["result"]["id"])
-        if receipt["result"]["status"] != "accepted":
-            raise RuntimeError("Fixture membership was not accepted")
 
     async def remove(self):
-        status = await self.links["leo"].client.call("status")
-        receipt = await self.links["iris"].client.call(
-            "remove",
-            person=self.people["leo"],
-            membership=status["result"]["membership"]["id"],
+        await remove_member(
+            self.links["iris"].client, self.links["leo"].client, self.people["leo"]
         )
-        if "error" in receipt:
-            raise RuntimeError("Fixture membership was not removed")
 
     async def monitor(self):
         while True:
@@ -168,28 +140,21 @@ class Study:
                     await asyncio.sleep(1)
                     await self.connect(seat)
 
-    async def commands(self):
-        # Only the headless check's inherited input pipe has these controls.
-        reader = asyncio.StreamReader()
-        await asyncio.get_running_loop().connect_read_pipe(
-            lambda: asyncio.StreamReaderProtocol(reader), sys.stdin
-        )
-        while line := await reader.readline():
-            if line == b"drop\n":
-                self.resume.clear()
-                self.clients["leo"].kill()
-            elif line == b"interrupt\n":
-                self.resume.clear()
-                self.host.kill()
-            elif line == b"resume\n":
-                self.resume.set()
-            elif line == b"remove\n":
-                await self.remove()
-            elif line == b"viewer\n":
-                await self.grant("viewer")
-            else:
-                raise ValueError("Unknown test action")
-            print("ok", flush=True)
+    async def command(self, action):
+        if action == "drop":
+            self.resume.clear()
+            self.clients["leo"].kill()
+        elif action == "interrupt":
+            self.resume.clear()
+            self.host.kill()
+        elif action == "resume":
+            self.resume.set()
+        elif action == "remove":
+            await self.remove()
+        elif action == "viewer":
+            await self.grant("viewer")
+        else:
+            raise ValueError("Unknown test action")
 
     async def run(self, mode):
         self.provision()
@@ -204,7 +169,7 @@ class Study:
             async with asyncio.TaskGroup() as tasks:
                 tasks.create_task(self.monitor())
                 if mode == "check":
-                    tasks.create_task(self.commands())
+                    tasks.create_task(controls(self.command))
 
 
 async def main():

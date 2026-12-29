@@ -13,6 +13,9 @@ Scope {
     property string role: ""
     property string reason: ""
     property string presenceId: seat
+    property string personId: ""
+    property string personName: ""
+    property string peerPersonId: ""
     property string peerId: ""
     property string peerName: ""
     readonly property bool canPublish: ready || (core && joined && reason === "idle")
@@ -55,7 +58,7 @@ Scope {
         // Idle clears the board too. Allow only a view to request readmission.
         if (why === "idle") dirty = true;
         peer = null;
-        peerId = peerName = role = "";
+        personId = personName = peerPersonId = peerId = peerName = role = "";
         held = "";
         holds = {};
         camera.stop();
@@ -72,7 +75,15 @@ Scope {
     function identify(id, person) {
         if (id === presenceId) return;
         peerId = id;
+        peerPersonId = person?.id ?? "";
         peerName = person?.name ?? "";
+        // Same display name, different people. Use the shortest distinguishing
+        // prefix (at least four characters) of the stable Core identity.
+        if (peerName === personName && peerPersonId && peerPersonId !== personId) {
+            let n = 4;
+            while (peerPersonId.slice(0,n) === personId.slice(0,n)) ++n;
+            peerName += " · " + peerPersonId.slice(0,n).toUpperCase();
+        }
     }
     function receive(m) {
         if (m.space !== "ithos") return;
@@ -90,8 +101,11 @@ Scope {
             reason = "";
             role = m.role ?? "editor";
             presenceId = m.presence_id ?? seat;
+            const me = m.people?.[presenceId];
+            personId = me?.id ?? "";
+            personName = me?.name ?? "";
             peerId = core ? "" : other;
-            peerName = "";
+            peerPersonId = peerName = "";
             for (const id of Object.keys(m.people ?? {})) identify(id, m.people[id]);
             peer = m.views[peerId] ?? null;
             ready = true;
@@ -111,7 +125,7 @@ Scope {
             camera.track(peer);
         } else if (m.op === "gone" && m.who === peerId) {
             peer = null;
-            if (core) peerId = peerName = "";
+            if (core) peerPersonId = peerId = peerName = "";
             camera.following = false;
         } else if (m.op === "denied") {
             if (m.id) released(m.id);

@@ -106,7 +106,10 @@ def desktop(binary, check, mode, endpoint=None):
             XCURSOR_SIZE="24",
             SPACES_KWIN="1",
             SPACES_CANDIDATE="1"
-            if check or studio or endpoint or os.environ.get("XDG_CURRENT_DESKTOP") == "Spaces"
+            if check
+            or studio
+            or endpoint
+            or os.environ.get("XDG_CURRENT_DESKTOP") == "Spaces"
             else "0",
             SPACES_STUDIO="1" if studio else "0",
             GTK_A11Y="none",
@@ -206,6 +209,8 @@ def desktop(binary, check, mode, endpoint=None):
             env["SPACES_OPEN_STUDIO_VIEW"] = "pair" if pair else "desktop"
             if endpoint:
                 env["SPACES_CORE_SEAT"] = endpoint.name
+                if mode == "--open-studio-client":
+                    env["SPACES_SINGLE_STUDIO"] = "1"
             env["SPACES_REDUCED_MOTION"] = (
                 "1" if os.getenv("SPACES_REDUCED_MOTION") == "1" else "0"
             )
@@ -267,45 +272,73 @@ def desktop(binary, check, mode, endpoint=None):
         )
 
 
-def shared(binary, check, mode):
+def studio_process(stack, module, *args, check=False):
+    proc = child(
+        stack,
+        [sys.executable, "-B", "-m", "session.kwin.openstudio." + module, *args],
+        {k: os.environ[k] for k in ("PATH", "LANG") if k in os.environ},
+        cwd=BASE.parents[1],
+        stdin=sp.PIPE if check else sp.DEVNULL,
+        stdout=sp.PIPE,
+    )
+    if select.select([proc.stdout], [], [], 15)[0]:
+        greeting = proc.stdout.readline().split()
+        if greeting and greeting[0] == b"ready":
+            return proc, greeting[1:]
+    raise RuntimeError("Ithos study failed to start")
+
+
+def shared(binary, check, mode, single=None):
     with ExitStack() as stack:
         if not check:
             server = recovery.listener(stack, os.environ["XDG_RUNTIME_DIR"])
-            print("Exit both desktops with scripts/spaces-kwin --stop", flush=True)
+            print("Exit the study with scripts/spaces-kwin --stop", flush=True)
         root = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="ithos-")))
         role = "check" if check else "viewer" if mode.endswith("-viewer") else "editor"
-        host = child(
-            stack,
-            [
-                sys.executable,
-                "-B",
-                "-m",
-                "session.kwin.openstudio.local_core",
-                root,
-                role,
-            ],
-            {k: os.environ[k] for k in ("PATH", "LANG") if k in os.environ},
-            cwd=BASE.parents[1],
-            stdin=sp.PIPE if check else sp.DEVNULL,
-            stdout=sp.PIPE,
-        )
-        if (
-            not select.select([host.stdout], [], [], 15)[0]
-            or host.stdout.readline() != b"ready\n"
-        ):
-            raise RuntimeError("Ithos host failed to start")
+        seats = ("iris", "leo")
+        host, bridges = None, {}
+        if single or mode.endswith("-network"):
+            if single:
+                address, port, profile, seat = single
+                seats = (seat,)
+                profiles = [profile]
+            else:
+                trial = root / "trial"
+                host, (bound,) = studio_process(
+                    stack, "network_study", trial, role, check=check
+                )
+                address, port = "127.0.0.1", bound.decode()
+                profiles = [trial / "first", trial / "second"]
+            for seat, profile in zip(seats, profiles, strict=True):
+                control = bool(check and seat == "leo")
+                bridges[seat], _ = studio_process(
+                    stack,
+                    "network_client",
+                    root / seat,
+                    address,
+                    port,
+                    profile,
+                    "check" if control else "run",
+                    check=control,
+                )
+        else:
+            host, _ = studio_process(stack, "local_core", root, role, check=check)
         clients = [
             stack.enter_context(
                 desktop(binary, Path(check) / seat if check else "", mode, root / seat)
             )
-            for seat in ("iris", "leo")
+            for seat in seats
         ]
         if check:
             from openstudio.check_core import exercise_core
 
-            exercise_core(Path(check), host, *clients)
+            exercise_core(Path(check), host, *clients, remote=bridges.get("leo"))
             return
         while all(d.shell.poll() is None and d.kwin.poll() is None for d in clients):
+            if any(p.poll() is not None for p in bridges.values()) or (
+                host and host.poll() is not None
+            ):
+                raise RuntimeError("Ithos study stopped unexpectedly")
             if select.select([server], [], [], 0.25)[0] and recovery.requested(server):
                 break
 
@@ -315,6 +348,8 @@ def main(binary, check, mode):
         "--open-studio-core",
         "--open-studio-core-viewer",
         "--check-open-studio-core",
+        "--open-studio-network",
+        "--check-open-studio-network",
     ):
         return shared(binary, check, mode)
     studio = mode in ("--studio", "--check-opaque")
@@ -422,12 +457,22 @@ if __name__ == "__main__":
 
     signal.signal(signal.SIGTERM, terminate)
     args = sys.argv[2:]
+    if args and args[0] == "--open-studio-client":
+        if (
+            len(args) != 5
+            or args[4] not in ("iris", "leo")
+            or not Path(args[3]).is_absolute()
+        ):
+            sys.exit("Use --open-studio-client HOST PORT ABSOLUTE_PROFILE iris|leo")
+        shared(sys.argv[1], "", args[0], args[1:])
+        sys.exit(0)
     if len(args) == 1 and args[0] in (
         "--studio",
         "--open-studio",
         "--open-studio-pair",
         "--open-studio-core",
         "--open-studio-core-viewer",
+        "--open-studio-network",
     ):
         main(sys.argv[1], "", args[0])
         sys.exit(0)
@@ -439,6 +484,7 @@ if __name__ == "__main__":
             "--check-open-studio",
             "--check-open-studio-desktop",
             "--check-open-studio-core",
+            "--check-open-studio-network",
             "--check-arlo-panel",
             "--check-dock",
             "--check-corner",

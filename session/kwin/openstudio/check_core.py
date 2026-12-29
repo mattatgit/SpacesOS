@@ -16,7 +16,10 @@ class Desktop:
     def __init__(self, guest):
         self.d = guest
         self.seat = guest.env["SPACES_CORE_SEAT"]
-        assert guest.env["SPACES_CHECK"] == "--check-open-studio-core"
+        assert guest.env["SPACES_CHECK"] in (
+            "--check-open-studio-core",
+            "--check-open-studio-network",
+        )
         assert Path(guest.outer["XDG_RUNTIME_DIR"]) == guest.root / "outer"
         self.click = guest.click
         self.key = virtual_keyboard(
@@ -132,19 +135,19 @@ class Desktop:
         )
 
 
-def exercise_core(out, host, first, second):
+def exercise_core(out, host, first, second, *, remote=None):
     a, b = Desktop(first), Desktop(second)
     assert (
         first.root != second.root
         and first.outer["WAYLAND_DISPLAY"] != second.outer["WAYLAND_DISPLAY"]
     )
 
-    def action(name):
-        host.stdin.write(name.encode() + b"\n")
-        host.stdin.flush()
+    def action(name, target=host):
+        target.stdin.write(name.encode() + b"\n")
+        target.stdin.flush()
         assert (
-            select.select([host.stdout], [], [], 5)[0]
-            and host.stdout.readline() == b"ok\n"
+            select.select([target.stdout], [], [], 8)[0]
+            and target.stdout.readline() == b"ok\n"
         )
 
     def shot(name):
@@ -156,7 +159,14 @@ def exercise_core(out, host, first, second):
     with ExitStack() as stack:
         left, right = a.ready(), b.ready()
         assert (left["role"], right["role"]) == ("owner", "editor")
-        assert left["peerName"] == "Leo" and right["peerName"] == "Iris"
+        assert left["identity"] == right["peerIdentity"] != right["identity"]
+        assert right["identity"] == left["peerIdentity"]
+        if remote:
+            assert left["name"] == right["name"] == "Sam"
+            assert left["peerName"] != right["peerName"]
+            print("PASS equal display names, distinct authenticated people", flush=True)
+        else:
+            assert left["peerName"] == "Leo" and right["peerName"] == "Iris"
         assert left["presence"] != right["presence"]
         if first.env.get("SPACES_RECORD_UI"):
             for d in (a, b):
@@ -179,20 +189,13 @@ def exercise_core(out, host, first, second):
             wait(lambda: not a.shell()["sidebar"])
             a.press(365, 243)
             a.until(lambda s: s["camera"]["x"] < 1600 and s["camera"]["scale"] == 1)
-            a.drag(640, 388, 146, 70)
-            moved = b.until(lambda s: s["objects"]["wave"]["x"] > 1500)["objects"][
-                "wave"
-            ]
-            assert a.state()["objects"]["wave"] == moved
-            assert b.state()["camera"] == right["camera"]
-            shot("folds")
-            print(
-                "PASS two native desktops, independent sidebar, Framed 02 and Folds commit",
-                flush=True,
-            )
             b.press(713, 488)
             b.until(lambda s: s["focus"] == "sleeve-title")
             b.key("Ctrl+a")
+            # Both people work at once. Keep Folds in flight until the sleeve
+            # edit arrives, then release the print independently.
+            a.drag(640, 388, 146, 70, False)
+            b.until(lambda s: s["holds"].get("wave", {}).get("x", 0) > 1500)
             for letter in "drift":
                 b.key(letter, 0.05, 0.045)
             b.until(lambda s: s["draft"] == "drift")
@@ -215,6 +218,18 @@ def exercise_core(out, host, first, second):
                 lambda s: s["design"]["title"] == "drift" and s["design"]["tone"] == 1
             )
             assert edit["camera"]["x"] < 1600 and edit["design"] == b.state()["design"]
+            assert "wave" in edit["holds"]
+            a.click.state(0)
+            moved = b.until(lambda s: s["objects"]["wave"]["x"] > 1500)["objects"][
+                "wave"
+            ]
+            assert a.state()["objects"]["wave"] == moved
+            assert b.state()["camera"] == right["camera"]
+            shot("folds")
+            print(
+                "PASS two native desktops, independent sidebar, Framed 02 and Folds commit",
+                flush=True,
+            )
             print(
                 "PASS private keyboard focus, draft and preview, published title and tone at different cameras",
                 flush=True,
@@ -284,7 +299,7 @@ def exercise_core(out, host, first, second):
             assert moving["following"]
             old = b.state()["presence"]
             shot("following")
-            action("drop")
+            action("drop", remote or host)
             try:
                 lost = a.until(
                     lambda v: not v["holds"] and not v["following"] and not v["peer"]
@@ -295,8 +310,19 @@ def exercise_core(out, host, first, second):
             finally:
                 b.click.state(0)
             shot("disconnected")
-            action("resume")
+            if remote:
+                b.switch(True)
+                assert b.shell()["personal"] and not b.state()["ready"]
+                a.centre()
+                a.press(490, 581)
+                back = a.until(lambda s: s["design"]["tone"] == 2)
+                b.switch(False)
+                assert not b.state()["ready"]
+            action("resume", remote or host)
             rejoined = b.ready()
+            assert rejoined["identity"] == right["identity"]
+            assert rejoined["peerIdentity"] == left["identity"]
+            assert rejoined["design"] == back["design"]
             assert rejoined["presence"] != old and not rejoined["holds"]
             assert rejoined["objects"] == lost["objects"] and not a.state()["following"]
             shot("connected")
@@ -305,27 +331,28 @@ def exercise_core(out, host, first, second):
                 flush=True,
             )
 
-            # Pause only this test's disposable Quickshell. The KWin selection
-            # channel, both authenticated clients and the service stay alive.
-            portrait(a, True)
-            before = a.state()
-            first.shell.send_signal(signal.SIGSTOP)
-            try:
-                time.sleep(9)
-                assert not b.state()["peer"]
-                b.press(490, 581)
-                b.until(lambda s: s["design"]["tone"] == 2)
-            finally:
-                first.shell.send_signal(signal.SIGCONT)
-            back = a.ready()
-            assert back["presence"] == before["presence"]
-            assert not back["following"] and not back["holds"] and not back["drag"]
-            assert back["design"] == b.state()["design"]
-            b.until(lambda s: s["peer"])
-            print(
-                "PASS paused publisher resumes on the live pipe with fresh work and Follow off",
-                flush=True,
-            )
+            if not remote:
+                # Pause only this test's disposable Quickshell. The KWin selection
+                # channel, both authenticated clients and the service stay alive.
+                portrait(a, True)
+                before = a.state()
+                first.shell.send_signal(signal.SIGSTOP)
+                try:
+                    time.sleep(9)
+                    assert not b.state()["peer"]
+                    b.press(490, 581)
+                    b.until(lambda s: s["design"]["tone"] == 2)
+                finally:
+                    first.shell.send_signal(signal.SIGCONT)
+                back = a.ready()
+                assert back["presence"] == before["presence"]
+                assert not back["following"] and not back["holds"] and not back["drag"]
+                assert back["design"] == b.state()["design"]
+                b.until(lambda s: s["peer"])
+                print(
+                    "PASS paused publisher resumes on the live pipe with fresh work and Follow off",
+                    flush=True,
+                )
 
             # Kill the authority too. Its SQLite store must be the only source of truth.
             old = a.state()["presence"]
@@ -401,6 +428,17 @@ def exercise_core(out, host, first, second):
                 "PASS re-invited Viewer can navigate but cannot edit, pick up or recolour",
                 flush=True,
             )
+            if remote:
+                action("revoke")
+                b.until(lambda s: s["reason"] == "device_revoked" and not s["objects"])
+                a.until(lambda s: s["ready"] and not s["peer"])
+                b.switch(True)
+                b.switch(False)
+                b.until(lambda s: s["reason"] == "device_revoked" and not s["ready"])
+                print(
+                    "PASS revoked device refused, other desktop still active",
+                    flush=True,
+                )
         except Exception:
             shot("failed")
             for d in (a, b):
