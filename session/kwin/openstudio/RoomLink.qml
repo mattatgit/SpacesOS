@@ -15,6 +15,7 @@ Scope {
     property string presenceId: seat
     property string peerId: ""
     property string peerName: ""
+    readonly property bool canPublish: ready || (core && joined && reason === "idle")
     readonly property bool canEdit: ready && (!core || role === "editor" || role === "owner")
     property var objects: ({})
     property var keys: []
@@ -31,12 +32,12 @@ Scope {
     signal disconnected()
 
     function send(op, payload={}) {
-        if (!ready || !socket.connected || (!canEdit && op !== "view")) return;
+        if (!socket.connected || !(op === "view" ? canPublish : canEdit)) return;
         socket.write(JSON.stringify(Object.assign({space:"ithos", op},payload))+"\n");
         socket.flush();
     }
     function publish() {
-        if (!ready) return;
+        if (!canPublish) return;
         dirty = false;
         send("view", {x:camera.cx, y:camera.cy, scale:camera.zoom, pointer});
     }
@@ -51,6 +52,8 @@ Scope {
     function suspend(why = "offline") {
         ready = false;
         reason = why;
+        // Idle clears the board too. Allow only a view to request readmission.
+        if (why === "idle") dirty = true;
         peer = null;
         peerId = peerName = role = "";
         held = "";
@@ -126,7 +129,7 @@ Scope {
         function onZoomChanged() { room.dirty = true; }
     }
     Timer {
-        interval: 24; running: room.ready && room.dirty
+        interval: 24; running: room.canPublish && room.dirty
         onTriggered: room.publish()
     }
     Timer {

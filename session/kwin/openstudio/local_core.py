@@ -93,15 +93,20 @@ class Study:
 
     async def connect(self, seat):
         link = self.links[seat]
+        if link.reason == "device_revoked":
+            return
         with ExitStack() as passed:
             fds = [passed.enter_context(end).fileno() for end in self.channels.pop()]
             # The approved probe performs a fresh domain-checked device proof.
             proc = await launch(
                 self.generation, "probe", fds, *map(str, fds), self.devices[seat]
             )
-        if json.loads(await asyncio.wait_for(proc.stdout.readline(), 5)) != {
-            "ready": True
-        }:
+        admission = json.loads(await asyncio.wait_for(proc.stdout.readline(), 5))
+        if admission.get("error") == "device_denied":
+            link.clear("device_revoked")
+            await stop(proc)
+            return
+        if admission != {"ready": True}:
             raise RuntimeError("Device not admitted")
         self.clients[seat] = proc
         link.client = Client(proc.stdout, proc.stdin, link.event)

@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from collections import OrderedDict
 from contextlib import suppress
 
 # No account, membership or navigation commands cross the canvas boundary.
@@ -15,6 +16,12 @@ FIELDS = {
     "title": ("value", "revision"),
     "tone": ("value",),
 }
+
+
+# Only one hold per connection. A newer sample supersedes an unsent one of
+# the same kind. Explicit actions always get their own position in the FIFO.
+SAMPLES = ("view", "move", "ping")
+MAX_PENDING = 32
 
 
 class Client:
@@ -68,7 +75,10 @@ class DesktopLink:
         self.active = False
         self.joined = False
         self.role = ""
+        self.reason = ""
         self.turn = asyncio.Lock()
+        self.outbox = OrderedDict()
+        self.sender = None
 
     def deliver(self, **frame):
         if self.screen and not self.screen.is_closing():
@@ -79,40 +89,93 @@ class DesktopLink:
                     json.dumps(dict(frame, space="ithos")).encode() + b"\n"
                 )
 
-    def clear(self, reason):
+    def clear(self, reason, *, leaving=False):
         self.joined = False
         self.role = ""
-        self.deliver(op="away", reason=reason)
+        # A revoked fixture key cannot become usable on transport recovery.
+        if self.reason != "device_revoked":
+            self.reason = reason
+        if leaving:
+            # Stop local input immediately. Only already accepted actions may
+            # finish, on this connection, before the device sends Home.
+            for op in SAMPLES:
+                self.outbox.pop(op, None)
+        else:
+            self.outbox.clear()
+        self.deliver(op="away", reason=self.reason)
 
     def event(self, event):
         if event["op"] == "away":
             self.clear(event["reason"])
         elif self.active and self.screen:
             if event["op"] == "snapshot":
+                self.reason = ""
                 self.joined = True
                 self.deliver(**event, role=self.role)
             elif self.joined:
                 self.deliver(**event)
 
-    async def select(self):
-        # Serialize visibility changes with admission and the last in-flight edit.
-        # Never replay a draft, a drag or a delayed commit on a new stream.
+    def enqueue(self, op, args):
+        if op in ("begin", "commit", "cancel"):
+            # A release carries its final coordinates. Never apply a delayed
+            # pose (or renew its lease) to a subsequent hold.
+            self.outbox.pop("move", None)
+            self.outbox.pop("ping", None)
+        key = op if op in SAMPLES else object()
+        self.outbox[key] = (op, args)
+        if not self.sender or self.sender.done():
+            self.sender = asyncio.create_task(self.send_pending())
+
+    async def send_pending(self):
+        async with self.turn:
+            client = self.client
+            while self.outbox and client and client is self.client:
+                _, (op, args) = self.outbox.popitem(last=False)
+                try:
+                    receipt = await client.call(op, **args)
+                except ConnectionError:
+                    if client is self.client:
+                        self.clear("offline")
+                    return
+                if client is not self.client or not self.joined:
+                    continue
+                if receipt.get("error") == "editor_required":
+                    self.deliver(op="denied", id=args.get("id"), reason="View only")
+                elif "error" in receipt:
+                    self.clear(receipt["error"])
+
+    async def select(self, *, resume=False):
+        if not self.active or not self.screen:
+            self.clear("home", leaving=True)
+            if self.sender:
+                await self.sender
         async with self.turn:
             if not self.active or not self.screen:
-                self.clear("home")
                 if self.client:
                     await self.client.call("home")
                 return
-            if not self.client:
+            if resume and self.reason != "idle":
+                return
+            client, screen, reason = self.client, self.screen, self.reason
+            if not client or reason == "device_revoked":
                 self.clear("offline")
                 return
-            status = await self.client.call("status")
+            status = await client.call("status")
+            # Home, an authoritative away event or a new connection can
+            # supersede this admission while the status reply is in flight.
+            if (
+                not self.active
+                or screen is not self.screen
+                or client is not self.client
+                or reason != self.reason
+            ):
+                return
             member = status.get("result", {}).get("membership")
             if not member:
                 self.clear("membership_ended")
                 return
             self.role = member["role"]
-            if "error" in await self.client.call("enter"):
+            if "error" in await client.call("enter") and self.reason == reason:
                 self.clear("membership_ended")
 
     async def visibility(self, reader, writer):
@@ -143,23 +206,24 @@ class DesktopLink:
             while line := await reader.readline():
                 frame = json.loads(line)
                 op = frame.get("op")
-                if frame.get("space") != "ithos" or op not in FIELDS or not self.joined:
+                if frame.get("space") != "ithos" or op not in FIELDS:
+                    continue
+                if not self.active or not self.client:
                     continue
                 args = {k: frame[k] for k in FIELDS[op]}
-                async with self.turn:
-                    if not (self.active and self.joined and self.client):
-                        continue
-                    try:
-                        receipt = await self.client.call(op, **args)
-                    except ConnectionError:
-                        self.clear("offline")
-                        continue
-                    if receipt.get("error") == "editor_required":
-                        self.deliver(
-                            op="denied", id=frame.get("id"), reason="View only"
-                        )
-                    elif "error" in receipt:
-                        self.clear(receipt["error"])
+                if not self.joined and op == "view" and self.reason == "idle":
+                    # Wake only on a live publication. The snapshot will cause
+                    # the canvas to publish its current camera and pointer.
+                    with suppress(ConnectionError):
+                        await self.select(resume=True)
+                    continue
+                if not self.joined:
+                    continue
+                self.enqueue(op, args)
+                # Backpressure for bursts of explicit commands. Pointer motion
+                # alone never fills the queue or blocks reading a release.
+                if len(self.outbox) >= MAX_PENDING:
+                    await self.sender
         except (ConnectionError, ValueError, KeyError):
             pass
         finally:

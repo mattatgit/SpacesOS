@@ -305,6 +305,28 @@ def exercise_core(out, host, first, second):
                 flush=True,
             )
 
+            # Pause only this test's disposable Quickshell. The KWin selection
+            # channel, both authenticated clients and the service stay alive.
+            portrait(a, True)
+            before = a.state()
+            first.shell.send_signal(signal.SIGSTOP)
+            try:
+                time.sleep(9)
+                assert not b.state()["peer"]
+                b.press(490, 581)
+                b.until(lambda s: s["design"]["tone"] == 2)
+            finally:
+                first.shell.send_signal(signal.SIGCONT)
+            back = a.ready()
+            assert back["presence"] == before["presence"]
+            assert not back["following"] and not back["holds"] and not back["drag"]
+            assert back["design"] == b.state()["design"]
+            b.until(lambda s: s["peer"])
+            print(
+                "PASS paused publisher resumes on the live pipe with fresh work and Follow off",
+                flush=True,
+            )
+
             # Kill the authority too. Its SQLite store must be the only source of truth.
             old = a.state()["presence"]
             a.drag(421, 263, -110, 89, False)
