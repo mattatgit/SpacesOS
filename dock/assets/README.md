@@ -1,16 +1,17 @@
 # Dock artwork
 
-The images in this directory are approved for the public SpacesOS prototype. The Tools 02 masters include optical placement in their transparent canvas.
+The images in this directory are approved for the public SpacesOS prototype. Keep the complete transparent canvas of each Icons 08 master. It sets the optical size and position within the existing dock slot.
 
 | Asset | Figma node or source |
 | --- | --- |
 | `bot.png` | `4299:127429`, used by dock layer `4299:127377` |
-| `spaces.png` | `4299:127359` |
-| `people.png` | `4299:127437` |
+| `spaces.png` | Icons 08 · Instrument, with terracotta Mars and metal rings (#113) |
+| `people.png` | Icons 08 · Astronaut at rest with the gold visor down (#113) |
 | `tools.png` | `4299:127436`, used by dock layer `4299:127381` |
-| `files.png` | `4299:127361` |
+| `files.png` | Icons 08 · Paper with a blue rocket drawing (#113) |
 | `settings.png` | `4299:127435`, used by dock layer `4299:127383` |
-| `bin-full.png`, `manager/apps.png`, `notes.png`, `wormhole.png` | Approved Tools 02 full Bin, Apps grid, notebook and plane (#100) |
+| `manager/apps.png`, `notes.png`, `wormhole.png` | Icons 08 · Forms, notebook and paper plane (#113) |
+| `bin-full.png` | Tools 02 · Full Bin (#100) |
 | `bin-empty.png` | `4299:127364` |
 | `divider.svg`, `divider-compact.svg` | `4299:127378`, `4299:127406` |
 | `space-1.png` through `space-6.png` | Thumbnail source layers in Space variants under `2515:8503` |

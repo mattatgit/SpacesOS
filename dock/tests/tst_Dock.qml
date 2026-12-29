@@ -456,7 +456,9 @@ Item {
             launches.finish(first);
             verify(launches.pending("sample"));
             state.toolsOpen = false;
-            tryCompare(view, "toolsMix", 0);
+            // A fuzzy comparison can pass on the last nonzero frame, while
+            // the indicator is still presented and its pulse is still running.
+            tryVerify(() => view.toolsMix === 0);
             verify(!indicator.moving && launches.pending("sample"));
             state.navigation.restore("ithos");
             verify(!launches.pending("sample"));
@@ -673,6 +675,31 @@ Item {
             verify(!state.setProfile(63));
             verify(!state.setProfile(81));
             compare(state.profile, profile.height);
+        }
+
+        function test_staticMainArtwork_data() {
+            return test_profiles_data();
+        }
+
+        function test_staticMainArtwork(profile) {
+            state.continuousDock = true;
+            state.setProfile(profile.height);
+            const dock = findChild(view, "mainDock");
+            for (const id of ["spaces", "people", "files"]) {
+                const button = findChild(dock, id);
+                const art = findChild(button, id + "-artwork");
+                tryCompare(art, "status", Image.Ready);
+                verify(art.source.toString().endsWith("assets/" + id + ".png"));
+                verify(art.visible && !button.motion);
+                compare(art.width, dock.profile.icons[button.index][2]);
+                compare(art.height, art.width);
+                mouseMove(button, button.width / 2, button.height / 2);
+                tryCompare(art, "scale", 0.96);
+                verify(findChild(dock, "tooltip-" + id) !== null);
+                mouseMove(view, 8, 8);
+                tryCompare(art, "scale", 1);
+                tryVerify(() => findChild(dock, "tooltip-" + id) === null);
+            }
         }
 
         function test_mainDockHover_data() {
