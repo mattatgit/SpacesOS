@@ -27,7 +27,7 @@ For a single desktop, run `scripts/spaces-kwin`. The [KWin guide](session/kwin/R
 ## Other ways to test
 
 - **Linux without a desktop** — Run the [Core network and service tests](core/openstudio/NETWORK.md#reproduce-the-checks) with Python 3.11+ and `cryptography` 40+. These checks use local processes.
-- **ARM Linux** — The graphical packages currently target x86-64. The [ARM virtual machine plan](core/openstudio/TWO-MACHINE.md) tracks the work needed for a second machine.
+- **ARM64 Linux** — The nested preview also has experimental `aarch64-linux` packages. Follow the [Linux guest build checks](core/openstudio/TWO-MACHINE.md#packaging-decision-for-architecture--design) before trying graphics. Rendering on an Apple Silicon Mac’s Linux VM still needs verification.
 - **Separate computers** — The [private network trial](session/kwin/openstudio/NETWORK.md#install--one-desktop-per-participant) requires manually verified devices and a private route. The local demo does not invite remote participants.
 
 ## Explore the desktop
