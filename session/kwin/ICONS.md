@@ -13,13 +13,15 @@ This candidate combines #63 at `61d0ea1` with #64 at `8814068` and the rendered 
 
 ## Timing and source
 
-[Motion checkpoint](https://github.com/mattatgit/SpacesOS/tree/83098076d69799d863d15c5cab29c1c9adbbfd9f/design/motion/build) · [importer](../../scripts/import-motion.py) · [source data](../../dock/MotionAssets.js) · [KWin overrides](../../dock/MainDock.qml) · [shared player](../../dock/MotionIcon.qml)
+[Motion 08 exports and sources](https://github.com/mattatgit/SpacesOS/blob/1e39151aaf81526fabebb02ff9b545442b53545a/design/motion/build/Materials-08.md) · [importer](../../scripts/import-motion.py) · [source data](../../dock/MotionAssets.js) · [KWin overrides](../../dock/MainDock.qml) · [shared player](../../dock/MotionIcon.qml)
+
+Arlo 04 uses 08c. Tools 04 and Settings 02 use 08b. Each sheet, rest image and map comes from the same export. Arlo plays 44 steps using 30 poses.
 
 All three source maps retain 60 ms of hover intent. The review uses 150 ms for a fresh entry. Leaving cancels the timer. Clicking never waits. Reversals use the remaining distance without a second dwell. The player uses linear time because the poses already contain the easing.
 
 | Artwork | Entry | Full return | Hold |
 | --- | --- | --- | --- |
-| Arlo 04 | 30 fps, one pink pulse | 55 fps from the displayed pose | Orange, pose 17 |
+| Arlo 04 | 30 fps, one light exchange | 55 fps from the displayed pose | Amber, pose 17 |
 | Tools 04 | 400 ms | 19/60 s | Half-roll, pose 24 |
 | Settings 02 | 250 ms instead of 170 | 200 ms instead of 130 | Both switches move together to pose 10 |
 

@@ -9,14 +9,18 @@ import subprocess
 from zipfile import ZipFile
 
 DOCK = Path(__file__).resolve().parents[1] / "dock"
-REVISION = "83098076d69799d863d15c5cab29c1c9adbbfd9f"
+REVISION = "1e39151aaf81526fabebb02ff9b545442b53545a"
 ICONS = {"arlo": "arlo-04", "tools": "tools-04", "settings": "settings-02"}
+EXPORTS = {
+    "arlo-04": "materials-08c",
+    "tools-04": "materials-08b",
+    "settings-02": "materials-08b",
+}
 
 
 def read(rev, icon, filename):
-    return subprocess.check_output(
-        ["git", "show", f"{rev}:design/motion/build/{icon}/{filename}"], cwd=DOCK
-    )
+    path = f"design/motion/build/{EXPORTS[icon]}/{icon}/{filename}"
+    return subprocess.check_output(["git", "show", f"{rev}:{path}"], cwd=DOCK)
 
 
 def verify_png(png, width, height):
