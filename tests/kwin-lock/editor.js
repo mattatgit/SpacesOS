@@ -15,7 +15,7 @@ buffer.place_cursor(buffer.get_iter_at_offset(1));
 const prefix = ARGV[0];
 // The automatic-lock study keeps the very same editor and caret across
 // both cycles. Save only state and pass/fail, never buffer contents.
-const automatic = prefix.startsWith("primary-edit-");
+const automatic = prefix.startsWith("primary-edit-") || prefix === "primary-displays";
 let edits = 0;
 if (automatic) {
     const report = () => GLib.file_set_contents(prefix + ".focus",

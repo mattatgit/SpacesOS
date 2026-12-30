@@ -28,6 +28,7 @@ kde // {
     done
   '';
   corners = import ./corners { inherit pkgs; };
+  displays = import ./displays { inherit pkgs locker; };
   kscreenlocker = locker;
   shadows = import ./shadows { inherit pkgs; };
   saver = import ./saver { inherit pkgs locker; };

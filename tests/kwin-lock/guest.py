@@ -43,7 +43,7 @@ if not mode.startswith("primary-"):
 
 
 class Guest(login.Session):
-    allowed = staticmethod(lambda name: name.startswith("Virtual-"))
+    allowed = staticmethod(lambda name: name == "Virtual-1")
 
     def integrate(self):
         pass  # No desktop agents or activation environment on the test bus.
@@ -161,10 +161,89 @@ def automatic_edits(s):
     assert s.health() == s.env["SPACES_KWIN_HOME"]
 
 
+def connected(s):
+    data = login.run([os.environ["SPACES_KWIN_OUTPUTS"], "-j"], s.env)
+    return sorted(o["name"] for o in json.loads(data)["outputs"] if o["connected"])
+
+
+def displays(s):
+    from check_windows import query
+
+    v = SimpleNamespace(s=s, wait=wait)
+    home = s.health()
+    shell = s.shell.pid
+    editor = s.start(["gjs", editor_script, mode])
+    focus = Path(f"{mode}.focus")
+    wait(lambda: focus.exists() and focus.read_text() == "yes", 12)
+
+    def focused():
+        return query(
+            v,
+            f"const w = workspace.activeWindow; return w?.pid === {editor.pid} ? [w.internalId, w.output.name] : null;",
+        )
+
+    def panel():
+        return [(o["name"], o["scale"]) for o in login.outputs(s.env)]
+
+    original = focused()
+    assert original and original[1] == "Virtual-1"
+    assert panel() == [("Virtual-1", 1.5)]
+    mark("ready")
+    for step in ("connect", "substitute", "disconnect", "again"):
+        if step == "substitute":
+            # An external-only request must not make it a trusted panel.
+            wait(lambda: Path("substitute").exists(), 20)
+            login.run(
+                [
+                    os.environ["SPACES_KWIN_OUTPUTS"],
+                    "output.Virtual-2.enable",
+                    "output.Virtual-2.scale.1.25",
+                    "output.Virtual-1.disable",
+                ],
+                s.env,
+            )
+        wait(lambda: guard.locked(s.bus), 35)
+        assert rescue.request("--repair") == "blocked"
+        wait(lambda: greeter(s.kwin.pid), 12)
+        print("LOCK", step, panel(), s.shell_call("surfaces"), flush=True)
+        mark(step + "-locked")
+        wait(lambda: not guard.locked(s.bus), 50)
+        wait(lambda: not greeter(s.kwin.pid), 8)
+        assert s.health() == home and s.shell.pid == shell and editor.poll() is None
+        print(
+            "UNLOCK",
+            step,
+            panel(),
+            s.shell_call("surfaces"),
+            focused() == original,
+            flush=True,
+        )
+        assert panel() == [("Virtual-1", 1.5)]
+        assert connected(s) == (
+            ["Virtual-1", "Virtual-2"]
+            if step in ("connect", "substitute")
+            else ["Virtual-1"]
+        )
+        wait(lambda: s.shell_call("status") == "ready" and focused() == original, 10)
+        mark(step + "-unlocked")
+    wait(lambda: Path("finish").exists(), 15)
+
+
 def exercise(s):
     wait(lambda: s.ready, 55)
     home = s.health()
     assert not guard.locked(s.bus)
+    if mode == "primary-displays":
+        return displays(s)
+    if mode == "primary-attached":
+        assert connected(s) == ["Virtual-1", "Virtual-2"]
+        assert [(o["name"], o["scale"]) for o in login.outputs(s.env)] == [
+            ("Virtual-1", 1.5)
+        ]
+        assert s.shell_call("status") == "ready"
+        mark("verified")
+        wait(lambda: Path("finish-attached").exists(), 15)
+        return
     if mode.startswith("primary-edit-"):
         return automatic_edits(s)
     if mode == "primary-resume":

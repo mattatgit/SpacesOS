@@ -1,5 +1,6 @@
 # Run inside an isolated NixOS VM. No host user, display, PAM service or bus.
-{ spaces, resume ? false, firstEdit ? null, manual ? false }:
+{ spaces, resume ? false, firstEdit ? null, manual ? false, monitors ? false }:
+assert !monitors || (!manual && !resume && firstEdit == null);
 assert !manual || (!resume && firstEdit == null);
 assert firstEdit == null || (!resume && builtins.elem firstEdit [ "drift-off" "off" ]);
 let
@@ -9,6 +10,19 @@ let
   compositorPkgs = import (builtins.fetchTree lock.nodes.nixpkgs.locked) { inherit system; };
   kde = compositorPkgs.kdePackages;
   loginKwin = import ../../session/kwin/locker.nix { pkgs = compositorPkgs; };
+  # Only this VM's build treats the first virtio connector as internal.
+  virtualDisplays = plugin: plugin.overrideAttrs (_: {
+    postPatch = ''
+      substituteInPlace displays.cpp \
+        --replace-fail 'output->isInternal()' 'output->name() == QStringLiteral("Virtual-1")' \
+        --replace-fail 'output->renderLoop()->inhibit();' 'output->renderLoop()->inhibit();
+            qWarning() << "TEST quarantined";
+            connect(output->renderLoop(), &RenderLoop::frameRequested, this, [] {
+                qCritical() << "TEST untrusted frame";
+            });'
+    '';
+  });
+  displays = virtualDisplays loginKwin.displays;
   # Virtio has no internal connector. Model the VM panel and enable the
   # same diagnostics as the headless checks in two VM-only plugin builds.
   # Keep the packaged KWin, locker, timing and DRM input path.
@@ -29,6 +43,7 @@ let
     src = spaces;
     player = spaces.inputs.moyo.packages.${system}.default;
     loginKwin = loginKwin // {
+      inherit displays;
       saver = virtualPanel loginKwin.saver;
       capture = virtualPanel loginKwin.capture;
     };
@@ -36,9 +51,19 @@ let
   stock = import ../../session/package.nix {
     inherit pkgs;
     src = spaces;
-    loginKwin = kde // { inherit (loginKwin) capture shadows corners; };
+    loginKwin = kde // {
+      inherit (loginKwin) capture shadows corners;
+      displays = virtualDisplays (import ../../session/kwin/displays {
+        pkgs = compositorPkgs; locker = kde.kscreenlocker;
+      });
+    };
   };
-  fixed = spaces.packages.${system}.kwin-login;
+  fixed = import ../../session/package.nix {
+    inherit pkgs;
+    src = spaces;
+    player = spaces.inputs.moyo.packages.${system}.default;
+    loginKwin = loginKwin // { inherit displays; };
+  };
   # Keep the exact production paths and Python dependencies of the login check.
   driver = login: pkgs.runCommand "spaces-auth-driver" {} ''
     substitute ${login}/libexec/check-kwin-login "$out" \
@@ -57,7 +82,11 @@ let
         dbus-run-session --config-file=${../../session/kwin/bus.conf} -- "$2" "$3" ${./editor.js} >"$3.log" 2>&1
       touch "$3.done"
     }
-    ${if firstEdit != null then ''
+    ${if monitors then ''
+      exercise ${trial} ${driver trial} primary-displays
+      while ! test -e start-attached; do sleep 0.1; done
+      exercise ${trial} ${driver trial} primary-attached
+    '' else if firstEdit != null then ''
       exercise ${trial} ${driver trial} primary-edit-${firstEdit}
     '' else if resume then ''
       exercise ${trial} ${driver trial} primary-resume
@@ -80,7 +109,9 @@ in pkgs.testers.runNixOSTest {
       memorySize = 5120;
       cores = 4;
       # Use a panel with integral logical dimensions at 150%.
-      qemu.options = [ "-vga virtio" ] ++ pkgs.lib.optionals (manual || resume || firstEdit != null) [
+      qemu.options = if monitors then [
+        "-vga none" "-device virtio-vga,id=panel,max_outputs=2,xres=1440,yres=900"
+      ] else [ "-vga virtio" ] ++ pkgs.lib.optionals (manual || resume || firstEdit != null) [
         "-global virtio-vga.xres=1920" "-global virtio-vga.yres=1200"
       ];
     };
@@ -98,7 +129,7 @@ in pkgs.testers.runNixOSTest {
       fi
     '';
   };
-  testScript = if firstEdit != null then
+  testScript = if monitors then builtins.readFile ./test_displays.py else if firstEdit != null then
     builtins.replaceStrings [ "@sequence@" ] [ firstEdit ] (builtins.readFile ./test_edit.py)
   else builtins.readFile (if resume then ./test_resume.py else ./test.py);
 }
