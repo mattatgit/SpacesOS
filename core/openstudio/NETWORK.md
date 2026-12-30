@@ -51,6 +51,8 @@ The suite checks distinct cameras, a shared move and sleeve commit, all three ro
 
 ## Install · later Linux guest on a Mac trial
 
+For the proposed Framework and Apple Silicon setup, see the [two-machine plan](TWO-MACHINE.md) for ARM packaging, UTM graphics, routing and the desktop walkthrough.
+
 1. **Prepare two disposable Linux environments.** Use the same reviewed revision and dependencies on each, including a Linux guest on the Mac. Use a private route where the guest can initiate TCP to the Linux host. Choose a free unprivileged port and the host's specific private IP. Both clocks must be current. Use an already permitted private test network. The listener needs no public endpoint, discovery, port forwarding or system service.
 2. **Make the guest key locally.** Create a private temporary working directory on each side. On the guest run `python3 -B -m core.openstudio.trial device "$scratch/remote"`. Transfer only the public `remote/device-id` to the host. Compare its full value with the one printed on the guest over a trusted separate channel.
 3. **Provision the host.** Run `python3 -B -m core.openstudio.trial init "$scratch/trial" --second-key "$scratch/guest-device-id"` on the host. Use a fresh output directory. Return only `trial/second/identity.pem` and `trial/second/host.pem` to `remote/` on the guest. Verify `openssl x509 -in "$scratch/remote/host.pem" -noout -sha256 -fingerprint` against the host's printed fingerprint (ignore case and colons). The guest private key stays on the guest. Certificates expire after two days. The trial issuer's signing key is never saved.
