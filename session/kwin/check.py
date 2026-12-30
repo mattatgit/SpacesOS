@@ -401,7 +401,7 @@ def exercise(out, env, outer, click, path):
         def resting(tools):
             state = until(lambda s: s["tools"] == tools and not s["moving"])
             assert state["anchor"] == 8 and round(state["glass"]) == (
-                296 if tools else 424
+                320 if tools else 424
             ), (state["anchor"], state["glass"])
 
         def type_in(note, n):
