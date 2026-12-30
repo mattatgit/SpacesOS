@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+set -euo pipefail
+repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+mode=${1:-nested}
+if (( $# )); then shift; fi
+case "$mode:$*" in
+    nested:|nested:--disposable|nested:--candidate|login:) ;;
+    *) echo 'Usage: spaces-session {nested [--disposable|--candidate]|login}' >&2; exit 2 ;;
+esac
+if [[ ${SPACES_DOCK_DEVSHELL:-} != 1 ]]; then
+    exec nix --extra-experimental-features 'nix-command flakes' develop "path:$repo" --command "$repo/scripts/spaces-session" "$mode" "$@"
+fi
+if [[ $mode == nested && -z ${SPACES_REDUCED_MOTION+x} && ${XDG_CURRENT_DESKTOP:-} == *GNOME* ]] &&
+        [[ $(gsettings get org.gnome.desktop.interface enable-animations 2>/dev/null || true) == false ]]; then
+    export SPACES_REDUCED_MOTION=1
+fi
+if [[ $mode == nested && $# == 0 && ${XDG_CURRENT_DESKTOP:-} == Spaces ]]; then
+    set -- --candidate
+fi
+unset SPACES_CANDIDATE
+if [[ $mode == nested && ${1:-} == --disposable && ${XDG_CURRENT_DESKTOP:-} == Spaces ]]; then
+    export SPACES_CANDIDATE=1
+fi
+# Match GNOME's logical size. Both labwc and Qt apply the output scale.
+export XCURSOR_THEME="${XCURSOR_THEME:-Adwaita}" XCURSOR_SIZE="${XCURSOR_SIZE:-24}"
+if [[ -n ${SPACES_CURSOR_PATH:-} ]]; then
+    export XCURSOR_PATH="$SPACES_CURSOR_PATH:${XCURSOR_PATH:-$HOME/.icons:/run/current-system/sw/share/icons}"
+fi
+# Both entry points run the same shell and session configuration.
+style=${SPACES_FRAME_STYLE:-}
+if [[ -z $style ]] && [[ $(gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null || true) == "'prefer-dark'" ]]; then
+    style=dark
+fi
+[[ $style == dark ]] || style=light
+export XDG_DATA_DIRS="$SPACES_FRAME_THEMES/$style:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+export SPACES_SESSION_QML="$repo/dock/session.qml" SPACES_SESSION_MODE="$mode"
+export NIXOS_OZONE_WL=1 XDG_CURRENT_DESKTOP=Spaces XDG_SESSION_DESKTOP=Spaces
+export XDG_SESSION_TYPE=wayland QT_QPA_PLATFORM=wayland GDK_BACKEND=wayland
+export PATH="$repo/scripts:$PATH"
+if [[ $mode == nested ]]; then
+    unset SPACES_LOGIN_RUNTIME
+    exec python3 -B "$repo/session/nested.py" "$@"
+fi
+unset DISPLAY WAYLAND_DISPLAY WLR_BACKENDS SWAYSOCK I3SOCK XDG_ACTIVATION_TOKEN DESKTOP_STARTUP_ID SPACES_NESTED
+config="$repo/session/rc.xml"
+if [[ -f ${XDG_CONFIG_HOME:-$HOME/.config}/SpacesOS/trackpad-tapping && -r ${SPACES_TAPPING_CONFIG:-} ]]; then
+    config=$SPACES_TAPPING_CONFIG
+fi
+exec labwc -C "$repo/session" -c "$config" -S spaces-shell-client

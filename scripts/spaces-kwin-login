@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd "$(dirname -- "$0")/.." && pwd)
+export PATH="$root/scripts:$PATH"
+exec python3 -B "$root/session/kwin/login.py" "$@"

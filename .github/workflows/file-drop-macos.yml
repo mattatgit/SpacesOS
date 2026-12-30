@@ -1,0 +1,35 @@
+name: Wormhole macOS
+on:
+  push:
+    branches: [codex/file-drop-pairing]
+    paths: ['file-drop/**', '.github/workflows/file-drop-macos.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Wormhole
+        run: bash 'file-drop/Build Wormhole.command'
+      - name: Launch app and check the HTTPS listener
+        working-directory: file-drop/app
+        run: |
+          app='build/macos/Build/Products/Release/Wormhole.app'
+          open "$app"
+          for attempt in {1..30}; do
+            status=$(curl --noproxy '*' --insecure --silent --max-time 2 --output /dev/null --write-out '%{http_code}' https://127.0.0.1:53318/file-drop/v1/status || true)
+            if [[ "$status" == 410 ]]; then exit 0; fi
+            sleep 1
+          done
+          echo 'The unpaired app did not answer its local HTTPS status request.'
+          exit 1
+      - name: Package Wormhole
+        working-directory: file-drop/app
+        run: ditto -c -k --keepParent 'build/macos/Build/Products/Release/Wormhole.app' "$RUNNER_TEMP/Wormhole-macOS.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Wormhole-macOS
+          path: ${{ runner.temp }}/Wormhole-macOS.zip

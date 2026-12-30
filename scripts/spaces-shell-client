@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -eu
+if [[ ${SPACES_SESSION_MODE:-} == nested ]]; then
+    dbus-update-activation-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP
+    exec quickshell --path "${SPACES_SESSION_QML:?Start with spaces-session}"
+fi
+# GDM supplies the PAM-unlocked keyring and the user's bus. Activated services
+# (portals and graphical apps) must receive this login's display.
+dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE
+children=()
+cleanup() { if (( ${#children[@]} )); then kill "${children[@]}" 2>/dev/null || true; fi; }
+trap cleanup EXIT
+outputs=${XDG_CONFIG_HOME:-$HOME/.config}/SpacesOS/outputs
+if [[ -r $outputs ]]; then
+    kanshi -c "$outputs" & children+=("$!")
+fi
+mako & children+=("$!")
+"${SPACES_POLKIT_AGENT:?Missing authentication agent}" & children+=("$!")
+quickshell --path "${SPACES_SESSION_QML:?Start with spaces-session}" & shell_pid=$!
+children+=("$shell_pid")
+mode=serve
+while true; do
+    python3 -B "$(dirname -- "${BASH_SOURCE[0]}")/../session/lock/control.py" "$mode" &
+    watcher=$!
+    children+=("$watcher")
+    result=0
+    wait -n -p exited "$watcher" "$shell_pid" || result=$?
+    [[ ${exited:-} == "$watcher" ]] || break
+    unset 'children[-1]'
+    # Recover under a compositor lock. If even that fails, end labwc -S.
+    if [[ $result == 78 || ( $mode == recover && $result == 1 ) ]]; then exit 1; fi
+    mode=recover
+done

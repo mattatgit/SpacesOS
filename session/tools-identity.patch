@@ -1,0 +1,106 @@
+--- a/src/foreign-toplevel/wlr-foreign.c
++++ b/src/foreign-toplevel/wlr-foreign.c
+@@ -1,12 +1,50 @@
+ // SPDX-License-Identifier: GPL-2.0-only
++#define _POSIX_C_SOURCE 200809L
+ #include "foreign-toplevel/wlr-foreign.h"
+ #include <assert.h>
++#include <stdio.h>
++#include <string.h>
++#include <unistd.h>
++#include "workspaces.h"
+ #include <wlr/types/wlr_foreign_toplevel_management_v1.h>
+ #include "common/macros.h"
+ #include "labwc.h"
+ #include "output.h"
+ #include "view.h"
+ 
++/* Only Home may activate a personal client via the dock. */
++static bool
++personal_app(struct view *view)
++{
++	return !strcmp(view->app_id, "chatgpt") || !strncmp(view->app_id, "chatgpt (", 9);
++}
++
++static bool
++in_home(struct view *view)
++{
++	return view->workspace && !strcmp(view->workspace->name, "Home");
++}
++
++/* KWin supplies no app ID. The launcher compares the Wayland peer PID
++ * with its own runner's child, independently of title and focus. */
++static pid_t
++studio_peer(struct view *view)
++{
++	if (*view->app_id || view->type != LAB_XDG_SHELL_VIEW) {
++		return -1;
++	}
++	pid_t pid = view->impl->get_pid(view);
++	char path[64], target[512];
++	snprintf(path, sizeof(path), "/proc/%d/exe", (int)pid);
++	ssize_t n = readlink(path, target, sizeof(target) - 1);
++	if (n < 0 || n == sizeof(target) - 1) {
++		return -1;
++	}
++	target[n] = '\0';
++	const char *base = strrchr(target, '/');
++	return base && !strcmp(base, "/.kwin_wayland-wrapped") ? pid : -1;
++}
++
+ /* wlr signals */
+ static void
+ handle_request_minimize(struct wl_listener *listener, void *data)
+@@ -46,6 +84,11 @@
+ 	struct wlr_foreign_toplevel *wlr_toplevel =
+ 		wl_container_of(listener, wlr_toplevel, on.request_activate);
+ 
++	struct view *view = wlr_toplevel->view;
++	if ((personal_app(view) || studio_peer(view) > 0)
++			&& (!in_home(view) || view->workspace != view->server->workspaces.current)) {
++		return;
++	}
+ 	/* In a multi-seat world we would select seat based on event->seat here. */
+ 	desktop_focus_view(wlr_toplevel->view, /*raise*/ true);
+ }
+@@ -93,8 +136,19 @@
+ 		wl_container_of(listener, wlr_toplevel, on_view.new_app_id);
+ 	assert(wlr_toplevel->handle);
+ 
+-	wlr_foreign_toplevel_handle_v1_set_app_id(wlr_toplevel->handle,
+-		wlr_toplevel->view->app_id);
++	struct view *view = wlr_toplevel->view;
++	char id[64];
++	const char *published = view->app_id;
++	pid_t pid = studio_peer(view);
++	if (pid > 0) {
++		snprintf(id, sizeof(id), "org.spacesos.StudioPeer.%d", (int)pid);
++		published = id;
++	} else if (!strncmp(published, "org.spacesos.StudioPeer.", 24)) {
++		published = "";
++	} else if (personal_app(view) && !in_home(view)) {
++		published = "org.spacesos.ChatElsewhere";
++	}
++	wlr_foreign_toplevel_handle_v1_set_app_id(wlr_toplevel->handle, published);
+ }
+ 
+ static void
+--- a/src/view.c
++++ b/src/view.c
+@@ -1,4 +1,5 @@
+ // SPDX-License-Identifier: GPL-2.0-only
++#include <string.h>
+ #include "view.h"
+ #include <assert.h>
+ #include <strings.h>
+@@ -1586,6 +1587,10 @@
+ 	assert(workspace);
+ 	if (view->workspace != workspace) {
+ 		view->workspace = workspace;
++		if (view->app_id && (!strcmp(view->app_id, "chatgpt")
++				|| !strncmp(view->app_id, "chatgpt (", 9))) {
++			wl_signal_emit_mutable(&view->events.new_app_id, NULL);
++		}
+ 		wlr_scene_node_reparent(&view->scene_tree->node,
+ 			workspace->view_trees[view->layer]);
+ 	}

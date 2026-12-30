@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/../.."
+export NIX_CONFIG="${NIX_CONFIG:-}
+experimental-features = nix-command flakes"
+folder=$(mktemp -d "${TMPDIR:-/tmp}/spaces-blur.XXXXXXXX")
+echo "Local captures and measurements in $folder"
+lab=path:./experiments/blur
+pkg=$(nix build --no-link --print-out-paths .#arlo-test)
+baseline=$(nix build --no-link --print-out-paths --impure --expr '
+  let root = builtins.getFlake (toString ./.);
+  in (import ./session/compositor.nix { pkgs = root.inputs.nixpkgs.legacyPackages.x86_64-linux; }).out')
+for backend in baseline scene kwin; do
+    case "$backend" in
+        baseline) bin="$baseline/bin/labwc" ;;
+        scene) bin="$(nix build --no-link --print-out-paths "$lab#scene^out")/bin/labwc" ;;
+        kwin) bin="$(nix build --no-link --print-out-paths "$lab#kwin^out")/bin/kwin_wayland" ;;
+    esac
+    echo "Testing $backend"
+    nix shell --inputs-from . nixpkgs#sway nixpkgs#wayland-utils nixpkgs#wlr-randr \
+        nixpkgs#quickshell nixpkgs#grim nixpkgs#glib nixpkgs#dbus nixpkgs#python3 "$lab#kscreen" \
+        --command dbus-run-session -- python3 -B experiments/blur/compare.py \
+        "$backend" "$bin" "$pkg" "$folder" 2>"$folder/$backend.log"
+done

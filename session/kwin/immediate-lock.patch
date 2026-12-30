@@ -1,0 +1,12 @@
+KScreenLocker 6.8.4: a second immediate request can send SIGUSR1 before
+the new greeter reaches main(). Only signal a greeter that actually needs
+to switch modes. Keep the end of grace time and delayed lock escalation.
+
+--- a/ksldapp.cpp
++++ b/ksldapp.cpp
+@@ -325,3 +325,4 @@
+         endGraceTime();
+-        if (establishLock == EstablishLock::Immediate) {
++        if (establishLock == EstablishLock::Immediate
++            && !m_lockProcess->arguments().contains(QStringLiteral("--immediateLock"))) {
+             // signal the greeter to switch to immediateLock mode

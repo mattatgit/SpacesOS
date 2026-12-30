@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- A generic ruled page for Home notes, drawn here for the trial. -->
+  <path fill="#26394c" opacity=".14" d="M11 11a6 6 0 0 1 6-6h23l13 13v38a6 6 0 0 1-6 6H17a6 6 0 0 1-6-6Z"/>
+  <path fill="#fff" stroke="#bcc6cf" d="M11.5 9A5.5 5.5 0 0 1 17 3.5h22.5l13 13V54a5.5 5.5 0 0 1-5.5 5.5H17a5.5 5.5 0 0 1-5.5-5.5Z"/>
+  <path fill="#dbe2ea" d="M39 4v9a4 4 0 0 0 4 4h9Z"/>
+  <path stroke="#46566a" stroke-width="3" stroke-linecap="round" d="M20 19h12"/>
+  <path stroke="#98a7b7" stroke-width="2" stroke-linecap="round" d="M20 27h24M20 34h24M20 41h24M20 48h14"/>
+</svg>

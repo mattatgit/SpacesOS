@@ -1,23 +1,37 @@
-# Spaces OS
+# SpacesOS
 
-Spaces OS is an experimental desktop for NixOS, organised around the different places you work and the people you work with.
+SpacesOS is an experimental desktop for NixOS, built around the places you work and the people you work with. Each **Space** has its own windows. In a shared Space, two people can work on the same canvas while looking at different parts of it.
 
-A **Space** is a workspace with its own windows. Open Notes in **Home**, switch to a project Space and open Notes there too. Each window stays in the Space where you opened it. Switch back to Home and your first note is where you left it.
+## Try multiplayer on one computer
 
-The longer-term goal is to let people work together in a Space, with control over what other people, apps and AI assistants can see and do there.
+The [Open Studio preview](session/kwin/openstudio/NETWORK.md) runs two desktops in windows inside your current session. Each has its own Home, pointer and view of a shared print studio called **Ithos**. Both connect to a temporary service on your computer. The preview uses sample data and leaves your login settings alone.
 
-## The desktop today
+You’ll need **x86-64 Linux**, Git, Nix with flakes available, and a graphical Wayland session with working EGL. From a terminal in that session, run
 
-The native Wayland desktop uses Quickshell and Qt Quick. You can switch Spaces from the dock, launch installed apps and adjust system settings from the menu bar.
+```sh
+git clone --single-branch https://github.com/mattatgit/SpacesOS.git
+cd SpacesOS
+scripts/spaces-kwin --open-studio-network
+```
 
-- [Files](https://github.com/mattatgit/SpacesOS/blob/fcf0194aa9739c5cbc5e93c4dba7ee8d74f65f91/docs/files.md) brings recent files and favourites into the sidebar. Expand it to a full window and keep your selection and scroll position.
-- [Arlo](https://github.com/mattatgit/SpacesOS/blob/fcf0194aa9739c5cbc5e93c4dba7ee8d74f65f91/docs/arlo.md) is a local assistant you can open from the dock. In Home, try “Add Firefox to Tools” or “Undo Tools”.
-- [My Devices](https://github.com/mattatgit/SpacesOS/blob/fcf0194aa9739c5cbc5e93c4dba7ee8d74f65f91/docs/messaging.md) uses an encrypted Matrix chat to send text, images and documents between your own devices.
+The first launch downloads or builds the desktop dependencies. Keep the terminal open.
 
-## Explore the prototype
+1. On one desktop, choose **All** and pick up the pink **Folds** print.
+2. Switch to the other window, edit the sleeve title and press Return. Place the print on the first desktop. Both changes should appear for both people.
+3. Click the other person’s portrait in **All** to visit them once. Pan away again. Each person keeps their own view.
 
-Spaces OS is in active development. The `main` branch contains the original design and architecture documents. The [working desktop](https://github.com/mattatgit/SpacesOS/tree/fcf0194aa9739c5cbc5e93c4dba7ee8d74f65f91) is available on development branches.
+Choose **Exit both desktops** or close either window to discard the session. To stop a stuck preview, run `scripts/spaces-kwin --stop` in a second terminal from the same checkout.
 
-Start with the [KWin preview](https://github.com/mattatgit/SpacesOS/blob/fcf0194aa9739c5cbc5e93c4dba7ee8d74f65f91/session/kwin/README.md) to run Spaces OS in a window inside an existing Wayland session. It uses sample apps and a simulated Arlo, and leaves your login settings unchanged.
+For a single desktop, run `scripts/spaces-kwin`. The [KWin guide](session/kwin/README.md) covers the available previews. Use sample content only. The nested desktop is a development environment and provides no security isolation.
 
-The [desktop guide](https://github.com/mattatgit/SpacesOS/blob/fcf0194aa9739c5cbc5e93c4dba7ee8d74f65f91/docs/desktop-shell.md) covers the GNOME launcher and standalone login. Follow the [open pull requests](https://github.com/mattatgit/SpacesOS/pulls) for ongoing work.
+## Other ways to test
+
+- **Linux without a desktop** — Run the [Core network and service tests](core/openstudio/NETWORK.md#reproduce-the-checks) with Python 3.11+ and `cryptography` 40+. These checks use local processes.
+- **ARM Linux** — The graphical packages currently target x86-64. The [ARM virtual machine plan](core/openstudio/TWO-MACHINE.md) tracks the work needed for a second machine.
+- **Separate computers** — The [private network trial](session/kwin/openstudio/NETWORK.md#install--one-desktop-per-participant) requires manually verified devices and a private route. The local demo does not invite remote participants.
+
+## Explore the desktop
+
+The native Wayland shell uses Quickshell and Qt Quick. [Files](docs/files.md) brings recent documents and favourites into the sidebar. [Arlo](docs/arlo.md) can adjust settings from the dock. The preview uses a simulated assistant. [My Devices](docs/messaging.md) uses an encrypted Matrix chat to share files and text between your own devices.
+
+When [reporting a problem](https://github.com/mattatgit/SpacesOS/issues), include the result of `git rev-parse --short HEAD`, the preview command, what you tried and what happened. Remove private information from any screenshots or logs.

@@ -1,0 +1,79 @@
+<?xml version="1.0"?>
+<labwc_config>
+  <theme>
+    <name>Spaces-2027</name>
+    <icon>Adwaita</icon>
+    <titlebar><layout>shade,max,close:</layout></titlebar>
+    <maximizedDecoration>titlebar</maximizedDecoration>
+    <font place="ActiveWindow"><name>Inter</name><size>10</size><weight>Normal</weight></font>
+    <font place="InactiveWindow"><name>Inter</name><size>10</size><weight>Normal</weight></font>
+  </theme>
+  <desktops>
+    <popupTime>0</popupTime>
+    <names><name>Home</name><name>Ithos Studio</name><name>Overview</name></names>
+  </desktops>
+  <keyboard>
+    <default />
+    <keybind key="W-Left"><action name="Execute" command="spaces-dock-step Left" /></keybind>
+    <keybind key="W-Right"><action name="Execute" command="spaces-dock-step Right" /></keybind>
+    <!-- Host recovery, independent of nested focus and the inner event loop. -->
+    <keybind key="W-S-r"><action name="Execute" command="spaces-materials --return" /></keybind>
+    <keybind key="W-F11"><action name="ToggleFullscreen" /></keybind>
+    <keybind key="Print"><action name="Execute" command="spaces-screenshot area" /></keybind>
+    <keybind key="S-Print"><action name="Execute" command="spaces-screenshot screen" /></keybind>
+    <keybind key="C-Print"><action name="Execute" command="spaces-screenshot pointer" /></keybind>
+    <keybind key="A-Print"><action name="Execute" command="spaces-screenshot window" /></keybind>
+    <keybind key="W-S-Escape"><action name="Exit" /></keybind>
+    <keybind key="W-Return"><action name="Execute" command="spaces-console" /></keybind>
+    <keybind key="W-l"><action name="Execute" command="spaces-control lock" /></keybind>
+    <keybind key="W-1"><action name="GoToDesktop" to="1" /></keybind>
+    <keybind key="W-2"><action name="GoToDesktop" to="2" /></keybind>
+    <keybind key="XF86AudioRaiseVolume"><action name="Execute" command="spaces-control volume-up" /></keybind>
+    <keybind key="XF86AudioLowerVolume"><action name="Execute" command="spaces-control volume-down" /></keybind>
+    <keybind key="XF86AudioMute"><action name="Execute" command="spaces-control mute" /></keybind>
+    <keybind key="XF86MonBrightnessUp"><action name="Execute" command="spaces-control brighter" /></keybind>
+    <keybind key="XF86MonBrightnessDown"><action name="Execute" command="spaces-control dimmer" /></keybind>
+  </keyboard>
+  <windowRules>
+    <!-- Ordinary clients originate in Home. Route delayed launches by identity. -->
+    <windowRule identifier="org.gnome.Console"><action name="SendToDesktop" to="1" follow="no" /></windowRule>
+    <windowRule identifier="org.gnome.Nautilus"><action name="SendToDesktop" to="1" follow="no" /></windowRule>
+    <windowRule identifier="org.spacesos.filedrop"><action name="SendToDesktop" to="1" follow="no" /></windowRule>
+    <windowRule identifier="org.centaur.Gtk4"><action name="SendToDesktop" to="1" follow="no" /></windowRule>
+    <!-- The generated Inkpad client hides its GTK titlebar. Keep normal
+         compositor controls for its document windows, including unnamed ones. -->
+    <windowRule identifier="org.centaur.App*" title="*Inkpad*" serverDecoration="yes" />
+    <windowRule identifier="chatgpt"><action name="SendToDesktop" to="1" follow="no" /></windowRule>
+    <windowRule identifier="chatgpt (*/Codex)"><action name="SendToDesktop" to="1" follow="no" /></windowRule>
+    <windowRule identifier="firefox"><action name="SendToDesktop" to="1" follow="no" /></windowRule>
+    <windowRule identifier="org.spacesos.Notes"><action name="SendToDesktop" to="1" follow="no" /></windowRule>
+  </windowRules>
+  <libinput>
+    <!-- Match the internal Framework clickpad by its full libinput name.
+         Keep acceleration, scroll method and direction at their existing values. -->
+    <device category="PIXA3854:00 093A:1343 Touchpad">
+      <clickMethod>clickfinger</clickMethod>
+      <tap>no</tap>
+      <tapAndDrag>no</tapAndDrag>
+      <disableWhileTyping>yes</disableWhileTyping>
+    </device>
+  </libinput>
+  <mouse>
+    <default />
+    <!-- Maximize is labwc's name for the centre frame slot. -->
+    <context name="Maximize">
+      <mousebind button="Left" action="Click"><action name="ToggleFullscreen" /></mousebind>
+      <mousebind button="Right" action="Click"><action name="None" /></mousebind>
+      <mousebind button="Middle" action="Click"><action name="None" /></mousebind>
+    </context>
+    <context name="Title">
+      <mousebind button="Left" action="DoubleClick"><action name="None" /></mousebind>
+    </context>
+    <!-- Desktop also matches Root. Replace all three default ShowMenu presses. -->
+    <context name="Desktop">
+      <mousebind button="Left" action="Press"><action name="Unfocus" /></mousebind>
+      <mousebind button="Right" action="Press"><action name="None" /></mousebind>
+      <mousebind button="Middle" action="Press"><action name="None" /></mousebind>
+    </context>
+  </mouse>
+</labwc_config>

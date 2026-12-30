@@ -1,0 +1,37 @@
+--- a/src/view-impl-common.c
++++ b/src/view-impl-common.c
+@@ -10,4 +10,14 @@
+ view_impl_map(struct view *view)
+ {
++	/* Raising a transient within the normal scene tree cannot put it
++	 * above an always-on-top parent. Match the parent's stacking layer
++	 * before presenting it, without changing workspace ownership. */
++	if (view->type == LAB_XDG_SHELL_VIEW) {
++		struct view *parent = view->impl->get_parent(view);
++		if (parent && parent->workspace == view->workspace
++				&& parent->layer == VIEW_LAYER_ALWAYS_ON_TOP) {
++			view_set_layer(view, parent->layer);
++		}
++	}
+ 	view_update_visibility(view);
+
+--- a/src/view.c
++++ b/src/view.c
+@@ -1548,4 +1548,18 @@
+ 	wlr_scene_node_reparent(&view->scene_tree->node,
+ 		view->workspace->view_trees[layer]);
++	/* Keep an existing transient above a parent being pinned or unpinned.
++	 * Children are enumerated back-to-front. Do not move other clients. */
++	if (view->type == LAB_XDG_SHELL_VIEW && view_get_root(view) == view) {
++		struct wl_array children;
++		struct view **child;
++		wl_array_init(&children);
++		view_append_children(view, &children);
++		wl_array_for_each(child, &children) {
++			if ((*child)->workspace == view->workspace) {
++				view_set_layer(*child, layer);
++			}
++		}
++		wl_array_release(&children);
++	}
+ }

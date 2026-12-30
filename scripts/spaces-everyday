@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+exec nix --extra-experimental-features 'nix-command flakes' shell --inputs-from . nixpkgs#python3 --command python3 -B session/everyday.py "$@"

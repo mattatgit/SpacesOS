@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export NIX_CONFIG="${NIX_CONFIG:-}
+experimental-features = nix-command flakes"
+if [[ $# == 1 && $1 == --stop ]]; then
+    if command -v python3 >/dev/null; then
+        exec python3 -B session/kwin/recovery.py
+    fi
+    exec nix shell --offline --inputs-from . nixpkgs#python3 --command python3 -B session/kwin/recovery.py
+fi
+lab=path:./experiments/blur
+kwin=$(nix build --no-link --print-out-paths "$lab#kwin^out")
+runner=$(nix build --no-link --print-out-paths path:.#kwin-runner)
+exec nix shell "$lab#kscreen" --command "$runner/bin/spaces-kwin" "$kwin/bin/kwin_wayland" "$@"

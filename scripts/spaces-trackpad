@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+directory=${XDG_CONFIG_HOME:-$HOME/.config}/SpacesOS
+flag=$directory/trackpad-tapping
+current=physical
+if [[ -f $flag ]]; then current=tapping; fi
+
+mode=${1:-status}
+if [[ $mode == choose ]]; then
+    physical=TRUE tapping=FALSE
+    if [[ $current == tapping ]]; then physical=FALSE tapping=TRUE; fi
+    mode=$(zenity --list --radiolist --title="Trackpad" --width=440 --height=290 \
+        --text="Press with one finger for left click or two for right click.\nChanges take effect at your next Spaces sign-in." \
+        --column=Select --column=Mode --column=Setting --hide-column=2 --print-column=2 \
+        "$physical" physical "Physical clicks only" \
+        "$tapping" tapping "Also allow tap-to-click and tap-drag") || exit 0
+fi
+
+case $mode in
+    status) ;;
+    physical) rm -f -- "$flag"; current=physical ;;
+    tapping) mkdir -p -- "$directory"; touch -- "$flag"; current=tapping ;;
+    *) echo "Usage: spaces-trackpad [status|physical|tapping|choose]" >&2; exit 2 ;;
+esac
+printf 'Next Spaces sign-in: %s\n' "$current"
