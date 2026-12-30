@@ -387,10 +387,11 @@ ShellRoot {
         WlrLayershell.namespace: "spaces-quick-settings"
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: sample ? WlrKeyboardFocus.None : WlrKeyboardFocus.Exclusive
-        readonly property bool sample: desktop.kwin && desktop.personal && desktop.library.editorOpen && desktop.library.role === "quick" && !desktop.quickOpen
+        readonly property bool displays: desktop.kwinLogin && desktop.displaysOpen && desktop.personal && desktop.oneOutput
+        readonly property bool sample: !displays && desktop.kwin && desktop.personal && desktop.library.editorOpen && desktop.library.role === "quick" && !desktop.quickOpen
         property Region quickGlass: Region { item: quickCard; radius: quickCard.item?.radius ?? 8 }
-        BackgroundEffect.blurRegion: desktop.materials?.live ? quickGlass : null
-        visible: layers.online && (sample || (desktop.quickOpen && desktop.controlsAvailable))
+        BackgroundEffect.blurRegion: !displays && desktop.materials?.live ? quickGlass : null
+        visible: layers.online && (displays || sample || (desktop.quickOpen && desktop.controlsAvailable))
         // A study must never intercept input destined for the editor.
         property Region previewMask: Region { width: 0; height: 0 }
         mask: sample ? previewMask : null
@@ -398,11 +399,17 @@ ShellRoot {
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.AllButtons
-            onClicked: desktop.quickOpen = false
+            onClicked: desktop.displaysOpen = desktop.quickOpen = false
+        }
+        Loader {
+            id: displayCard
+            anchors.centerIn: parent
+            active: quick.visible && quick.displays
+            sourceComponent: DisplayStatus { desktop: quick.owner }
         }
         Loader {
             id: quickCard
-            active: quick.visible
+            active: quick.visible && !quick.displays
             anchors.top: parent.top; anchors.topMargin: 64
             anchors.right: parent.right; anchors.rightMargin: 16
             sourceComponent: QuickSettings { desktop: quick.owner }

@@ -567,7 +567,10 @@ class Session:
         self.sleep = self.sleep_guard()
         self.integrate()
         self.shell = self.start(
-            ["quickshell", "-p", str(SHELL)], self.env | presentation(os.environ)
+            ["quickshell", "-p", str(SHELL)],
+            self.env
+            | presentation(os.environ)
+            | {"SPACES_KWIN_OUTPUTS": os.environ["SPACES_KWIN_OUTPUTS"]},
         )
         # On failure, remove scanout before dismantling the shell, policy
         # agent or sleep inhibitor. The earlier cleanup covers startup errors.

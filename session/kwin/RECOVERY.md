@@ -2,6 +2,25 @@
 
 **Physical trials paused.** After a stalled fallback locker on `4bddc1a`, a supervised check on #63 at `61d0ea1` passed console login, observed concealment, graphical unlock and return to the same session. Immediate typing, caret and desktop controls remain unverified on hardware. Do not deploy, repeat the console switch, test physical lock or sleep, or promote this candidate until Architecture reviews the result and Matt agrees with Install.
 
+## External display recovery (#125)
+
+**Review only, based on #124.** Connecting or removing a monitor in this candidate requests the native lock. Unlock on the laptop. Home, the menu bar, dock and existing windows should be available there with the cable still connected. The external display stays off. The Settings icon and Spaces → Settings both lead to **Displays**. Quick Settings → Display opens the same read-only card. Escape, Return, Done or a click outside dismisses it.
+
+On #124, KWin could enable two outputs and lock while the shell correctly withdrew all three layers. With two virtual DRM heads, the primary greeter crashed after password acceptance in two control runs. The locker stayed active. In a separate run with KScreenLocker’s built-in fallback, the password worker succeeded, KWin unlocked, and the editor accepted the next character. The shell still had no approved target. Disconnecting the extra output let the shell remap in an independent virtual-output probe. These observations do not establish the authentication sequence on hardware.
+
+### What protects the desktop
+
+- The login-only [KWin plugin](displays/displays.cpp) requires a unique internal desktop connector. It inhibits rendering on every other backend output, including disabled outputs, before the first compositor frame. A connected monitor can be absent from Qt's screen list. The card reads connection status from KScreen while open. It never applies settings or trusts monitor-supplied names.
+- Hotplug requests an immediate native lock independently of the existing Home script. After KWin finishes its current transaction, the plugin restores a single internal output at 150% if the layout is unsafe. It clears replication and verifies the enabled outputs, with at most two retries. A failed repair keeps the external render loop inhibited. An absent laptop panel cannot be replaced by the first available screen. Startup requires the plugin and an independently verified laptop-only layout before starting the shell.
+- The existing Qt guard still suppresses personal surfaces during an ambiguous layout and remaps on the verified panel. KWin migrates windows. If the remapped wallpaper took keyboard focus, the plugin asks KWin to return it to the same eligible window after native unlock. New application focus, closed or minimised windows, and a different desktop take precedence. No shell restart or manual unlock is involved.
+- F11 and the idle presentation retain their original binding to the approved panel and Home. A changed logical output can revoke them until the next login. Do not relax those checks for extended mode. The native lock remains independent.
+
+### Isolated evidence and limits
+
+Run the **monitors** VM and the ordinary lock VM in [LOGIN.md](LOGIN.md). Only the VM build treats its first virtual connector as internal. The test forces the second connector on, requests a 125% external-only layout, disconnects, reconnects, unplugs while locked, and starts a fresh login with both attached. It checks lock state, denied manual repair, password worker results, shell and editor identity, typed characters at the original caret, and the reported 150% laptop display. It compares the second head against QEMU's inactive image, observes frame requests on inhibited render loops and samples the laptop for editor pixels during confirmed lock until authentication. The independent virtual Qt test disables the plugin only in its test subclass so it still exercises an actual unapproved substitute and replacement screen.
+
+These checks cannot prove every physical scanout, hardware plane, firmware handover or failed modeset. Any exposed transition blocks deployment. No physical tests, installation, external approval, mirroring or closed-lid operation are part of this checkpoint. The next review covers a local searchable Displays card, external main with the open laptop second, per-display scale, arrangement, keyboard-accessible Keep and Revert, automatic rollback, and verified reconnect. Keep those changes separate from shared Space state.
+
 ## Isolated graphical unlock check
 
 Use the NixOS VM command in [LOGIN.md](LOGIN.md). Only the guest receives console switches and keyboard input. It runs the packaged supervisor, Home guard and shell on virtual DRM with a private bus, a virtual connector in place of the internal panel, and no sleep inhibitor or desktop agents. The VM creates a disposable account and password. It uses the KDE password service with no empty passwords. The test does not change the host or sign in to a text console.

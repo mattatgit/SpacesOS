@@ -169,6 +169,10 @@ def exercise() -> None:
     wait_stage("verified")
     time.sleep(1)
     photo("attached")
+    machine.succeed(f"touch {home}/show-attached")
+    wait_stage("status", 15)
+    photo("displays")
+    key("esc")
     machine.succeed(f"touch {home}/finish-attached")
     wait_stage("done", 15)
     machine.succeed(

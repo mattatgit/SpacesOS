@@ -17,6 +17,16 @@ import rescue
 assert Path("/etc/spaces-lock-test").read_text().strip() == "disposable guest"
 assert os.getuid() != 0 and Path.home() == Path("/home/locktest")
 mode, editor_script = sys.argv[1:]
+if mode == "primary-attached":
+    from check_downloads import instrument
+
+    instrument("""
+        function displays(): void { desktop.showDisplays(); }
+        function displayStatus(): string {
+            return JSON.stringify([displayCard.active, displayCard.item?.external,
+                                   displayCard.item?.scalePercent]);
+        }
+    """)
 if mode in ("primary-first", "primary-retry", "primary-reduced-retry"):
     settings = Path.home() / ".config/SpacesOS"
     settings.mkdir(parents=True, exist_ok=True)
@@ -242,6 +252,10 @@ def exercise(s):
         ]
         assert s.shell_call("status") == "ready"
         mark("verified")
+        wait(lambda: Path("show-attached").exists(), 15)
+        s.shell_call("displays")
+        wait(lambda: json.loads(s.shell_call("displayStatus")) == [True, 1, 150], 8)
+        mark("status")
         wait(lambda: Path("finish-attached").exists(), 15)
         return
     if mode.startswith("primary-edit-"):
