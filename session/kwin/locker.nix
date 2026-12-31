@@ -30,6 +30,7 @@ kde // {
   corners = import ./corners { inherit pkgs; };
   kscreenlocker = locker;
   shadows = import ./shadows { inherit pkgs; };
+  motion = player: import ./motion { inherit pkgs player; };
   saver = import ./saver { inherit pkgs locker; };
   capture = import ./capture { inherit pkgs; };
   kwin = pkgs.replaceDirectDependencies {

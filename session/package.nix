@@ -70,7 +70,7 @@ ENTRY
       --set SPACES_KWIN_BINARY "${loginKwin.kwin}/bin/kwin_wayland" \
       --set SPACES_KWIN_OUTPUTS "${loginKwin.libkscreen}/bin/kscreen-doctor" \
       --set SPACES_KWIN_CURSORS "${import ./kwin/cursors.nix { inherit pkgs; }}" \
-      --set SPACES_LOCK_QML "${pkgs.lib.makeSearchPath "lib/qt-6/qml" (with loginKwin; [ plasma-desktop plasma-workspace libplasma kdeclarative kirigami ksvg kscreenlocker kcmutils ki18n ])}" \
+      --set SPACES_LOCK_QML "${pkgs.lib.makeSearchPath "lib/qt-6/qml" (with loginKwin; [ plasma-desktop plasma-workspace libplasma kdeclarative kirigami ksvg kscreenlocker kcmutils ki18n ] ++ pkgs.lib.optional (player != null && loginKwin ? motion) (loginKwin.motion player))}" \
       --set SPACES_LOCK_PLUGINS "${pkgs.lib.optionalString (player != null) "${loginKwin.saver}/lib/qt-6/plugins:"}${loginKwin.shadows}/lib/qt-6/plugins:${loginKwin.capture}/lib/qt-6/plugins:${loginKwin.plasma-workspace}/lib/qt-6/plugins" \
       --set SPACES_LOCK_DATA "$out/share:${pkgs.lib.makeSearchPath "share" (with loginKwin; [ lockShell plasma-workspace breeze breeze-icons libplasma ])}" \
       --set SPACES_KWIN_GREETER "${loginKwin.kscreenlocker}/libexec/kscreenlocker_greet" \

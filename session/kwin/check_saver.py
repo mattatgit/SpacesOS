@@ -179,6 +179,14 @@ class Study:
         guard.lock(s.bus, s.kwin.pid)
         v.wait(lambda: guard.locked(s.bus) and not self.children(), 5)
         time.sleep(1.3)
+        from check_landscape import find_worker, measure
+
+        live = option == "range"
+        if live:
+            pid = v.wait(lambda: find_worker(s.kwin.pid), 5)
+            measure(pid)
+        else:
+            assert not find_worker(s.kwin.pid)
         v.capture("identity")
         v.press(80, 100)
         v.capture("password")
@@ -193,13 +201,28 @@ class Study:
         v.key("b")
         v.capture("fresh")
         self.check_card_frames(option)
-        if option == "range":
+        if live:
+            assert find_worker(s.kwin.pid) == pid
             v.key("Escape")
             for state in ("off", "on"):
                 login.run([os.environ["SPACES_KWIN_OUTPUTS"], "--dpms", state], s.env)
                 time.sleep(0.6)
                 assert guard.locked(s.bus) and not self.children()
+                if state == "off":
+                    assert not find_worker(s.kwin.pid)
+            active = v.wait(lambda: find_worker(s.kwin.pid), 4)
+            assert active != pid
             v.capture("after-blank")
+            os.kill(active, 9)
+            time.sleep(0.8)
+            assert not find_worker(s.kwin.pid)
+            v.key("a")
+            from check_lock_wake import observe, masks
+
+            observe(v, masks(1))
+            print(
+                "PASS renderer failure, still fallback and immediate input", flush=True
+            )
             print("PASS panel off and on with native lock retained", flush=True)
         assert guard.locked(s.bus) and not self.children()
         print(
@@ -225,9 +248,29 @@ class Study:
         def field(name):
             return crop(name, 1278, 1071, 324, 60)
 
-        fixed = crop("identity", 1260, 852, 360, 208)
-        assert all(crop(name, 1260, 852, 360, 208) == fixed for name in frames)
-        assert field("identity") == field("dismissed") != field("password")
+        if option == "range":
+            # The card samples the moving wallpaper. Compare the opaque
+            # portrait and actual glyphs, not translucent background pixels.
+            assert all(
+                crop(name, 1416, 928, 48, 48) == crop("identity", 1416, 928, 48, 48)
+                for name in frames
+            )
+            assert len({crop(name, 30, 805, 570, 300) for name in frames}) == len(
+                frames
+            )
+            for name in ("identity", "dismissed"):
+                assert (
+                    max(
+                        crop(name, 1458, 1097, 30, 9)[
+                            1 :: frames[name].get_n_channels()
+                        ]
+                    )
+                    > 125
+                )
+        else:
+            fixed = crop("identity", 1260, 852, 360, 208)
+            assert all(crop(name, 1260, 852, 360, 208) == fixed for name in frames)
+            assert field("identity") == field("dismissed") != field("password")
         assert crop("caps", 1370, 1170, 140, 43) != crop(
             "password", 1370, 1170, 140, 43
         )
@@ -293,7 +336,9 @@ class Study:
         assert self.command() == "range"
         assert path.stat().st_ino == saved.st_ino
         assert path.stat().st_mtime_ns == saved.st_mtime_ns
-        print("PASS saved Range, Preview, idle and Escape without reselection", flush=True)
+        print(
+            "PASS saved Range, Preview, idle and Escape without reselection", flush=True
+        )
 
     def controls(self):
         v = self.v
@@ -430,6 +475,9 @@ class Study:
             row = v.wait(self.mapped, 5)
             assert row[:4] == v.size + [True, True]
             args = Path(f"/proc/{row[-1]}/cmdline").read_bytes().split(b"\0")
+            if name == "range":
+                assert args[-3] == b"--seed" and 0 <= int(args[-2]) < 2**32
+                args = args[:-3] + [b""]
             assert args[1:-1] == [
                 b"--fullscreen",
                 b"--artwork",
@@ -677,6 +725,10 @@ class Study:
         assert self.command() == "off"
         if MODE.startswith("--lock-wake-"):
             return self.wake.exercise(MODE.removeprefix("--lock-wake-"))
+        if MODE == "--lock-range-sleep":
+            from check_landscape import sleep
+
+            return sleep(self, "range")
         if MODE == "--lock-intent":
             from check_lock_wake import intent
 

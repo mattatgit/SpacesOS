@@ -26,6 +26,8 @@
 #include <QPointer>
 #include <QProcess>
 #include <QSet>
+#include <QRandomGenerator>
+#include <QSaveFile>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QSocketNotifier>
@@ -58,6 +60,25 @@ class Saver final : public Plugin, public InputEventFilter {
     QPointer<Window> artwork;
     QList<std::pair<QPointer<Window>, qreal>> hidden;
     QProcess child;
+    quint32 seed = 2971;
+    qint64 origin = 0;
+
+    // No dependency from authentication to painting. Publish only bounded
+    // scene parameters, after the current compositor event has returned.
+    void publishScene() {
+        QTimer::singleShot(0, this, [this] {
+            QSaveFile scene(configDir + "/spaces-scene");
+            if (!scene.open(QIODevice::WriteOnly)) return;
+            if (configured && connected && study == "range"
+                && !binding.refusal(true) && !unlocked()
+                && !QSettings(configDir + "/spaces-appearance.ini", QSettings::IniFormat)
+                        .value("reducedMotion", false).toBool()) {
+                scene.write(study.toLatin1() + ' ' + QByteArray::number(seed)
+                            + ' ' + QByteArray::number(origin));
+            }
+            scene.commit();
+        });
+    }
     QTimer startup;
     QTimer health;
     QTimer scrollTail;
@@ -135,6 +156,7 @@ class Saver final : public Plugin, public InputEventFilter {
             return;
         }
         startup.stop();
+        if (study == "range") origin = now() / 1000000;
         artwork = w;
         visible = true;
         for (auto *win : workspace()->windows()) hideShell(win);
@@ -144,6 +166,7 @@ class Saver final : public Plugin, public InputEventFilter {
 
     void finish() {
         if (!playing) return;
+        if (unlocked()) origin = 0;
         playing = cancelling = false;
         startup.stop();
         health.stop();
@@ -186,6 +209,10 @@ class Saver final : public Plugin, public InputEventFilter {
         QSettings appearance(configDir + "/spaces-appearance.ini", QSettings::IniFormat);
         if (comparison == "hold" || appearance.value("reducedMotion", false).toBool())
             args << "--hold" << "4";
+        else if (study == "range") {
+            seed = QRandomGenerator::global()->generate();
+            args << "--seed" << QString::number(seed);
+        }
         if (comparison == "benchmark") args << "--benchmark" << "94";
         startup.start(6000);
         health.start(120);
@@ -193,6 +220,7 @@ class Saver final : public Plugin, public InputEventFilter {
     }
 
     void interrupt() {
+        publishScene();
         lastInterrupt = now();
         slide = {};
         pendingHold = Time(-1);
@@ -205,6 +233,7 @@ class Saver final : public Plugin, public InputEventFilter {
 
     void configure(const QJsonObject &cfg) {
         if (!binding.bind(cfg, "Ridgeline", [this] {
+            publishScene();
             lastInterrupt = now();
             stop();
         })) return;
@@ -262,8 +291,9 @@ class Saver final : public Plugin, public InputEventFilter {
 
     void select(const QString &value) {
         if (value != "range" && value != "pulse" && value != "drift" && value != "off") return;
-        if (study != value) stop();
+        if (study != value) { origin = 0; seed = 2971; stop(); }
         study = value;
+        publishScene();
         QSettings(configDir + "/spaces-study.ini", QSettings::IniFormat).setValue("study", study);
     }
 
@@ -305,6 +335,7 @@ public:
             if (n <= 0 || n >= sizeof(packet)) {
                 gate->setEnabled(false);
                 connected = false;
+                publishScene();
                 stop();
                 return;
             }

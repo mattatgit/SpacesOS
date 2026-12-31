@@ -38,6 +38,7 @@ SAVERS = (
     "--lock-wake-dark-key",
     "--lock-intent",
     "--lock-range",
+    "--lock-range-sleep",
     "--lock-drift",
     "--lock-pulse",
     "--lock-off",

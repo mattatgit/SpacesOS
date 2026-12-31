@@ -16,10 +16,18 @@ WallpaperItem {
     readonly property string study: selection.study
     readonly property bool landscape: ["range", "pulse", "drift"].includes(study)
     Image {
+        id: still
         anchors.fill: parent
         source: backdrop.landscape ? backdrop.study + ".png"
             : ["home", "ithos"].includes(backdrop.space) ? backdrop.space + ".png" : ""
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
+    }
+    Loader {
+        anchors.fill: parent
+        asynchronous: true
+        active: still.status === Image.Ready && backdrop.study === "range"
+            && GraphicsInfo.api !== GraphicsInfo.Software
+        source: "Motion.qml"
     }
 }
