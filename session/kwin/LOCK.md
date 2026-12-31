@@ -5,8 +5,8 @@ Review for [#70](https://github.com/mattatgit/SpacesOS/issues/70), based on `f2d
 ## What to expect
 
 - Pick a study in **Spaces → Settings → Screensaver**. After two minutes without input, Moyo alone covers Home. Wake input still belongs to the [existing player](RIDGELINE.md). At five minutes from the original input, KScreenLocker takes over. Manual lock and resume go directly to the protected screen.
-- Range II fades in over Home once, over 600 ms with a sinusoidal ease in and out. Preview and idle share the same path. Any lock immediately conceals the desktop, even during entry. Reduced motion goes straight to the still.
-- At handover from a moving Range the protected renderer continues the selected landscape without an entrance animation. A fresh manual lock uses seed 2971 and starts at the four-second [reference](../../moyo/docs/ridgeline/atmosphere/). A long stall in the unlocked player can still produce a difference in phase because the player caps time steps. Off keeps the Spaces image selected at login.
+- Range II or Drift fades in over Home once, over 600 ms with a sinusoidal ease in and out. Preview and idle share the same path. Any lock immediately conceals the desktop, even during entry. Reduced motion goes straight to the still.
+- At handover from either moving landscape the protected renderer continues the selected landscape without an entrance animation. A fresh manual lock uses seed 2971 for Range II or 32 for Drift and starts at the four-second [reference](../../moyo/docs/ridgeline/atmosphere/). A long stall in the unlocked player can still produce a difference in phase because the player caps time steps. Pulse retains its protected still. Off keeps the Spaces image selected at login.
 - Click or tap anywhere to reveal the editor, or type straight away. Return submits. Escape clears the entry and restores the portrait while staying locked. An incorrect password clears the field and moves the card once. The password editor makes an assertive accessibility announcement independently of the visual feedback. There is no visible error caption or red outline. The native delay blocks further edits until a fresh secret prompt. Caps Lock has a separate hint.
 - Reduce Motion holds the unlocked study at four seconds, removes the crossfade and suppresses the shake. A neutral field edge appears for 450 ms without moving the card. Reduced transparency makes the card opaque. The clock uses the shell's 12/24-hour setting. The battery appears only when an internal battery is reported.
 
@@ -29,14 +29,14 @@ set -eu
 umask 077
 login=$(nix build --no-link --print-out-paths .#kwin-login)
 checks=$(mktemp -d)
-for mode in lock-intent lock-range-fade lock-range-sleep lock-range lock-pulse lock-drift lock-off lock-reduced lock-missing \
+for mode in lock-intent lock-range-fade lock-drift-fade lock-range-sleep lock-drift-sleep lock-range lock-pulse lock-drift lock-off lock-reduced lock-missing \
             lock-wake-click lock-wake-key lock-wake-slide \
             lock-wake-dark-click lock-wake-dark-key \
             saver-power saver-activity saver-caret saver-failure saver-deadline
 do
     "$login/libexec/check-kwin-login" "--$mode" "$checks/$mode"
 done
-for mode in lock-range-sleep saver-lock saver-sleep
+for mode in lock-range-sleep lock-drift-sleep saver-lock saver-sleep
 do
     SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" "--$mode" "$checks/$mode-video"
 done
@@ -49,9 +49,9 @@ For the full automatic comparison run the following separately, with a new outpu
 python3 tests/kwin-lock/transition.py "$checks/range-auto/automatic.mkv" "$checks/lock-range-sleep-video/preview.mkv"
 ```
 
-The offline check uses FFmpeg and Pillow. At 30 fps it samples 45 frames either side of the clock. It counts missing lines, large shifts of the upper ridge and near-repeats outside the card. Compression and capture pacing limit these observations. Check the clips alongside the counts. The fade check exercises wake into Notes and a lock during partial opacity. The live card check blocks directory writes across panel off with a still-readable old grant. The automatic guest now manually relocks after its two exact edits and verifies the reset seed and clock before a second unlock.
+Repeat with `drift` in place of `range` for the other study. The offline check uses FFmpeg and Pillow. At 30 fps it samples 45 frames either side of the clock. It counts missing lines, large shifts of the upper ridge and near-repeats outside the card. Compression and capture pacing limit these observations. Check the clips alongside the counts. The fade check exercises wake into Notes and a lock during partial opacity. The live card check blocks directory writes across panel off with a still-readable old grant. The automatic guest now manually relocks after its two exact edits and verifies the reset seed and clock before a second unlock.
 
-The card checks use a 2880 × 1920 virtual panel at 150%. The live checks sample worker completions, CPU and resident memory, independently of final display presentation. They compare fixed pixels, reveal, Caps Lock and dismissal, then check that each fresh edit draws one mask. Range also cycles panel power while locked. The deadline check waits the full five minutes. Review the short recordings from the last unlocked landscape through the protected card.
+The card checks use a 2880 × 1920 virtual panel at 150%. The live checks sample worker completions, CPU and resident memory, independently of final display presentation. They compare fixed pixels, reveal, Caps Lock and dismissal, then check that each fresh edit draws one mask. Each live study cycles panel power while locked. The deadline check waits the full five minutes. Review the short recordings from the last unlocked landscape through the protected card.
 
 ### Revealing the field
 
@@ -83,6 +83,6 @@ nix build --no-link -L --impure --expr 'import ./tests/kwin-lock { firstEdit = "
 nix build --no-link -L --impure --expr 'import ./tests/kwin-lock { firstEdit = "off"; spaces = builtins.getFlake ("path:" + toString ./.); }'
 ```
 
-Manual lock covers direct password entry after Escape, rejection, typing during the confirmed worker delay, recovery, movement and settling of the rejection feedback, reduced motion, native fallback and a stock control. The resume test simulates sleep notifications. The Off test sends two distinct edits without a focus click on return from automatic lock.
+Manual lock covers direct password entry after Escape, rejection, typing during the confirmed worker delay, recovery, movement and settling of the rejection feedback, reduced motion, native fallback and a stock control. The resume test simulates sleep notifications. Repeat the two Range checks with `drift` to exercise the Drift worker. The Off test sends two distinct edits without a focus click on return from automatic lock.
 
 The original [virtual console test](RECOVERY.md) remains separate. Both the base and the new build authenticated but missed the subsequent editor change after a virtual terminal switch. This is a separate focus investigation. Keep that check open. Guest samples cannot establish physical scanout, battery reporting, touch input, panel power, lid wake or real-account behaviour.

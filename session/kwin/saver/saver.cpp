@@ -94,8 +94,11 @@ class Saver final : public Plugin, public InputEventFilter {
     QFutureWatcher<void> publishing;
     QTimer expiry, accelerate;
 
+    bool animatedStudy() const { return study == "range" || study == "drift"; }
+    quint32 defaultSeed() const { return study == "drift" ? 32 : 2971; }
+
     QByteArray sceneData() const {
-        return study.toLatin1() + ' ' + QByteArray::number(origin ? seed : 2971)
+        return study.toLatin1() + ' ' + QByteArray::number(origin ? seed : defaultSeed())
             + ' ' + QByteArray::number(origin);
     }
 
@@ -165,12 +168,12 @@ class Saver final : public Plugin, public InputEventFilter {
     void resetScene() {
         retire();
         origin = 0;
-        seed = 2971;
+        seed = defaultSeed();
         withdraw();
     }
 
     bool eligible() const {
-        return configured && connected && study == "range"
+        return configured && connected && animatedStudy()
             && Locker::self()->lockState() != Locker::Unlocked && !binding.refusal(true);
     }
 
@@ -281,7 +284,7 @@ class Saver final : public Plugin, public InputEventFilter {
             return;
         }
         startup.stop();
-        if (study == "range") origin = now() / 1000000;
+        if (animatedStudy()) origin = now() / 1000000;
         artwork = w;
         visible = true;
         opacity = moving ? 0 : 1;
@@ -339,7 +342,8 @@ class Saver final : public Plugin, public InputEventFilter {
         QStringList args = {"--fullscreen", "--artwork", "ridgeline", "--study", study, "--fps", "30"};
         QSettings appearance(configDir + "/spaces-appearance.ini", QSettings::IniFormat);
         const bool held = comparison == "hold" || appearance.value("reducedMotion", false).toBool();
-        moving = !held && comparison.isEmpty() && study == "range";
+        moving = !held && comparison.isEmpty() && animatedStudy();
+        seed = defaultSeed();
         if (held)
             args << "--hold" << "4";
         else if (study == "range") {

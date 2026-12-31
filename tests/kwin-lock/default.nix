@@ -1,8 +1,8 @@
 # Run inside an isolated NixOS VM. No host user, display, PAM service or bus.
 { spaces, resume ? false, firstEdit ? null, manual ? false, landscape ? null }:
-assert landscape == null || (manual && landscape == "range");
+assert landscape == null || (manual && builtins.elem landscape [ "range" "drift" ]);
 assert !manual || (!resume && firstEdit == null);
-assert firstEdit == null || (!resume && builtins.elem firstEdit [ "drift-off" "off" "range" ]);
+assert firstEdit == null || (!resume && builtins.elem firstEdit [ "drift-off" "off" "range" "drift" ]);
 let
   system = "x86_64-linux";
   pkgs = spaces.inputs.nixpkgs.legacyPackages.${system};

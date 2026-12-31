@@ -183,7 +183,7 @@ class Study:
         time.sleep(1.3)
         from check_landscape import find_worker, measure
 
-        live = option == "range"
+        live = option in ("range", "drift")
         if live:
             pid = v.wait(lambda: find_worker(s.kwin.pid), 5)
             measure(pid)
@@ -279,7 +279,7 @@ class Study:
         def field(name):
             return crop(name, 1278, 1071, 324, 60)
 
-        if option == "range":
+        if option in ("range", "drift"):
             # The card samples the moving wallpaper. Compare the opaque
             # portrait and actual glyphs, not translucent background pixels.
             assert all(
@@ -788,10 +788,10 @@ class Study:
             return automatic(self, MODE.split("-")[-2])
         if MODE.startswith("--lock-wake-"):
             return self.wake.exercise(MODE.removeprefix("--lock-wake-"))
-        if MODE == "--lock-range-sleep":
+        if MODE in ("--lock-range-sleep", "--lock-drift-sleep"):
             from check_landscape import sleep
 
-            return sleep(self, "range")
+            return sleep(self, MODE.split("-")[-2])
         if MODE == "--lock-intent":
             from check_lock_wake import intent
 
