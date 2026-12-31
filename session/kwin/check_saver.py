@@ -223,6 +223,17 @@ class Study:
                     if blocked:
                         assert scene.read_bytes() == grant
                     assert not find_worker(s.kwin.pid), "worker survived withdrawal"
+                    if blocked:
+                        # A failed regrant must not bring the readable stale
+                        # permission back to life when the panel returns.
+                        for state in ("on", "off"):
+                            login.run(
+                                [os.environ["SPACES_KWIN_OUTPUTS"], "--dpms", state],
+                                s.env,
+                            )
+                            time.sleep(0.6)
+                            assert guard.locked(s.bus) and not find_worker(s.kwin.pid)
+                            assert scene.read_bytes() == grant
                 finally:
                     directory.chmod(permissions)
                 login.run([os.environ["SPACES_KWIN_OUTPUTS"], "--dpms", "on"], s.env)
@@ -546,7 +557,10 @@ class Study:
             return query(v, "return [workspace.cursorPos.x,workspace.cursorPos.y];")
 
         # Empty area after the first word, well inside the first line.
-        px, py = round((x + 140) * 1.5), round((y + 65) * 1.5)
+        # The virtual pointer protocol uses a fixed 1920 x 1200 extent
+        # even on a 2880 x 1920 test panel.
+        sx, sy = 1920 / v.size[0], 1200 / v.size[1]
+        px, py = round((x + 140) * sx), round((y + 65) * sy)
         for char in ("a", "Return", "b"):
             v.key(char, 0.04, 0.04)
         folder = Path.home() / "Notes"
@@ -558,7 +572,7 @@ class Study:
             time.sleep(0.12)
             v.click.position(px, py)
             time.sleep(0.15)
-            assert pos() == [round(px / 1.5), round(py / 1.5)]
+            assert pos() == [round(px / sx), round(py / sy)]
             self.launch(choice)
             if MODE.endswith("-fade"):
                 v.wait(
