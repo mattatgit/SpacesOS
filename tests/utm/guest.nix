@@ -20,18 +20,21 @@ let
         ithos) set -- --open-studio ;;
         *) exit 2 ;;
       esac
-      export SPACES_VM=1 SPACES_VM_SCALE=1
-      width=$(swaymsg -t get_outputs -r | python3 -c 'import json,sys; print(next(o["rect"]["width"] for o in json.load(sys.stdin) if o["active"]))')
-      if (( width >= 1800 )); then
-        export SPACES_VM_SCALE=1.5
-      elif (( width >= 1480 )); then
-        export SPACES_VM_SCALE=1.25
-      fi
+      export SPACES_VM=1
       exec ${runner}/bin/spaces-kwin ${kde.kwin}/bin/kwin_wayland "$@"
     '';
   };
   launcher = pkgs.writeShellScript "spaces-launcher" ''
     if test -f /etc/spaces-vm-check; then exec >"$XDG_RUNTIME_DIR/launcher.log" 2>&1; fi
+    # Nested KWin inherits the parent's fractional scale on each configure.
+    export SPACES_VM_SCALE=1
+    width=$(${pkgs.sway}/bin/swaymsg -t get_outputs -r | ${pkgs.python3}/bin/python3 -c 'import json,sys; print(next(o["current_mode"]["width"] for o in json.load(sys.stdin) if o["active"]))')
+    if (( width >= 1800 )); then
+      export SPACES_VM_SCALE=1.5
+    elif (( width >= 1480 )); then
+      export SPACES_VM_SCALE=1.25
+    fi
+    ${pkgs.sway}/bin/swaymsg "output * scale $SPACES_VM_SCALE" >/dev/null
     export GDK_BACKEND=wayland GSK_RENDERER=cairo
     # Avoid JIT warm-up and software GL work on a basic virtual display.
     if test "$WLR_RENDERER" = pixman; then export GJS_DISABLE_JIT=1 GDK_GL=disable; fi

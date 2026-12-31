@@ -1,4 +1,5 @@
 # Input goes to the guest console and the outer compositor, never to a host client.
+import json
 import time
 
 from PIL import Image
@@ -43,10 +44,16 @@ shot("launcher")
 machine.send_key("ret")
 time.sleep(9)
 shot("home")
+outputs = machine.succeed(
+    "runuser -u preview -- env SWAYSOCK=$(echo /run/user/1000/sway-ipc.*.sock) swaymsg -t get_outputs -r"
+)
+active = next(o for o in json.loads(outputs) if o["active"])
+assert active["scale"] == 1.5 and active["rect"]["width"] == 1280
+# Pointer positions are logical. The captured regions below are physical.
 machine.succeed("dmesg | grep -F '+virgl'")
-click(964, 1098)
+click(643, 718)
 shot("tools")
-click(910, 1098)
+click(590, 718)
 shot("notes")
 machine.send_chars("studio")
 time.sleep(1)
@@ -66,12 +73,12 @@ machine.send_key("tab")
 machine.send_key("ret")
 time.sleep(10)
 shot("ithos")
-click(1467, 108)
+click(850, 90)
 shot("return")
 machine.succeed(
     "test -d /home/preview/.local/state/spaces-vm/home/state && test -d /home/preview/.local/state/spaces-vm/ithos/state"
 )
-click(1100, 683)
+click(780, 483)
 machine.wait_for_shutdown()
 machine.start()
 desktop()
@@ -87,7 +94,7 @@ def frame(name: str) -> Image.Image:
 
 
 def ink(name: str) -> int:
-    return sum(frame(name).crop((731, 472, 785, 500)).convert("L").histogram()[:160])
+    return sum(frame(name).crop((629, 412, 685, 448)).convert("L").histogram()[:160])
 
 
 parent = (21, 23, 25)
@@ -96,7 +103,7 @@ for title in ["home", "again"]:
     assert home.getpixel((89, 180)) != parent
     assert home.getpixel((10, 470)) == parent
     # Menu glyph and the white Files artwork on the lower row.
-    for box in [(98, 95, 125, 124), (1000, 1082, 1032, 1118)]:
+    for box in [(110, 118, 144, 150), (1023, 1053, 1064, 1100)]:
         assert sum(home.crop(box).convert("L").histogram()[200:]) > 30
 
 assert frame("notes").crop((755, 530, 756, 531)).convert("L").tobytes()[0] > 225
@@ -106,7 +113,7 @@ assert frame("full").getpixel((10, 470)) != parent
 assert frame("ithos").getpixel((89, 180)) != parent
 assert frame("ithos").getpixel((960, 600)) != frame("home").getpixel((960, 600))
 for title in ["launcher", "exit", "return"]:
-    assert frame(title).getpixel((960, 600)) == (32, 35, 39)
+    assert frame(title).getpixel((650, 400)) == (32, 35, 39)
 print(
     "PASS windowed Home, Tools, Notes, typing, resize, full screen, recovery, Ithos, exit and cold relaunch"
 )
