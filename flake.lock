@@ -5,19 +5,14 @@
         "nixpkgs": "nixpkgs"
       },
       "locked": {
-        "lastModified": 1798380192,
-        "narHash": "sha256-oJz5Gz8nP4puoqY0FQWWDKVcMNnrNh1PqeVN1RGS7Kc=",
-        "owner": "mattatgit",
-        "repo": "Moyo",
-        "rev": "7b3eef2e8a4dff322f90549d9bdfc73c16000f5a",
-        "type": "github"
+        "path": "./moyo",
+        "type": "path"
       },
       "original": {
-        "owner": "mattatgit",
-        "repo": "Moyo",
-        "rev": "7b3eef2e8a4dff322f90549d9bdfc73c16000f5a",
-        "type": "github"
-      }
+        "path": "./moyo",
+        "type": "path"
+      },
+      "parent": []
     },
     "nixpkgs": {
       "locked": {

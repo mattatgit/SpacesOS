@@ -3,7 +3,7 @@
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
 
-  inputs.moyo.url = "github:mattatgit/Moyo/7b3eef2e8a4dff322f90549d9bdfc73c16000f5a";
+  inputs.moyo.url = "path:./moyo";
 
   outputs = { self, nixpkgs, moyo, ... }:
   let
