@@ -200,13 +200,21 @@ def displays(s):
     original = focused()
     assert original and original[1] == "Virtual-1"
     assert panel() == [("Virtual-1", 1.5)]
+    console = Path("/sys/class/tty/tty0/active")
+    assert console.read_text().strip() == "tty1"
+
+    def presentations():
+        return Path(f"{mode}.log").read_bytes().count(b"TEST protected panel presented")
+
     requests = s.stack.enter_context(ThreadPoolExecutor(max_workers=1))
     mark("ready")
-    for cycle, step in enumerate(("connect", "substitute", "disconnect", "again"), 1):
+    steps = ("connect", "substitute", "loss", "disconnect", "again")
+    for cycle, step in enumerate(steps, 1):
         request = None
         if step == "substitute":
             # Observe lock even while the external-only request is in flight.
             wait(lambda: Path("substitute").exists(), 20)
+            Path(f"{mode}.request-us").write_text(str(time.monotonic_ns() // 1000))
             request = requests.submit(
                 login.run,
                 [
@@ -227,19 +235,34 @@ def displays(s):
         mark(step + "-locked")
         # Require actual compositor presentation for each new lock, even
         # when a slow screendump would have missed the previous desktop.
-        assert (
-            Path(f"{mode}.log").read_bytes().count(b"TEST protected panel presented")
-            == cycle
-        )
+        # With no laptop connector the native lock is immediate. Its cover
+        # must be presented on the returning panel before password entry.
+        assert presentations() == cycle - int(step == "loss")
         while not Path(f"{mode}.{step}-sampled").exists():
             assert time.monotonic() - confirmed < 5, "No locked panel sample"
             time.sleep(0.005)
         # Upper bound includes signalling and the first capture round trip.
         elapsed = math.ceil((time.monotonic() - confirmed) * 1000)
-        Path(f"{mode}.{step}-ms").write_text(str(elapsed))
+        Path(f"{mode}.{step}-timing").write_text(f"{int(confirmed * 1e6)} {elapsed}")
         if request:
             request.result()
         assert rescue.request("--repair") == "blocked"
+        if step == "loss":
+            assert (
+                connected(s) == ["Virtual-2"] and console.read_text().strip() == "tty1"
+            )
+            wait(lambda: s.shell_call("status") == "blocked", 5)
+            state = json.loads(s.shell_call("surfaces"))
+            assert not state["approved"] and not state["mapped"]
+            assert not any(p[1] for p in state["panels"])
+            assert guard.locked(s.bus) and s.health() == home and editor.poll() is None
+            assert b"TEST panel lost" in Path(f"{mode}.log").read_bytes()
+            mark("loss-absent")
+            wait(lambda: presentations() == cycle, 12)
+            assert console.read_text().strip() == "tty1" and guard.locked(s.bus)
+            assert rescue.request("--repair") == "blocked"
+            assert panel() == [("Virtual-1", 1.5)]
+            print("PASS protected panel return on original console", flush=True)
         wait(lambda: greeter(s.kwin.pid), 12)
         print("LOCK", step, panel(), s.shell_call("surfaces"), flush=True)
         mark(step + "-prompt")
@@ -260,7 +283,7 @@ def displays(s):
         assert panel() == [("Virtual-1", 1.5)]
         assert connected(s) == (
             ["Virtual-1", "Virtual-2"]
-            if step in ("connect", "substitute")
+            if step in ("connect", "substitute", "loss")
             else ["Virtual-1"]
         )
         wait(lambda: s.shell_call("status") == "ready", 10)

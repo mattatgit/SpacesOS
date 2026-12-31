@@ -13,13 +13,35 @@ let
   # Only this VM's build treats the first virtio connector as internal.
   virtualDisplays = plugin: plugin.overrideAttrs (_: {
     postPatch = ''
+      ${pkgs.lib.optionalString monitors ''
+      cp ${./panelprobe.h} panelprobe.h
+      substituteInPlace displays.cpp \
+        --replace-fail '#include <QTimer>' '#include <QTimer>
+#include "panelprobe.h"' \
+        --replace-fail 'QTimer settle;' 'PanelProbe probe;
+    QTimer settle;'
+      ''}
       substituteInPlace displays.cpp \
         --replace-fail 'output->isInternal()' 'output->name() == QStringLiteral("Virtual-1")' \
         --replace-fail 'QPromise<void> shown;' 'QPromise<void> shown;
     const std::chrono::steady_clock::time_point began = std::chrono::steady_clock::now();' \
-        --replace-fail 'cover->shown.finish();' 'qWarning() << "TEST protected panel presented"
-                << std::chrono::ceil<std::chrono::milliseconds>(std::chrono::steady_clock::now() - cover->began).count();
+        --replace-fail 'void presented(OutputFrame *, std::chrono::nanoseconds, PresentationMode,' 'void presented(OutputFrame *, std::chrono::nanoseconds flip, PresentationMode,' \
+        --replace-fail 'cover->shown.finish();' 'qWarning() << "TEST protected panel presented" << flip.count()
+                << std::chrono::duration_cast<std::chrono::microseconds>(cover->began.time_since_epoch()).count()
+                << std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
             cover->shown.finish();' \
+        --replace-fail 'panel = output;' 'panel = output;
+        qWarning() << "TEST panel bound";
+        connect(output->renderLoop(), &RenderLoop::framePresented, this,
+            [this, first = true](RenderLoop *, std::chrono::nanoseconds flip) mutable {
+                if (first) qWarning() << "TEST first panel flip" << flip.count();
+                first = false;
+                if (cover && cover->isVisible()) qWarning() << "TEST pending flip" << flip.count();
+            });' \
+        --replace-fail 'if (o == panel) panel = nullptr;' 'if (o == panel) {
+                qWarning() << "TEST panel lost";
+                panel = nullptr;
+            }' \
         --replace-fail 'output->renderLoop()->inhibit();' 'output->renderLoop()->inhibit();
             qWarning() << "TEST quarantined";
             connect(output->renderLoop(), &RenderLoop::frameRequested, this, [] {

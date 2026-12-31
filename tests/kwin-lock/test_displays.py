@@ -1,7 +1,8 @@
 """DRM regression on a disposable KWin login. All input belongs to QEMU."""
 
 # ruff: noqa: F821
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass, field
 from math import ceil
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -88,35 +89,129 @@ def watch_external(inactive: Image.Image) -> tuple[int, float]:
     return count, max(gap, time.monotonic() - last)
 
 
-def watch_panel(name: str, index: int, sampling: Event, submitted: Event) -> int:
-    # Wait inside the guest instead of the driver's second-long polling
-    # interval. No dependency on greeter readiness or shell health.
-    machine.succeed(
-        f"timeout 20 sh -c 'until test -f {home}/{mode}.{name}-locked; "
-        f"do test ! -e {home}/failed || exit 1; sleep 0.005; done'"
+def marker(pixels: bytes) -> int:
+    # Cyan and yellow sentinels bound 40 black/white cells. Sample their
+    # centres so that scaling and the editor's location do not matter.
+    def locate(rgb: bytes, start: int) -> int:
+        offset = pixels.find(rgb * 8, start)
+        while offset >= 0 and offset % 3:
+            offset = pixels.find(rgb * 8, offset + 1)
+        return offset
+
+    left = locate(b"\x00\xff\xff", 0)
+    right = locate(b"\xff\xff\x00", left + 3 * 210)
+    assert left >= 0 and left % 3 == 0 and 3 * 210 <= right - left <= 3 * 900, (
+        f"Cannot locate editor timestamp at {left}, {right}"
     )
+    cell = (right - left) / (42 * 3)
+    bits = 0
+    for i in range(40):
+        offset = left + 3 * round((i + 2.5) * cell)
+        bits |= int(pixels[offset] > 127) << i
+    stamp = bits & 0xFFFFFFFF
+    assert bits >> 32 == (stamp ^ (stamp >> 8) ^ (stamp >> 16) ^ (stamp >> 24)) & 255
+    return stamp
+
+
+def clock_offset(pool: ThreadPoolExecutor) -> tuple[int, int]:
+    # Bound the difference in microseconds between the two monotonic clocks.
+    # A single shared-directory creation falls inside both time intervals.
+    # No wall clock or assumed guest boot time, and no IPC on the sample path.
+    with TemporaryDirectory(dir=machine.shared_dir) as temp:
+        path = Path(temp) / "sync"
+        before = time.monotonic_ns() // 1000
+        command = pool.submit(
+            machine.succeed,
+            f"""python3 -c 'import os, time
+start = time.monotonic_ns() // 1000
+os.mkdir("/tmp/shared/{path.parent.name}/sync")
+print(start, time.monotonic_ns() // 1000)'""",
+        )
+        deadline = time.monotonic() + 5
+        while True:
+            checked = time.monotonic_ns() // 1000
+            if path.exists():
+                break
+            assert time.monotonic() < deadline, "Missing guest clock marker"
+            before = checked
+            time.sleep(0.0002)
+        after = time.monotonic_ns() // 1000
+        start, end = map(int, command.result(timeout=5).split())
+        return start - after, end - before
+
+
+@dataclass
+class Observation:
+    armed: Event = field(default_factory=Event)
+    confirmed: Event = field(default_factory=Event)
+    sampled: Event = field(default_factory=Event)
+    submitted: Event = field(default_factory=Event)
+    trigger: float = 0
+    frames: list[tuple[float, int]] = field(default_factory=list)
+    cleared: float = 0
+    retained: int = 0
+    before_clear_gap: float = 0
+    changed_after: int = 0
+    clear_after: int = 0
+
+
+def wait_observer(event: Event, panel: Future[int]) -> None:
+    while not event.wait(0.005):
+        if panel.done():
+            panel.result()
+            raise AssertionError("Panel observer stopped early")
+
+
+def watch_panel(name: str, index: int, obs: Observation) -> int:
     last = time.monotonic()
-    deadline = last + 30
+    deadline = last + 45
     with TemporaryDirectory() as temp:
         path = Path(temp) / "panel.ppm"
         count = 0
         gap = 0.0
+        previous = None
+        prior_start = 0
         while time.monotonic() < deadline and not stop.is_set():
-            # Read only numeric PAM results, before permitting any ink.
-            if submitted.is_set() and outcomes() == ["0"] * index:
+            if obs.submitted.is_set() and outcomes() == ["0"] * index:
                 break
+            confirmed = obs.confirmed.is_set()
+            start = time.monotonic_ns() // 1000
             pixels = capture(path).tobytes()
             now = time.monotonic()
-            assert not contains_ink(pixels), (
-                f"{name}: editor visible before PAM on locked sample {count + 1}"
-            )
-            if not count:
-                machine.succeed(f"touch {home}/{mode}.{name}-sampled")
-                sampling.set()
-            count += 1
+            if not obs.cleared:
+                obs.before_clear_gap = max(obs.before_clear_gap, now - last)
+            if contains_ink(pixels):
+                assert not obs.cleared, f"{name}: editor returned before authentication"
+                if confirmed:
+                    # A forced-off virtio head can retain the last scanout.
+                    # Only a byte-identical repeat may persist until the
+                    # first protected presentation on the returning panel.
+                    assert name == "loss" and pixels == previous, (
+                        f"{name}: new editor image after lock confirmation"
+                    )
+                    obs.retained += 1
+                stamp = marker(pixels)
+                if not obs.frames or stamp != obs.frames[-1][1]:
+                    assert not obs.frames or stamp > obs.frames[-1][1], (
+                        "Marker went backwards"
+                    )
+                    obs.frames.append((now, stamp))
+                    obs.changed_after = prior_start
+                previous = pixels
+                if len(obs.frames) >= 4:
+                    obs.armed.set()
+            elif obs.trigger and not obs.cleared:
+                obs.cleared = now
+                obs.clear_after = prior_start
+                previous = None
+            prior_start = start
+            if confirmed:
+                count += 1
+                obs.sampled.set()
             gap = max(gap, now - last)
             last = now
-            submitted.wait(0.025)
+            if confirmed and obs.cleared:
+                obs.submitted.wait(0.025)
         else:
             raise AssertionError("Missing guest authentication")
         accepted = time.monotonic()
@@ -147,10 +242,19 @@ def check_edit(number: int) -> None:
     )
 
 
-def plug(state: str) -> None:
-    machine.succeed(
-        f"echo {state} > /sys/class/drm/card0-Virtual-2/status; "
-        "echo change > /sys/class/drm/card0/uevent"
+def plug(state: str, head: int = 2) -> int:
+    # Timestamp the guest write itself. GTK and KWin both stamp frames
+    # with this same monotonic clock, independent of host scheduling.
+    return int(
+        machine.succeed(
+            f"""python3 -c 'import time
+with open("/sys/class/drm/card0-Virtual-{head}/status", "w") as status:
+    start = time.monotonic_ns() // 1000
+    status.write("{state}\\n")
+with open("/sys/class/drm/card0/uevent", "w") as notify:
+    notify.write("change\\n")
+print(start)'"""
+        )
     )
 
 
@@ -163,39 +267,166 @@ def photo(name: str) -> None:
         frame.save(machine.out_dir / (name + ".png"))
 
 
+def check_transition(
+    name: str,
+    index: int,
+    obs: Observation,
+    trigger: int,
+    returned: int,
+    before: tuple[int, int],
+    after: tuple[int, int],
+) -> None:
+    log = machine.succeed(f"grep -a '^TEST ' {guest_log}")
+    trace = log.split("TEST protected panel presented")
+    assert len(trace) == index + 1
+    flip, begin, presented = map(int, trace[-1].splitlines()[0].split())
+    pending = [
+        int(line.split()[-1])
+        for line in trace[-2].splitlines()
+        if line.startswith("TEST pending flip")
+    ]
+    assert pending and pending[-1] == flip
+    print(
+        "FLIPS",
+        name,
+        "relative to guard us",
+        [t // 1000 - begin for t in pending],
+        flush=True,
+    )
+    outstanding = {
+        int(line.split()[-2]): int(line.split()[-1])
+        for line in trace[-2].splitlines()
+        if line.startswith("TEST outstanding frame")
+    }
+    assert all(t in outstanding and outstanding[t] < begin for t in pending[:-1]), (
+        f"{name}: cannot attribute a flip before concealment to a pre-guard submission"
+    )
+    print(
+        "SUBMITTED",
+        name,
+        "relative to guard us",
+        [outstanding[t] - begin for t in pending[:-1]],
+    )
+    confirmed, first = map(
+        int, machine.succeed(f"cat {home}/{mode}.{name}-timing").split()
+    )
+    assert trigger <= begin <= confirmed
+    assert begin <= flip // 1000 <= presented
+    if name != "loss":
+        assert presented <= confirmed
+    baseline = [t for when, t in obs.frames if when <= obs.trigger]
+    assert len(baseline) >= 4 and max(baseline) < trigger and obs.cleared
+    late = [stamp for _, stamp in obs.frames if stamp >= trigger]
+    print(
+        "MARKER",
+        name,
+        "request to guard us",
+        begin - trigger,
+        "last stamp vs request us",
+        obs.frames[-1][1] - trigger,
+        "new draws us",
+        [stamp - trigger for stamp in late],
+        "armed frames",
+        len(baseline),
+        "max gap ms",
+        ceil(obs.before_clear_gap * 1000),
+    )
+    assert all(stamp < begin for _, stamp in obs.frames), (
+        f"{name}: editor drawn after guard began"
+    )
+    # Capture time is bracketed by the start of the preceding sample
+    # and completion of the first one with changed pixels. Include the
+    # whole clock-offset range observed on either side of the change.
+    low = min(before[0], after[0]) - begin
+    high = max(before[1], after[1]) - begin
+    # Also check the interval before the guest's lock notification
+    # reached the driver. Reject an editor capture known to start after
+    # confirmation, or after protected presentation on an absent head.
+    assert obs.changed_after + low <= confirmed - begin
+    assert obs.clear_after + low <= (presented if name == "loss" else confirmed) - begin
+    print(
+        "VISIBLE",
+        name,
+        "relative to guard us",
+        obs.changed_after + low,
+        ceil(obs.frames[-1][0] * 1e6) + high,
+        "clear us",
+        obs.clear_after + low,
+        ceil(obs.cleared * 1e6) + high,
+        "clock range us",
+        high - low,
+        flush=True,
+    )
+    if name == "loss":
+        assert begin <= confirmed < returned < presented
+        after_loss = trace[-2].split("TEST panel lost")[1]
+        first_flip = int(after_loss.split("TEST first panel flip")[1].split()[0])
+        print(
+            "RETURN",
+            "first flip",
+            first_flip,
+            "covered flip",
+            flip,
+            "retained samples",
+            obs.retained,
+            flush=True,
+        )
+        assert first_flip == flip and pending == [flip]
+        print("PASS locked removal to return ms", (returned - trigger) // 1000)
+    covered = ceil((presented - (returned if name == "loss" else begin)) / 1000)
+    print(
+        "SAMPLE",
+        name,
+        "cover presented ms",
+        covered,
+        "guard to confirmation us",
+        confirmed - begin,
+        "first capture round trip ms",
+        first,
+    )
+    assert 0 <= covered < 1000 and first < 1000
+
+
 def exercise(pool: ThreadPoolExecutor) -> None:
     global mode, guest_log
     photo("before")
     with TemporaryDirectory() as temp:
         assert contains_ink(capture(Path(temp) / "initial.ppm").tobytes())
     locked = 0
-    for index, name in enumerate(("connect", "substitute", "disconnect", "again"), 1):
-        submitted = Event()
+    steps = ("connect", "substitute", "loss", "disconnect", "again")
+    for index, name in enumerate(steps, 1):
+        obs = Observation()
+        panel = pool.submit(watch_panel, name, index, obs)
+        wait_observer(obs.armed, panel)
+        before = clock_offset(pool)
+        returned = 0
+        obs.trigger = time.monotonic()
         if name == "substitute":
             machine.succeed(f"touch {home}/substitute")
+            trigger = 0
+        elif name == "loss":
+            trigger = plug("off", 1)
         else:
-            plug("off" if name == "disconnect" else "on")
-        sampling = Event()
-        panel = pool.submit(watch_panel, name, index, sampling, submitted)
-        while not sampling.wait(0.01):
-            if panel.done():
-                panel.result()
-        wait_stage(name + "-prompt", 22)
-        covered = int(
-            machine.succeed(
-                f"grep -a 'TEST protected panel presented' {guest_log} | tail -1 | awk '{{print $NF}}'"
+            trigger = plug("off" if name == "disconnect" else "on")
+        machine.succeed(
+            f"timeout 20 sh -c 'until test -f {home}/{mode}.{name}-locked; "
+            f"do test ! -e {home}/failed || exit 1; sleep 0.005; done'"
+        )
+        obs.confirmed.set()
+        wait_observer(obs.sampled, panel)
+        machine.succeed(f"touch {home}/{mode}.{name}-sampled")
+        if name == "substitute":
+            trigger = int(machine.succeed(f"cat {home}/{mode}.request-us"))
+        if name == "loss":
+            wait_stage("loss-absent", 12)
+            time.sleep(1)
+            print(
+                "PASS panel absent, external inhibited, shell blocked on same console"
             )
-        )
-        first = int(machine.succeed(f"cat {home}/{mode}.{name}-ms"))
-        print(
-            "SAMPLE",
-            name,
-            "cover presented ms",
-            covered,
-            "first capture round trip ms",
-            first,
-        )
-        assert covered < 1000 and first < 1000
+            returned = plug("on", 1)
+        wait_stage(name + "-prompt", 22)
+        after = clock_offset(pool)
+        check_transition(name, index, obs, trigger, returned, before, after)
         time.sleep(2)
         photo(name + "-lock")
         if name == "again":
@@ -206,7 +437,7 @@ def exercise(pool: ThreadPoolExecutor) -> None:
             key(char)
         with monitor:
             machine.send_key("ret", delay=None, log=False)
-            submitted.set()
+            obs.submitted.set()
         locked += panel.result(timeout=20)
         check_edit(2 * index - 1)
         key("d", delay=0)
@@ -216,10 +447,10 @@ def exercise(pool: ThreadPoolExecutor) -> None:
         photo(name + "-after")
         print("PASS", name, "PAM and two edits at original caret without refocus")
     assert locked > 20
-    assert outcomes() == ["0"] * 4
+    assert outcomes() == ["0"] * len(steps)
     machine.succeed(f"touch {home}/finish")
     wait_stage("done", 15)
-    machine.succeed(f"test ! -e {home}/{mode}.edit9")
+    machine.succeed(f"test ! -e {home}/{mode}.edit11")
     machine.succeed(
         f"test $(grep -ac 'TEST quarantined' {guest_log}) -ge 2 && ! grep -aq 'TEST untrusted frame' {guest_log}"
     )
@@ -247,7 +478,7 @@ try:
     with TemporaryDirectory() as temp:
         inactive = capture(Path(temp) / "inactive.ppm", 1)
         assert inactive.size == (640, 480)
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    with ThreadPoolExecutor(max_workers=3) as pool:
         samples = pool.submit(watch_external, inactive)
         try:
             exercise(pool)
