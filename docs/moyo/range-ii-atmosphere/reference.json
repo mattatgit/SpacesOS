@@ -1,0 +1,159 @@
+{
+  "sourceSHA256": "7fa46508069b68e707d107eb7c8e59c96630da1fd1dd171426d304116c6e841e",
+  "seed": 2971,
+  "defaults": {
+    "rows": 61,
+    "weight": 1.38,
+    "roughness": 54,
+    "relief": 100,
+    "ink": "#e5ff08",
+    "low": "#bae802",
+    "level": 75,
+    "blur": 1.1,
+    "start": 25
+  },
+  "cycles": [
+    {
+      "form": "Canyon",
+      "start": 0,
+      "end": 60
+    },
+    {
+      "form": "Summit",
+      "start": 60,
+      "end": 114
+    },
+    {
+      "form": "Escarpment",
+      "start": 114,
+      "end": 184
+    },
+    {
+      "form": "Ridgeline",
+      "start": 184,
+      "end": 262
+    },
+    {
+      "form": "Canyon",
+      "start": 262,
+      "end": 329
+    },
+    {
+      "form": "Twin peaks",
+      "start": 329,
+      "end": 406
+    },
+    {
+      "form": "Summit",
+      "start": 406,
+      "end": 472
+    },
+    {
+      "form": "Twin peaks",
+      "start": 472,
+      "end": 536
+    },
+    {
+      "form": "Ridgeline",
+      "start": 536,
+      "end": 605
+    },
+    {
+      "form": "Valley",
+      "start": 605,
+      "end": 663
+    },
+    {
+      "form": "Summit",
+      "start": 663,
+      "end": 739
+    },
+    {
+      "form": "Twin peaks",
+      "start": 739,
+      "end": 800
+    }
+  ],
+  "frames": [
+    {
+      "file": "range-ii-2971-5s-1350x900.png",
+      "width": 1350,
+      "height": 900,
+      "seconds": 5,
+      "blackRows": 3,
+      "sha256RGBA": "47a983aaccdd1bd9f5c05651645c7e7912cb5e7d8ab8b98206dea1eb511ae9d5"
+    },
+    {
+      "file": "range-ii-2971-61s-1350x900.png",
+      "width": 1350,
+      "height": 900,
+      "seconds": 61,
+      "blackRows": 4,
+      "sha256RGBA": "53c713473a08c6cd81c335678d7f2b2250fb1d3d9418d6c555a8cc6eb36f46e1"
+    },
+    {
+      "file": "range-ii-2971-93s-1350x900.png",
+      "width": 1350,
+      "height": 900,
+      "seconds": 93,
+      "blackRows": 4,
+      "sha256RGBA": "f4026d7c947330f51f9dddec6f2c19f5ed4f2e0589052155131897cb1a3fc428"
+    },
+    {
+      "file": "range-ii-2971-119s-1350x900.png",
+      "width": 1350,
+      "height": 900,
+      "seconds": 119,
+      "blackRows": 4,
+      "sha256RGBA": "b77a2eb923c4d12e15a54419473614c29894c89d750d17ff4db662233533a6eb"
+    },
+    {
+      "file": "range-ii-2971-189s-1350x900.png",
+      "width": 1350,
+      "height": 900,
+      "seconds": 189,
+      "blackRows": 4,
+      "sha256RGBA": "2764f5edec9b106279675757af119eab84c66e2fb013d473e93ed9ea4ddda77c"
+    },
+    {
+      "file": "range-ii-2971-267s-1350x900.png",
+      "width": 1350,
+      "height": 900,
+      "seconds": 267,
+      "blackRows": 4,
+      "sha256RGBA": "940520e0603aefa535a87036e9904c8bf9b1ba7d0aab0e7d5869708e48fa2ac3"
+    },
+    {
+      "file": "range-ii-2971-334s-1350x900.png",
+      "width": 1350,
+      "height": 900,
+      "seconds": 334,
+      "blackRows": 3,
+      "sha256RGBA": "a9df468fe0b17f4735194cd2f9ce77c586ef42d249cb4ef88dc90d9124da1a88"
+    },
+    {
+      "file": "range-ii-2971-610s-1350x900.png",
+      "width": 1350,
+      "height": 900,
+      "seconds": 610,
+      "blackRows": 4,
+      "sha256RGBA": "4f7c281f342711892a8ae16ae93cdffe670e562f0fcb50f822df584fbb694113"
+    },
+    {
+      "file": "range-ii-2971-5s-2880x1920.png",
+      "width": 2880,
+      "height": 1920,
+      "seconds": 5,
+      "blackRows": 8,
+      "sha256RGBA": "f91ea3b4e98ba9b8534590c8140ed86601183db9873d7435b0bebf003690c9fd"
+    },
+    {
+      "file": "range-ii-2971-61s-2880x1920.png",
+      "width": 2880,
+      "height": 1920,
+      "seconds": 61,
+      "blackRows": 9,
+      "sha256RGBA": "de854aba579e30948aa85ac0d88959bf4454b51cb49186b2fd111f72d2f54dee"
+    }
+  ]
+}

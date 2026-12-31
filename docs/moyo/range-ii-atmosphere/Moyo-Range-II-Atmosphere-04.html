@@ -1,0 +1,1080 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<!--
+Range II · Atmosphere     SpacesOS Moyo     Study 04     31 December 2026
+Standalone, offline, editable animation. Open this file in a browser.
+
+Parent file Moyo-Range-II-Atmosphere.html, study 03, SHA-256
+246b5688c178fe914d2052f2e271a649d4b82685dedd9232387a6125c73aaa36
+Also based on the Moyo Ridgeline study, e7fc2d14664766a4e0a4a7094b72af623782efcf.
+
+Design
+Keep the Cycles landforms, erosion, 54 to 82 second timing, framing, black
+sky and occlusion. Let altitude control the colour along each line. Depth
+alone controls softness. Preserve enough contrast to read the last ridge.
+
+Study 04 is the reference for the native port. Leave the nearest moving
+contour entirely above the bottom of the frame. The former sample at z=1
+is omitted. Draw 61 traces at z = i / 61, i = 60 down to 0. Preserve the
+same depth for the landform, ground plane, opacity, blur and occlusion.
+Keep the open sky and the full width. The B comparison uses this framing too.
+At small preview sizes or extreme adjustments only, smoothly limit downward
+excursions within one stroke radius, antialiasing allowance and the minimum
+black clearance. This is a fixed limit per size, independent of the clock.
+
+Low ground #BAE802. Peaks #E5FF08. Height is measured up from the ground
+plane of that profile. Peak colour begins at 75% of the reference height
+(0.44 times scaled relief). Use smoothstep from ground to this threshold.
+A fixed reference avoids colour shifts as the tallest point leaves the frame.
+
+The first 25% of the distance from the viewer is clear. Beyond that, the
+Gaussian width grows as the remaining distance fraction to the power 1.42,
+reaching 1.10 px in the distance at reference scale. Width and line weight
+scale together in larger exports. Each trace uses a round stroke with an
+integrated Gaussian profile plus a small sharp core. Clip to the nearer
+ridges first, then apply the profile. The comparison uses the original
+Cycles colour and focus at the same instant, with the same clean edge.
+
+Controls
+A opens Adjust. Pick colours or enter hex, swap them or move the height
+threshold. Zero distance blur gives crisp lines. Double-click a slider to
+reset it. Reset affects the selected tab. Hold B or the eye button to pause
+time and view the original. Release to return to the same instant. These
+settings last for the session. PNG names include the current parameters.
+N changes seed. R restarts this seed. Left and right step through cycles.
+1 to 9 jump to a cycle. Space pauses. F toggles fullscreen. S saves a PNG.
+H or a tap hides the controls. Reduced motion opens paused.
+
+Reproduction
+Each new opening starts with a random seed. Use seed 2971 at 8× to follow
+the review film. Append ?seed=2971&hold=61 to the file URL to pause on the
+first summit. Hold is artwork time in seconds from the start of this run.
+The film samples 1290 frames at t = 8 * frame / 30 from zero, at 1620 by
+1080 using the standalone renderer, H.264 at 30 fps. Use live playback
+at 1× to judge motion and the uncompressed PNG output to check colour.
+
+The terrain script runs independently. Create world = rangeWorld(2971),
+then call world.draw(ctx, width, height, seconds, {...defaults, blur:1.1}).
+world.at(seconds) returns the current cycle. world.plan(i) is zero-based.
+Seed 2971 reaches Canyon, Summit, Escarpment, Ridgeline, Canyon and Twin
+peaks at 0, 60, 114, 184, 262 and 329 seconds. The weighted sequence avoids
+immediate repeats. Every return to a landform gives it a fresh shape.
+-->
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Range II · Atmosphere · SpacesOS Moyo</title>
+<style>
+:root{color-scheme:dark;--ink:#e5ff08;--faint:#a8aaa7;--line:#353633;--space:clamp(16px,2.7vw,46px);--top:max(20px,3.5vh,env(safe-area-inset-top));--bottom:max(20px,3.5vh,env(safe-area-inset-bottom));--mono:12px/1.3 ui-monospace,"SFMono-Regular",Consolas,"Liberation Mono",monospace}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body,main{margin:0;height:100%;width:100%;overflow:hidden;background:#000;color:#f2f2f0}
+body{font:14px/1.35 Inter,-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;user-select:none;-webkit-user-select:none;-webkit-font-smoothing:antialiased}
+main{position:fixed;inset:0}
+canvas{width:100%;height:100%;display:block;touch-action:manipulation}
+.ui{position:absolute;transition:opacity .35s}
+.sleep .ui{opacity:0;pointer-events:none}
+.sleep{cursor:none}
+header{top:var(--top);left:var(--space);right:var(--space);display:flex;justify-content:flex-start;align-items:center;gap:0}
+button,input,select{color:inherit;font:inherit;border:0;background:transparent;padding:0;margin:0}
+button,select{cursor:pointer;touch-action:manipulation}
+button,.button{display:flex;align-items:center;justify-content:center;height:40px;min-width:40px;border-radius:10px;transition:color .15s,background .15s}
+button:hover,.button:hover{color:#fff;background:#ffffff14}
+:focus-visible,.button:focus-within{outline:1.5px solid var(--ink);outline-offset:2px}
+svg{width:20px;height:20px;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;fill:none;display:block;flex-shrink:0}
+[hidden]{display:none!important}
+h1,nav,.brand,.seed,.tools,.transport,.speed,.row,.pair{display:flex;align-items:center}
+h1{font-weight:450;font-size:16px;letter-spacing:-.4px;margin:0;color:#bdc0bb}
+.brand{gap:11px;font-size:26px;line-height:1;font-weight:660;letter-spacing:-1.5px;color:#f5f5f3}
+.brand svg{width:35px;height:30px;color:var(--ink);stroke-width:1.62}
+.brand span{transform:translateY(-2px)}
+h1:before,.rule{content:"";height:19px;width:1px;background:var(--line);margin:0 18px}
+nav{gap:1px;color:#dddeda}
+nav .rule{margin:0 11px}
+.seed{font-size:13px;color:#a3a5a1;gap:7px;margin-right:2px}
+#seed{font:var(--mono);border-radius:6px;color:#fff;min-width:5ch;height:31px;background:#191a18;text-align:center;padding:0 8px;user-select:text;appearance:textfield}
+#seed::-webkit-inner-spin-button,#seed::-webkit-outer-spin-button{appearance:none;margin:0}
+#shuffle{gap:7px;padding:0 11px;font-size:13px;letter-spacing:-.2px}
+#shuffle svg{width:18px}
+#tune[aria-expanded=true]{color:var(--ink)}
+#expand .exit,.full #expand .enter,.paused #pauseIcon,#playIcon{display:none}
+.full #expand .exit,.paused #playIcon{display:block}
+footer{left:50%;bottom:var(--bottom);transform:translateX(-50%);width:min(536px, 100% - var(--space)*2);background:#10110ffa;border:1px solid #333530;border-radius:22px;padding:13px 16px 8px;box-shadow:0 4px 24px #0006}
+.transport{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:18px}
+#play{background:var(--ink);color:#101109;border-radius:50%;width:41px;height:41px;min-width:41px}
+#play:hover{background:#f1ff79}
+#play svg{width:18px;height:18px;fill:currentColor;stroke:none}
+.stepper,.visit{display:flex;align-items:center;gap:5px}
+.stepper button{min-width:32px;height:38px;color:#dedfdb}
+.stepper button:disabled{opacity:.28;cursor:default;background:none}
+.stepper button svg{width:18px;height:18px;stroke-width:1.9}
+.visit{gap:14px;min-width:0;justify-self:center}
+#profile{width:72px;height:26px;color:var(--ink);stroke-width:1.4}
+.caption{display:grid;gap:2px;min-width:168px}
+#number{color:#a5a7a1;font:var(--mono);font-size:11px;letter-spacing:.02em}
+#terrainName{line-height:18px;color:#f6f6f4;font-size:14px;font-weight:500;letter-spacing:-.2px;white-space:nowrap}
+#incoming{color:#c1c2bd;font-weight:400}
+#incoming:not(:empty)::before{content:" → ";color:#8e908b}
+.speed{position:relative;font-size:14px;font-weight:550;letter-spacing:-.15px;min-width:50px;gap:5px;color:#e4e5e2;font-variant-numeric:tabular-nums}
+.speed svg{width:12px;height:12px;stroke-width:2.1}
+#speed{opacity:0;position:absolute;inset:0;width:100%;height:100%}
+option{background:#181917;color:#eee}
+.scrub{display:flex;align-items:center;gap:16px;margin-top:6px}
+#time,#until{font:var(--mono);font-size:11px;letter-spacing:.01em;font-variant-numeric:tabular-nums;color:#acaea7;min-width:41px;text-align:center}
+#until{min-width:50px}
+input[type=range]{width:100%;height:22px;appearance:none;-webkit-appearance:none;cursor:pointer;display:block;background:transparent;border-radius:8px;touch-action:none;--track:#cdd0c9}
+input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:3px;background:linear-gradient(90deg,var(--track) var(--pos),#40413e var(--pos))}
+input[type=range]::-moz-range-track{height:3px;border-radius:3px;background:linear-gradient(90deg,var(--track) var(--pos),#40413e var(--pos))}
+input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;height:12px;width:12px;border-radius:50%;margin-top:-4.5px;background:var(--track)}
+input[type=range]::-moz-range-thumb{height:12px;width:12px;border-radius:50%;border:0;background:var(--track)}
+#seek{--track:var(--ink)}
+#seek::-webkit-slider-runnable-track{height:2px}
+#seek::-moz-range-track{height:2px}
+#seek::-webkit-slider-thumb{height:10px;width:10px;margin-top:-4px}
+#seek::-moz-range-thumb{height:10px;width:10px}
+#panel{right:var(--space);top:calc(var(--top) + 54px);width:min(290px,100% - var(--space)*2);padding:15px 20px 18px;max-height:calc(100% - var(--top) - var(--bottom) - 178px);overflow:auto;scrollbar-width:thin;background:#141513fc;border:1px solid #333530;border-radius:19px;box-shadow:0 5px 30px #0005}
+.row,.pair{justify-content:space-between}
+#close{min-width:32px;height:32px;margin-right:-7px}
+#close svg{width:16px}
+#sliders{margin:16px 0 4px;display:grid;gap:12px}
+.pair{font-size:13px}
+output{font:var(--mono);color:#c5c6c1}
+#note{left:50%;transform:translateX(-50%);bottom:calc(var(--bottom) + 118px);text-align:center;pointer-events:none;font-size:13px;background:#171816;border-radius:10px;padding:10px 15px}
+#note:empty{display:none}
+@media(max-width:830px){
+ #shuffle span{display:none}#shuffle{padding:0}nav .rule{margin:0 6px}
+}
+@media(max-width:690px){
+ :root{--space:14px;--bottom:max(14px,env(safe-area-inset-bottom));--top:max(12px,env(safe-area-inset-top))}
+ header{gap:6px}.brand span{display:none}h1{font-size:16px;color:white}h1:before,nav .rule{display:none}.brand svg{width:29px}.brand{gap:8px}
+ .seed{font-size:12px;gap:4px}nav button{min-width:35px}
+ footer{padding:11px 12px 6px;border-radius:19px}
+ .transport{gap:10px}.scrub{gap:7px;margin-top:4px}
+ .speed{min-width:40px;font-size:13px;gap:2px}#until{min-width:40px}
+ #play{min-width:36px;width:36px;height:36px}#time{min-width:36px}
+ #profile{width:58px}.visit{gap:10px}
+}
+@media(max-width:500px){
+ #profile{display:none}.caption{min-width:0}.visit{justify-self:start}
+ .transport{gap:13px}#terrainName{font-size:13px;letter-spacing:-.25px}#number{font-size:10.5px}
+ .stepper{gap:2px}.stepper button{min-width:30px}
+ .brand{gap:6px}h1{font-size:14px;white-space:nowrap}.brand svg{width:24px}
+ #seedLabel{display:none}nav{gap:0}nav button{min-width:32px}
+ footer{padding:10px 10px 6px}.speed{font-size:12px}
+}
+@media(max-width:385px){
+ .transport{gap:8px}.speed{min-width:34px}#terrainName{font-size:12px}
+ #play,#time{min-width:32px;width:32px}#play{height:32px}
+ #until{min-width:34px}.seed{gap:0}nav button{min-width:30px}nav svg{width:17px}
+}
+@media(max-width:358px){
+ .brand svg{display:none}.stepper button{min-width:26px}
+ #incoming{display:none}footer{padding-inline:6px}
+}
+@media(max-aspect-ratio:2/3) and (min-height:600px){
+ footer{top:calc(var(--top) + 63px);bottom:auto}
+ .editing footer{visibility:hidden}
+ #panel{max-height:calc(100% - var(--top) - var(--bottom) - 64px)}
+ #note{bottom:auto;top:calc(var(--top) + 166px)}
+}
+@media(max-height:540px){
+ :root{--top:8px;--bottom:9px}
+ footer{padding:7px 10px 4px}.scrub{margin:0}
+ #play{width:33px;height:33px;min-width:33px}
+ .editing footer{visibility:hidden}#panel{top:53px;max-height:calc(100% - 66px)}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#tune{font-size:13px;letter-spacing:-.2px;gap:8px;padding-inline:11px}
+#tune svg{width:19px}
+#panel{width:min(314px,100% - var(--space)*2);padding:15px 18px 17px;background:#151614fa}
+.tabs{display:grid;grid-template-columns:1.16fr 1fr;flex:1;gap:2px;background:#070806;padding:3px;border-radius:11px}
+.tabs button{height:30px;color:#aaaca6;font-size:13px;font-weight:500;border-radius:8px}
+.tabs button:hover{color:#fff}
+.tabs button[aria-pressed=true]{background:#30312e;color:white;box-shadow:0 1px 4px #0003}
+#close{color:#cccdc8;margin-left:8px}
+#air,#sliders{margin:19px 0 0}
+.colours{display:grid;grid-template-columns:minmax(0,1fr) 36px minmax(0,1fr);align-items:end}
+.groupLabel{font-size:13px;display:block;margin-bottom:7px;cursor:pointer}
+.colourBox{display:flex;align-items:center;gap:8px;border-radius:10px;background:#262724;height:37px;padding:0 6px}
+.colourBox:focus-within{outline:1.5px solid var(--ink);outline-offset:2px}
+.swatch{display:block;position:relative;cursor:pointer;width:25px;height:25px;flex-shrink:0;border-radius:6px;box-shadow:inset 0 0 0 1px #ffffff1f}
+.swatch input{position:absolute;inset:-5px;width:35px;height:35px;opacity:0;cursor:pointer}
+.colourBox input[type=text]{min-width:0;width:100%;height:100%;font:var(--mono);font-size:13px;outline:none;user-select:text;-webkit-user-select:text;text-transform:uppercase}
+#swap{min-width:0;width:29px;justify-self:center;height:33px;align-self:end;margin-bottom:2px;color:#bcbeb8}
+#swap svg{width:17px}
+#swap:hover{color:white}
+#elevation{margin:17px 0 13px}
+#distance{display:grid;gap:10px;padding-top:16px;border-top:1px solid #363734}
+#panel input[type=range]{margin-top:2px;height:24px;--track:#e4e5e1}
+#panel input[type=range]::-webkit-slider-thumb{box-shadow:0 1px 3px 0 #0004}
+#level::-webkit-slider-runnable-track{background:var(--ramp);height:6px;border-radius:3px}
+#level::-moz-range-track{background:var(--ramp);height:6px;border-radius:3px}
+#panel #level::-webkit-slider-thumb{background:white;box-shadow:0 0 0 2px #151614,0 1px 4px #0005;margin-top:-3px}
+#panel #level::-moz-range-thumb{background:white;box-shadow:0 0 0 2px #151614}
+#panel .muted{opacity:.4}
+.actions{display:flex;gap:9px;margin-top:13px}
+.actions button,#reset{width:auto;min-width:0;padding:0 15px;height:36px;margin:0;background:#292a27;font-size:13px;font-weight:450}
+#reset{flex:1;color:#d7d9d3}
+#compare{flex:2.15;gap:8px;padding:0 5px;touch-action:none;-webkit-touch-callout:none}
+#compare svg{width:17px}
+.actions button:hover,#reset:hover{background:#363733}
+#compare[aria-pressed=true]{background:var(--ink);color:#0b0c06}
+@media(max-width:830px){#tune span{display:none}#tune{padding:0}}
+@media(max-width:374px){
+ #panel{padding:13px 14px}
+ .colours{grid-template-columns:minmax(0,1fr) 30px minmax(0,1fr)}
+ .colourBox{gap:6px}.colourBox input[type=text]{font-size:12px}
+ .swatch{width:22px;height:22px}
+}
+@media(max-height:650px) and (min-height:541px){
+ .editing footer{visibility:hidden}
+ #panel{max-height:calc(100% - var(--top) - var(--bottom) - 62px)}
+}
+@media(min-width:1260px) and (min-height:541px){
+ #panel{max-height:calc(100% - var(--top) - var(--bottom) - 62px)}
+ .editing footer{visibility:visible}
+}
+/* Keep spacing consistent in embedded viewers with no flex-gap support. */
+.brand,.seed,#shuffle,#tune,.colourBox,#compare,.actions,.visit,.scrub,.speed,.stepper{gap:0}
+.brand span{margin-left:11px}
+#seedLabel{margin-right:7px}
+#seed::-webkit-inner-spin-button,#seed::-webkit-outer-spin-button{display:none}
+#shuffle span,#tune span{margin-left:8px}
+#profile{margin-right:14px}
+#play{margin:0 5px}
+.speed svg{margin-left:5px}
+#seek{margin:0 16px;min-width:0}
+.colourBox input[type=text]{margin-left:8px}
+#compare svg{margin-right:8px}
+#reset{margin-left:9px}
+@media(max-width:690px){
+ #profile{margin-right:10px}#seedLabel{margin-right:4px}
+ #seek{margin:0 7px}.speed svg{margin-left:2px}
+ .brand svg{margin-right:6px}header{gap:0}
+}
+@media(max-width:500px){#play{margin:0 2px}}
+@media(max-width:374px){.colourBox input[type=text]{margin-left:6px}}
+@media(max-height:455px), (max-aspect-ratio:2/3) and (max-height:910px){
+ #panel{width:min(348px,100% - var(--space)*2);padding:11px 14px 13px}
+ #air,#sliders{margin-top:11px}
+ .groupLabel{font-size:12px;margin-bottom:4px}
+ #elevation{margin:9px 0 8px}
+ #distance{padding-top:8px;gap:7px}
+ #elevation>div,#distance>div,#sliders>div{display:grid;grid-template-columns:88px minmax(0,1fr) 53px;gap:6px;align-items:center;min-height:28px}
+ #panel .pair{display:contents;font-size:12px}
+ #panel .pair output{grid-column:3;grid-row:1;text-align:right;font-size:11.5px}
+ #panel .pair label{grid-row:1;grid-column:1}
+ #panel input[type=range]{margin-top:0;min-width:0;grid-column:2;grid-row:1}
+ .actions{margin-top:10px}
+}
+@media(max-aspect-ratio:2/3) and (max-height:910px){
+ #panel{right:50%;transform:translateX(50%);width:min(410px,100% - var(--space)*2)}
+}
+@media(max-height:340px){
+ #panel{padding:7px 12px 8px;top:50px;max-height:calc(100% - 56px)}
+ #air{margin-top:7px}#distance{padding-top:4px;gap:2px}#elevation{margin:5px 0}
+ .actions{margin-top:6px}.actions button,#reset{height:31px}
+}
+</style>
+</head>
+<body>
+<main id="app">
+<canvas id="art" aria-label="Range II · Atmosphere. A landscape of green and acid-yellow lines on black. Tap the artwork to show or hide controls."></canvas>
+<header class="ui">
+ <div class="brand">
+  <svg viewBox="0 0 36 28" aria-hidden="true"><path d="M1 13h4C10 13 10 4 15 4s5 7 9 7 4-4 7-4c2 0 3 1 4 2M1 17h4c5 0 6-9 11-9s5 7 9 7 4-4 7-4l3 1M1 21h5c5 0 6-9 11-9s5 7 9 7 4-4 7-4l2 1M1 25h6c5 0 6-9 11-9s5 7 9 7 4-4 8-4"/></svg>
+  <span>moyo</span>
+ </div>
+ <h1>Range II</h1>
+ <nav aria-label="Artwork" style="margin-left:auto">
+  <label class="seed"><span id="seedLabel">Seed</span><input type="number" min="0" max="4294967295" step="1" inputmode="numeric" aria-label="Seed" id="seed" title="Enter a seed and press Return"></label>
+  <button id="shuffle" aria-label="New seed" title="New seed (N)"><svg viewBox="0 0 24 24"><path d="M3 6h2c6 0 7 12 13 12h3m-3-3 3 3-3 3M3 18h2c2 0 3.5-1.4 5-3.6m4-5C15 7.45 16 6 18.4 6H21m-3-3 3 3-3 3"/></svg><span>New seed</span></button>
+  <div class="rule"></div>
+  <button id="tune" aria-expanded="false" aria-controls="panel" aria-label="Adjust colours, distance blur and terrain" title="Adjust colours, distance blur and terrain (A)"><svg viewBox="0 0 24 24"><path d="M3 7h8m5 0h5M3 17h3m5 0h10"/><circle cx="13.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></svg><span>Adjust</span></button>
+  <button id="save" aria-label="Save frame as PNG" title="Save frame as PNG (S)"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg></button>
+  <button id="expand" aria-label="Fullscreen" title="Fullscreen (F)"><svg class="enter" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></svg><svg class="exit" viewBox="0 0 24 24"><path d="M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5"/></svg></button>
+ </nav>
+</header>
+<footer class="ui">
+ <div class="transport">
+  <div class="stepper">
+  <button id="previous" title="Previous cycle (←)" aria-label="Previous cycle"><svg viewBox="0 0 20 20"><path d="M6 4v12m9-12-7 6 7 6"/></svg></button>
+  <button id="play" aria-label="Pause" title="Pause (Space)"><svg viewBox="0 0 20 20"><g id="pauseIcon"><rect x="4" y="2" width="4" height="16" rx="1.25"/><rect x="12" y="2" width="4" height="16" rx="1.25"/></g><path id="playIcon" d="M5 2.5Q5 1 6.5 2L18 9Q19.5 10 18 11L6.5 18Q5 19 5 17.5Z"/></svg></button>
+  <button id="next" title="Next cycle (→)" aria-label="Next cycle"><svg viewBox="0 0 20 20"><path d="M14 4v12M5 4l7 6-7 6"/></svg></button>
+  </div>
+  <div class="visit">
+   <svg id="profile" viewBox="0 0 82 28" aria-hidden="true"><path id="crest"/></svg>
+   <div class="caption"><span id="number"></span><div id="terrainName"><span id="current"></span><span id="incoming"></span></div></div>
+  </div>
+  <label class="speed button"><span id="factor">1×</span><svg viewBox="0 0 20 20"><path d="m4 7 6 6 6-6"/></svg>
+    <select id="speed" aria-label="Playback speed" title="Playback speed">
+      <option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option>
+    </select>
+  </label>
+ </div>
+ <div class="scrub"><span id="time">00:00</span><input id="seek" aria-label="Position in this cycle" type="range" step=".01" min="0" max="82" value="0"><span id="until" title="Cycle duration"></span></div>
+</footer>
+<aside class="ui" id="panel" hidden aria-label="Adjust Range II">
+ <div class="row">
+  <div class="tabs" role="group" aria-label="Adjustments">
+   <button id="airTab" aria-controls="air" aria-pressed="true">Atmosphere</button>
+   <button id="terrainTab" aria-controls="sliders" aria-pressed="false">Terrain</button>
+  </div>
+  <button id="close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
+ </div>
+ <div id="air">
+  <div class="colours">
+   <div>
+    <label class="groupLabel" for="low">Low ground</label>
+    <div class="colourBox">
+     <label class="swatch" id="lowSwatch" title="Choose low ground colour"><input type="color" id="low" value="#bae802" aria-label="Low ground colour"></label>
+     <input type="text" id="lowHex" aria-label="Low ground hex colour" value="#BAE802" maxlength="7" spellcheck="false" autocomplete="off" autocapitalize="characters">
+    </div>
+   </div>
+   <button id="swap" title="Swap colours" aria-label="Swap colours"><svg viewBox="0 0 22 22"><path d="M3 7h15m-4-4 4 4-4 4M19 15H4m4-4-4 4 4 4"/></svg></button>
+   <div>
+    <label class="groupLabel" for="ink">Peaks</label>
+    <div class="colourBox">
+     <label class="swatch" id="inkSwatch" title="Choose peak colour"><input type="color" id="ink" value="#e5ff08" aria-label="Peak colour"></label>
+     <input type="text" id="inkHex" aria-label="Peak hex colour" value="#E5FF08" maxlength="7" spellcheck="false" autocomplete="off" autocapitalize="characters">
+    </div>
+   </div>
+  </div>
+  <div id="elevation" title="Above this height the peak colour stays constant"></div>
+  <div id="distance"></div>
+ </div>
+ <div id="sliders" hidden></div>
+ <div class="actions">
+  <button id="compare" title="Hold to see the original colour and focus (B)" aria-pressed="false">
+   <svg viewBox="0 0 24 24"><path d="M2 12q4-7 10-7t10 7q-4 7-10 7T2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+   <span id="compareText">Hold for original</span>
+  </button>
+  <button id="reset" title="Reset atmosphere">Reset</button>
+ </div>
+</aside>
+<div id="note" class="ui" role="status"></div>
+</main>
+<script id="terrain">
+// Range II · SpacesOS Moyo · study 04 · Atmosphere
+// Built on the Moyo Ridgeline browser study, e7fc2d14664766a4e0a4a7094b72af623782efcf.
+// World coordinates: x across the horizon and z from far ground (0) to the viewer (1).
+const forms = ['Canyon','Summit','Escarpment','Ridgeline','Valley','Twin peaks'];
+const defaults = {rows:61, weight:1.38, roughness:54, relief:100, ink:'#e5ff08', low:'#bae802', level:75, blur:1.1, start:25};
+const {abs, min, max, floor, ceil, sin, cos, sqrt, exp, PI} = Math;
+const mix = (a,b,t) => a+(b-a)*t;
+const smooth = x => x<=0 ? 0 : x>=1 ? 1 : x*x*(3-2*x);
+const fade = x => x*x*x*(10+x*(6*x-15));
+const bell = (x,w) => exp(-(x*x)/(w*w));
+const crag = x => .375-sqrt(x*x+.00059);
+const fin = x => max(0,1-sqrt(x*x+.00072));
+const massif = (x,l,r) => {
+  const a=x/(x<0?l:r);
+  return .57*fin(a)+.43*bell(a,.85);
+};
+function generator(seed){
+  let a=seed|0;
+  return ()=>{
+    a=(a+0x6d2b79f5)|0;
+    let r=Math.imul(a^a>>>15,1|a);
+    r=(r+Math.imul(r^r>>>7,61|r))^r;
+    return ((r^r>>>14)>>>0)/4294967296;
+  };
+}
+// Rasterise each visible section as a round stroke. The cross-section is a
+// box convolved with a Gaussian. z sets the optical softness of this trace.
+// Unlike a blur of the whole picture, a close outline stays in focus when a
+// distant mountain crosses it. Tables depend on style and output size only.
+function strokeRenderer(){
+  let image,pixels,alpha,marked,ramp,profiles,style,palette,W,H;
+  const highByte=new Uint8Array(new Uint32Array([255]).buffer)[0]!==255;
+  const pack=(r,g,b)=>highByte?(r<<24)|(g<<16)|(b<<8)|255:0xff000000|(b<<16)|(g<<8)|r;
+  function erf(x){
+    const a=abs(x),t=1/(1+.3275911*a);
+    return Math.sign(x)*(1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-.284496736)*t+.254829592)*t*exp(-a*a));
+  }
+  function profile(z,S,s){
+    const r=s.weight*S*.5, d=max(0,(1-z-s.start/100)/(1-s.start/100));
+    const sigma=S*s.blur*d**1.42;
+    const edge=1/(Math.SQRT2*sqrt(.105+sigma*sigma)),aa=1/(Math.SQRT2*sqrt(.105));
+    const radius=r+2.95*sqrt(.105+sigma*sigma);
+    // Keep a trace of the narrow core as light spreads across the dark sky.
+    const gain=1+.38*(1-erf(r*edge)/erf(r*aa)), detail=.12*sigma/(sigma+r*.5);
+    const table=new Uint8Array(1025);
+    for(let k=0;k<1024;k++){
+      const x=radius*sqrt(k/1024);
+      const soft=.5*(erf((r+x)*edge)+erf((r-x)*edge));
+      const hard=.5*(erf((r+x)*aa)+erf((r-x)*aa));
+      table[k]=Math.round(min(1,gain*mix(soft,hard,detail))*255);
+    }
+    return {table,radius,factor:1024/(radius*radius)};
+  }
+  function begin(ctx,w,h,S,scale,s){
+    if(W!==w||H!==h){
+      W=w;H=h;image=ctx.createImageData(w,h);
+      pixels=new Uint32Array(image.data.buffer);
+      alpha=new Uint8Array(w*h);
+      marked=new Uint32Array(min(w*h,32*w));
+      ramp=new Uint32Array(h+2);style=palette='';
+    }
+    const key=[S,s.rows,s.weight,s.blur,s.start].join('/');
+    if(key!==style){
+      style=key;
+      const clear=profile(1,S,s);
+      profiles=Array.from({length:s.rows},(_,i)=>{
+        const z=i/s.rows;
+        return !s.blur||1-z<=s.start/100?clear:profile(z,S,s);
+      });
+    }
+    const colour=[scale,s.low,s.ink,s.level].join('/');
+    if(colour!==palette){
+      palette=colour;
+      const a=parseInt(s.low.slice(1),16),b=parseInt(s.ink.slice(1),16);
+      // The origin moves with the unraised plane of every trace. The same
+      // height picks the same colour even when projected at a different y.
+      for(let i=0;i<ramp.length;i++){
+        const u=smooth(i/(scale*.44*s.level/100));
+        ramp[i]=pack(Math.round(mix(a>>16,b>>16,u)),Math.round(mix((a>>8)&255,(b>>8)&255,u)),Math.round(mix(a&255,b&255,u)));
+      }
+    }
+    pixels.fill(pack(0,0,0));
+  }
+  function trace(i,base,line,sky,dx,opacity){
+    const {radius:r,table,factor}=profiles[i];
+    let count=0,x0=-dx,y0=line[0],last=sky[0]-y0;
+    sky[0]=min(sky[0],y0);
+    for(let j=1;j<line.length;j++){
+      const x=(j-1)*dx,y=line[j],gap=sky[j]-y;
+      sky[j]=min(sky[j],y);
+      // Interpolate exact visible endpoints at each foreground crossing.
+      if(gap>0||last>0){
+        let ax=x0,ay=y0,bx=x,by=y;
+        if(last<=0){const u=last/(last-gap);ax+=u*dx;ay+=u*(y-y0)}
+        else if(gap<=0){const u=gap/(gap-last);bx-=u*dx;by-=u*(y-y0)}
+        ax-=.5;ay-=.5;bx-=.5;by-=.5;
+        const vx=bx-ax,vy=by-ay,len=vx*vx+vy*vy,il=len?1/len:0;
+        const x1=max(0,ceil(ax-r)),x2=min(W-1,floor(bx+r));
+        const y1=max(0,ceil(min(ay,by)-r)),y2=min(H-1,floor(max(ay,by)+r));
+        for(let py=y1;py<=y2;py++){
+          const Y=py-ay,offset=py*W;
+          for(let px=x1;px<=x2;px++){
+            const X=px-ax,t=min(1,max(0,(X*vx+Y*vy)*il));
+            const a=X-vx*t,b=Y-vy*t,k=((a*a+b*b)*factor)|0;
+            if(k>=1024)continue;
+            const q=offset+px,level=table[k];
+            // Union overlapping segments before blending, so joins and
+            // tightly sampled sections never acquire luminous knots.
+            if(level>alpha[q]){
+              if(!alpha[q]){
+                if(count===marked.length){const big=new Uint32Array(2*count);big.set(marked);marked=big}
+                marked[count++]=q;
+              }
+              alpha[q]=level;
+            }
+          }
+        }
+      }
+      last=gap;x0=x;y0=y;
+    }
+    const baseRow=floor(base);
+    for(let j=0;j<count;j++){
+      const q=marked[j], k=Math.round(alpha[q]*opacity*(256/255));
+      alpha[q]=0;
+      const dst=pixels[q], src=ramp[max(0,baseRow-((q/W)|0))];
+      const rb=((((dst&0xff00ff)*(256-k)+(src&0xff00ff)*k)+0x800080)>>>8)&0xff00ff;
+      const ga=(((((dst>>>8)&0xff00ff)*(256-k)+((src>>>8)&0xff00ff)*k)+0x800080)>>>8)&0xff00ff;
+      pixels[q]=(ga<<8)|rb;
+    }
+  }
+  return {begin,trace,present:ctx=>ctx.putImageData(image,0,0)};
+}
+
+function rangeWorld(seed){
+  const painter=strokeRenderer();
+  // The noise and the slow sequence of forms use independent random streams.
+  const random=generator(seed), table=new Float32Array(65536);
+  for(let i=0;i<table.length;i++)table[i]=2*random()-1;
+  function noise(x,y){
+    const i=floor(x),j=floor(y),k=i+241*j,u=smooth(x-i),v=smooth(y-j);
+    return mix(mix(table[k&65535],table[k+1&65535],u),mix(table[k+241&65535],table[k+242&65535],u),v);
+  }
+  // A streaming sequence. Draw from all eligible families on each visit.
+  // Retain just 12 cycles for review, including the recent history used for
+  // weighting. Rewind beyond that by regenerating from the same seed.
+  const recent=[], lastSeen=Array(forms.length).fill(null);
+  function rewind(){recent.length=0;lastSeen.fill(null)}
+  function append(){
+    const last=recent[recent.length-1],index=last?last.index+1:0;
+    const start=last?last.end:0;
+    const pick=generator((seed^0x57cc209a)+Math.imul(index,0x7347121f));
+    let total=0;
+    const weights=forms.map((_,kind)=>{
+      const old=lastSeen[kind],age=old?index-old.index:Infinity;
+      let weight=age===1?0:age===2 ? .43 : age===3 ? .72 : 1;
+      // Give an old favourite a little encouragement. Never force a rotation.
+      if(old && age>9)weight+=min(1.2,(age-9)*.10);
+      if(!old && index>8)weight+=min(1.2,(index-8)*.10);
+      // Do not shuttle straight back through A B A B or A B C A B C.
+      if(age===2 && recent[recent.length-3]?.kind===last.kind)weight=0;
+      if(age===3 && recent[recent.length-4]?.kind===last.kind &&
+          recent[recent.length-5]?.kind===recent[recent.length-2]?.kind)weight=0;
+      total+=weight; return total;
+    });
+    const score=pick()*total,kind=weights.findIndex(bound=>score<bound);
+    const duration=54+floor(29*pick());
+    const span=.21+.155*pick(),lag=(pick()-.5)*.138;
+    const rand=generator((seed^0x757620d3)+Math.imul(index,0x251ca8a9));
+    const prior=lastSeen[kind];
+    let shape;
+    for(let attempt=0;attempt<10;attempt++){
+      shape={flip:rand()<.5,a:rand(),b:rand(),c:rand(),d:rand(),e:rand(),
+             p:rand()*2*PI,q:rand()*2*PI, spread:.85+rand()*.325,
+             tilt:(rand()-.5)*.31,shift:(rand()-.5)*.110,scale:.885+.19*rand()};
+      if(!prior || shape.flip!==prior.flip)break;
+      const delta=abs(shape.a-prior.a)+abs(shape.b-prior.b)+
+                  2*abs(shape.spread-prior.spread)+3*abs(shape.tilt-prior.tilt);
+      if(delta>1.16)break;
+      if(attempt===9)shape.flip=!prior.flip;
+    }
+    // The odd step gives every cycle its own relief coordinate, including
+    // when two random choices would otherwise be very similar.
+    const accent=((seed+Math.imul(index,0x9e3779b9))>>>0)/4294967296;
+    const visit={index,kind,start,end:start+duration,duration,span,lag,accent,...shape};
+    recent.push(visit);lastSeen[kind]=visit;
+    if(recent.length>12)recent.shift();
+    return visit;
+  }
+  function plan(index){
+    index=max(0,floor(index));
+    if(recent.length && recent[0].index>index)rewind();
+    while(!recent.length||recent[recent.length-1].index<index)append();
+    return recent[index-recent[0].index];
+  }
+  function at(seconds){
+    seconds=max(0,seconds);
+    if(recent.length && recent[0].start>seconds)rewind();
+    while(!recent.length||recent[recent.length-1].end<=seconds)append();
+    for(let i=recent.length-1;i>=0;i--)if(recent[i].start<=seconds)return recent[i];
+  }
+  // One continuous clock for erosion, with a slow shift of the relief in
+  // depth. The outgoing and arriving shapes meet with two flat derivatives.
+  function influence(current,phase,z){
+    const begin=current.span+(z-.5)*current.lag;
+    const finish=.974+(z-.5)*current.lag*.23;
+    return fade(max(0,min(1,(phase-begin)/(finish-begin))));
+  }
+  // Each section returns relief in fractions of frame height. All six forms
+  // share one erosion field and one camera. Interpolate elevation before clipping.
+  function section(g,z,t){
+    const {kind,flip,a,b,c,d,e,p,q}=g;
+    const phase=t+p, h=sin(.73*t+q), j=cos(.92*t+p);
+    const sweep=.039*sin(phase*.67)+.027*sin(6*z-.46*t+q);
+    const amp=.95+.095*sin(phase*.81)+.048*sin(z*9+t*.39+p);
+    const spurs=noise(z*6+6*a+t*.21,71+b*8);
+    const mirror=(flip?-1:1)/g.spread;
+    const axis=.5+g.shift+(z-.34)*g.tilt;
+    const far=bell(z-.092,.169), toe=bell(z-.715-.06*j,.20);
+    switch(kind){
+    case 0:{ // Cut a meandering, widening chasm through two shelves of rock.
+      const channel=.38+.24*a+.094*sin(z*(5+2*b)+p+.4*t)+sweep;
+      const edge=.025+.056*c+z*(.057+.094*d);
+      const wall=bell(z-.37-.07*h,.365);
+      const shelf=(.341+.044*b+.021*spurs)*wall*amp;
+      const terrace=.043+.05*e;
+      const spur=.24+a*.3;
+      return (x,f)=>{
+        const u=(x-axis)*mirror+.5;
+        const v=u-channel;
+        const bank=abs(v)-edge;
+        const k=bank+.015*f;
+        const steps=.18*smooth((k+.046+z*.02)*19)+.49*smooth(k*40)+.23*smooth((k-terrace)*29)+.10*smooth((k-terrace-.068)*43);
+        const crown=.106*massif(u-spur+.31-.1*z,.12,.20)+.062*massif(u-.87+.095*z,.11,.12);
+        const side=1-(.30-.20*e)*smooth(.5+21*v);
+        return shelf*steps*side*(.7+.3*bell(bank-.081,.23)) + steps*crown*wall +
+               .054*far*bell(v+.08,.30)+.022*toe*bell(v-.35,.22);
+      };
+    }
+    case 1:{ // One asymmetric horn, a long talus apron, lower outlying crags.
+      const loc=.175+.284*a+sweep+(z-.32)*(.21+.22*e);
+      const top=bell(z-.26-.108*c-.063*h,.175+.059*d);
+      const back=bell(z-.155-.045*j,.173), arm=bell(z-.52-.04*j,.19);
+      const high=amp*(.380+.061*b);
+      return x=>{
+        const u=(x-axis)*mirror+.5, dx=u-loc;
+        const head=massif(dx,.098+.079*c,.205+.18*e);
+        const shoulder=massif(dx-.13+.06*d,.125,.20);
+        const foot=.153*arm*massif(dx+.14,.20,.32);
+        return max(high*top*head,.215*top*shoulder,foot,
+                   .123*back*massif(u-.83+sweep,.30,.145))+
+                   .021*top*head+.068*toe*bell(dx-.18,.165)+.065*far*bell(u-.34,.28);
+      };
+    }
+    case 2:{ // A tilted table with a stepped fault and detached rock below.
+      const edge=.305+.305*a+sweep-.114*(z-.38)+.015*spurs;
+      const table=bell(z-.335-.067*h,.255+.051*c);
+      const cap=(.325+.061*d+.015*spurs)*amp*table;
+      const foot=bell(z-.493-.055*j,.30);
+      const block=.15+.13*b;
+      return (x,f)=>{
+        const u=(x-axis)*mirror+.5, dx=edge-u;
+        const lip=dx+.011*f;
+        const rise=.18*smooth((lip+.123)*8)+.19*smooth((lip+.043)*29)+.44*smooth((lip+.003)*52)+.19*smooth((lip-.021)*42);
+        const flat=(.56+.44*bell(dx-.065,.29+.09*b))*(1.045-.51*dx);
+        const outcrop=.192*foot*(.74+.34*e)*massif(dx+block,.107,.046+.047*e);
+        const scree=.096*toe*massif(dx+.10,.24,.35);
+        return max(cap*rise*flat,outcrop,scree)+.05*foot*bell(dx+.061,.205)+.06*far*bell(dx+.29,.23);
+      };
+    }
+    case 3:{ // A long, broken divide runs obliquely through the frame.
+      const bend=.119+.096*a+.144*z+sweep;
+      const first=.135+.23*b, last=.636+.21*d;
+      return x=>{
+        const u=(x-axis)*mirror+.5;
+        const dz=z-bend-(.52-.22*c)*(u-.3);
+        const serration=(.071+.117*c)*massif(u-first,.108,.162)+(.095+.101*e)*massif(u-last,.156,.075)+(.08+.082*a)*massif(u-.398-.17*g.accent,.09,.143)+.05*massif(u-.36,.046,.10);
+        const crest=(.218+.036*h+.057*e+.021*spurs+serration)*bell(u-.47,.49+.17*a)*amp;
+        const cross=massif(dz,.19,.226+.124*d);
+        const spur=.11*toe*massif(u-.35-.6*(z-.76)+sweep,.18,.31);
+        return crest*cross+.037*far*bell(u-.24,.25)+spur;
+      };
+    }
+    case 4:{ // A quiet glacial floor. Distant peaks are framed by closer slopes.
+      const opening=.32+.36*b+(.04+.22*d)*(z-.62)+sweep;
+      const left=bell(z-.47-.082*h,.306);
+      const right=bell(z-.626+.12*j,.287);
+      const gate=.18+.1*d;
+      const farPeak=bell(z-.098-.07*c,.114);
+      return x=>{
+        const u=(x-axis)*mirror+.5, dx=u-opening;
+        const v=dx-.20*(z-.45);
+        const lhs=.366*left*massif(v+gate+.22,.37,.33+.19*a);
+        const rhs=(.351+.135*e)*right*massif(dx-gate-.17,.29+.093*c,.365);
+        const snow=(.196+.076*d)*farPeak*(massif(dx-.066,.22,.149)+.59*massif(dx+.125,.12,.104));
+        return max(amp*lhs,rhs,snow)+.031*far*bell(dx,.286)+.024*toe*bell(dx+.22,.233);
+      };
+    }
+    case 5:{ // Two adjacent needles share a saddle. A low ridge crosses in front.
+      const loc=.216+.292*a+sweep-.089*(z-.36), gap=.111+.205*b;
+      const l=bell(z-.24-.09*d+.065*j,.194);
+      const r=bell(z-.359+.10*c-.06*h,.188);
+      const saddle=bell(z-.35,.286);
+      const fore=bell(z-.735+.083*h,.158);
+      return x=>{
+        const u=(x-axis)*mirror+.5, dx=u-loc;
+        const peak=(.341+.093*d)*l*massif(dx,.213,.081+.04*b);
+        const other=(.341+.095*e)*r*massif(dx-gap,.077+.044*b,.161);
+        const yoke=.152*saddle*bell(dx-gap*.5,.173+.058*c);
+        return amp*(max(peak,other,yoke)+.33*yoke)+.112*fore*massif(dx-.21-.15*j,.31,.249)+.059*far*bell(dx+.16,.30);
+      };
+    }
+    }
+  }
+  function draw(ctx,w,h,seconds,s=defaults,outlineOnly=false){
+    const old=at(seconds),f=(seconds-old.start)/old.duration;
+    const next=plan(old.index+1);
+    const heightOf=g=>g.scale*(1+.098*(g.accent-.5)+.043*sin(seconds*.02548+g.p*.52+g.accent*PI));
+    const lowGain=heightOf(old),highGain=heightOf(next);
+    const t=seconds*.049, n=s.rows, grain=s.roughness/100;
+    const wide=max(1,w/(1.86*h)), units=min(h,max(w/1.18,.65*h));
+    const S=max(.37,min(w/1500,h/900),min(w/975,h/1400)), scale=units*s.relief/100;
+    const m=outlineOnly?96:ceil(1392*wide), dx=w/m, stride=wide/m;
+    const start=.5-.5*wide;
+    const line=draw.line?.length===m+3?draw.line:(draw.line=new Float64Array(m+3));
+    const sky=draw.sky?.length===m+3?draw.sky:(draw.sky=new Float64Array(m+3));
+    sky.fill(h*2);
+    if(!outlineOnly){
+      if(s.original){
+        ctx.globalAlpha=1;ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);
+        ctx.strokeStyle=defaults.ink;ctx.lineWidth=S*s.weight;ctx.lineCap='round';ctx.lineJoin='round';
+      }else painter.begin(ctx,w,h,S,scale,s);
+    }
+    // A soft limit for very dense, heavy traces or tiny previews. Measure
+    // clearance to the outside of the stroke, including pixel coverage.
+    const gap=max(1,floor(.002*units)), shoulder=max(.45,.00065*units);
+    const knee=h-gap-.5*S*s.weight-1-shoulder;
+    // Keep the sample pitch of study 03 and omit the one at z=1.
+    // rows counts drawn traces. One more interval extends to the screen edge.
+    for(let i=n-1;i>=0;i--){
+      const z=i/n;
+      const base=h-(1-z)*units*.399;
+      const ease=smooth((1-z)*6.6);
+      const alpha=influence(old,f,z);
+      const one=section(old,z,t), two=alpha>0?section(next,z,t):null;
+      const jitter=noise(z*129,28+.22*t);
+      const cap=.782*units-(h-base), width=.120*units;
+      const b=cap-width;
+      for(let j=0;j<m+3;j++){
+        const x=start+(j-1)*stride;
+        const roll=noise(x*4.3+2.1,z*4.15+5.76+.33*t);
+        const fold=noise(x*11-.105*t,7*z+.19*t+32);
+        const v=z+.049*noise(5.3*x+.12*t,4.8*z-.24*t+55);
+        const u=x+.033*roll+.0101*fold;
+        const l=crag(noise(9.8*u+1.7*v+.17*t,6.3*v+.295*t+19));
+        const g=crag(noise(u*22-4.8*v-.24*t,10.3*v+.39*t+33));
+        const small=crag(noise(u*49+7*v,22*v+.41*t+79));
+        const edge=crag(noise((u*.81+x*.19)*95-6*v,39*v+.37*t+201));
+        const grit=noise((u*.67+x*.33)*215+14*v,88*v+.40*t+98);
+        const high=noise((u*.42+x*.58)*417,103*v-.55*t+45);
+        const sand=noise(x*623,185*z+3+.45*t);
+        const rock=one(u,g)*lowGain;
+        const form=two?mix(rock,two(u,g)*highGain,alpha)*(1+.46*alpha*(1-alpha)):rock;
+        const vein=.49*l+.327*g+.181*small+.096*edge+.038*grit+.015*high;
+        const erosion=.94+.108*roll+.046*fold+grain*vein;
+        const ground=(.022+.015*roll+.008*fold+.009*l+.006*g)*(.31+.69*sin(z*PI));
+        const detail=grain*(.00159+.00191*smooth(form*9))*((.47*sand+.73*high)+.77*grit);
+        const rise=scale*(ease*(form*erosion+ground)+detail);
+        const y=base-(rise>b?b+width*(rise-b)/sqrt((rise-b)*(rise-b)+width*width):rise);
+        // Approach the limit smoothly. Avoid a clipped or ruler-straight edge.
+        line[j]=y<=knee?y:knee+(y-knee)/(1+(y-knee)/shoulder);
+      }
+      if(outlineOnly){for(let j=0;j<m+3;j++)sky[j]=min(sky[j],line[j]);continue}
+      const opacity=.66+.295*smooth(z*2.95)+.033*sin(z*PI)+.011*jitter;
+      if(!s.original){painter.trace(i,base,line,sky,dx,opacity);continue}
+      // Clip the profile to the foreground. Interpolate the two endpoints
+      // at each occlusion rather than running an outline along the cut.
+      ctx.beginPath();
+      let x0=-dx,y0=line[0],last=sky[0]-y0;
+      if(last>0)ctx.moveTo(x0,y0);
+      sky[0]=min(sky[0],y0);
+      for(let j=1;j<m+3;j++){
+        const x=(j-1)*dx,y=line[j],gap=sky[j]-y;
+        if(gap>0){
+          if(last<=0){const d=last/(last-gap);ctx.moveTo(x0+d*dx,y0+d*(y-y0))}
+          ctx.lineTo(x,y);
+        }else if(last>0){const d=last/(last-gap);ctx.lineTo(x0+d*dx,y0+d*(y-y0))}
+        x0=x;y0=y;last=gap;sky[j]=min(sky[j],y);
+      }
+      ctx.globalAlpha=opacity;ctx.stroke();
+    }
+    if(!outlineOnly&&!s.original)painter.present(ctx);
+    ctx.globalAlpha=1;
+    return sky;
+  }
+  return {draw,plan,at};
+}
+
+</script>
+<script>
+'use strict';
+// Open locally. Optional ?seed=2971&hold=267 gives a reproducible paused frame.
+// Hold B for the original. Arrow keys move through successive landforms.
+// Space pauses, R restarts, N varies, A adjusts, F expands, H hides.
+const el=id=>document.getElementById(id);
+const app=el('app'),canvas=el('art'),ctx=canvas.getContext('2d',{alpha:false});
+const query=new URLSearchParams(location.search);
+const bounded=(q,lo,hi,fallback)=>q!==null&&q!==''&&Number.isFinite(+q)&&+q>=lo&&+q<=hi?+q:fallback;
+function freshSeed(){
+  return Math.floor(Math.random()*1000000)
+}
+const startSeed=floor(bounded(query.get('seed'),0,4294967295,freshSeed()));
+const hold=bounded(query.get('hold'),0,31536000,null);
+const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+let seed=startSeed, field=rangeWorld(seed), params={...defaults}, stamp=hold??0;
+let comparing=false;
+let playing=hold===null&&!reduce.matches, scrubbing=false, keyboard=false, visit=-1;
+let pending=0, prev=null, due=0, dirty=true, hideTimer, noteTimer;
+const fmt=t=>[floor(t/60),floor(t%60)].map(n=>String(n).padStart(2,'0')).join(':');
+function notify(text){
+  el('note').textContent=text;clearTimeout(noteTimer);
+  noteTimer=setTimeout(()=>{el('note').textContent=''},1600)
+}
+function hide(){
+  clearTimeout(hideTimer);
+  if(el('panel').hidden){app.classList.add('sleep');if(document.activeElement!==document.body)document.activeElement.blur()}
+}
+function wake(){
+  clearTimeout(hideTimer);
+  if(app.classList.contains('sleep')&&!playing)refresh();
+  app.classList.remove('sleep');
+  if(playing&&!comparing&&!keyboard&&!scrubbing&&el('panel').hidden&&document.activeElement!==el('seed')&&document.activeElement!==el('speed')){
+    hideTimer=setTimeout(hide,3800)
+  }
+}
+function request(){if(!pending&&!document.hidden)pending=requestAnimationFrame(frame)}
+function refresh(){dirty=true;request()}
+function fit(){
+  const r=canvas.getBoundingClientRect(),d=min(devicePixelRatio||1,3,3840/max(1,r.width,r.height));
+  const w=max(1,Math.round(r.width*d)),h=max(1,Math.round(r.height*d));
+  if(w!==canvas.width||h!==canvas.height){canvas.width=w;canvas.height=h;refresh()}
+}
+function frame(now){
+  pending=0;
+  if(document.hidden)return;
+  if(dirty||now>=due-1){
+    if(playing&&!comparing&&!scrubbing&&prev!==null) stamp+=min(.12,max(0,(now-prev)/1000))*Number(el('speed').value);
+    prev=now;
+    due=dirty||!due||now>due+1000/30?now+1000/30:due+1000/30;
+    dirty=false;
+    const ridge=field.draw(ctx,canvas.width,canvas.height,stamp,comparing?{...params,original:true}:params);
+    synchronise(ridge);
+  }
+  if(playing&&!comparing&&!scrubbing)request()
+}
+function seek(t){stamp=max(0,t);prev=null;refresh();wake()}
+function playback(run){
+  playing=run;prev=null;
+  app.classList.toggle('paused',!run);
+  const label=run?'Pause':'Play';
+  el('play').setAttribute('aria-label',label);el('play').title=label+' (Space)';
+  refresh();wake()
+}
+function setPanel(show){
+  if(!show)compare(false);
+  el('panel').hidden=!show;
+  app.classList.toggle('editing',show);
+  el('tune').setAttribute('aria-expanded',String(show));wake()
+}
+function sizeSeed(){el('seed').style.width=(max(3,el('seed').value.length)+2.8)+'ch'}
+function setSeed(value){
+  seed=value;field=rangeWorld(seed);visit=-1;
+  el('seed').value=seed;sizeSeed();seek(0)
+}
+function showRange(control){
+  control.style.setProperty('--pos',100*(+control.value-Number(control.min))/(+control.max-Number(control.min))+'%')
+}
+function stepBy(direction){
+  const now=field.at(stamp);
+  seek(field.plan(max(0,now.index+direction)).start)
+}
+el('previous').onclick=()=>stepBy(-1);
+el('next').onclick=()=>stepBy(1);
+
+// The little profile is sampled from the frame on screen, not a preset.
+function synchronise(ridge){
+  const cycle=field.at(stamp),elapsed=stamp-cycle.start;
+  const scrubber=el('seek');
+  if(visit!==cycle.index){
+    visit=cycle.index;
+    el('previous').disabled=visit===0;
+    scrubber.min='0';scrubber.max=String(cycle.duration);
+    el('until').textContent=fmt(cycle.duration);
+    el('number').textContent='Cycle '+String(visit+1).padStart(2,'0');
+    el('number').title='Starts at '+fmt(cycle.start)+' (seed '+seed+')';
+    el('current').textContent=forms[cycle.kind]
+  }
+  const coming=elapsed/cycle.duration>cycle.span+.115?forms[field.plan(visit+1).kind]:'';
+  if(el('incoming').textContent!==coming)el('incoming').textContent=coming;
+  const clock=fmt(elapsed);
+  if(el('time').textContent!==clock)el('time').textContent=clock;
+  if(!scrubbing)scrubber.value=elapsed;
+  showRange(scrubber);
+  if(!app.classList.contains('sleep')){
+    const w=canvas.width,h=canvas.height,units=min(h,max(w/1.18,.65*h));
+    let path='';
+    for(let i=0;i<=80;i++){
+      const y=26-((h-ridge[1+Math.round((ridge.length-3)*i/80)])/units-.36)*56;
+      path+=(i?'L':'M')+(i+1)+' '+max(1,min(27,y)).toFixed(1)
+    }
+    el('crest').setAttribute('d',path)
+  }
+}
+const sliders=[
+ ['level','Peak colour at',5,100,1,v=>v+'%','elevation'],
+ ['blur','Distance blur',0,3,.05,v=>v===0?'Off':v.toFixed(2)+' px','distance'],
+ ['start','Blur starts at',0,95,1,v=>v+'%','distance'],
+ ['relief','Relief',30,145,1,v=>v+'%','sliders'],
+ ['roughness','Roughness',0,100,1,v=>v+'%','sliders'],
+ ['rows','Traces',24,96,1,String,'sliders'],
+ ['weight','Line weight',.55,2.5,.01,v=>v.toFixed(2),'sliders']
+];
+function colourRamp(){
+  const level=el('level');
+  // Centre the transition endpoint under the thumb across all track sizes.
+  const pct=(params.level-5)/95,at='calc('+(pct*100)+'% + '+(6-12*pct)+'px)';
+  level.style.setProperty('--ramp','linear-gradient(90deg,'+params.low+' 0%,'+params.ink+' '+at+','+params.ink+' 100%)')
+}
+function assign(key,val){
+  const slider=el(key);
+  params[key]=val;slider.value=val;showRange(slider);
+  const text=sliders.find(r=>r[0]===key)[5](val);
+  el(key+'Value').value=text;slider.setAttribute('aria-valuetext',text);
+  if(key==='level')colourRamp();
+  if(key==='blur'&&el('start')){
+    el('start').disabled=!val;
+    el('start').parentElement.classList.toggle('muted',!val)
+  }
+  refresh()
+}
+for(const [key,label,lo,hi,step,format,group] of sliders){
+  const div=document.createElement('div');
+  div.innerHTML='<div class="pair"><label for="'+key+'">'+label+'</label><output for="'+key+'" id="'+key+'Value"></output></div><input type="range" id="'+key+'" min="'+lo+'" max="'+hi+'" step="'+step+'">';
+  el(group).appendChild(div);
+  el(key).oninput=e=>assign(key,+e.target.value);
+  el(key).ondblclick=()=>assign(key,defaults[key]);
+  if(key==='start')el(key).title='Distance from the viewer. Higher values keep more of the foreground sharp.'
+}
+for(const [key] of sliders)assign(key,params[key]);
+function tint(key,colour,editing=false){
+  params[key]=colour.toLowerCase();el(key).value=params[key];
+  if(!editing)el(key+'Hex').value=colour.toUpperCase();
+  el(key+'Swatch').style.backgroundColor=colour;colourRamp();refresh()
+}
+for(const key of ['low','ink']){
+  const hex=el(key+'Hex');
+  el(key).oninput=e=>tint(key,e.target.value);
+  el(key).onchange=e=>tint(key,e.target.value);
+  let before;
+  hex.onfocus=()=>{before=params[key];hex.select()};
+  hex.oninput=()=>{
+    const str=hex.value.trim().replace(/^#/,'');
+    if(/^[0-9a-f]{6}$/i.test(str))tint(key,'#'+str,true)
+  };
+  hex.onblur=()=>{
+    let str=hex.value.trim().replace(/^#/,'');
+    if(/^[0-9a-f]{3}$/i.test(str))str=str.split('').map(c=>c+c).join('');
+    if(!/^[0-9a-f]{6}$/i.test(str)){
+      tint(key,before);notify('Enter a three or six digit hex colour')
+    }else tint(key,'#'+str)
+  };
+  hex.onkeydown=e=>{
+    if(e.key==='Escape'){hex.value=before;e.stopPropagation();hex.blur()}
+    if(e.key==='Enter'){e.preventDefault();hex.blur()}
+  };
+  tint(key,params[key])
+}
+el('swap').onclick=()=>{
+  const low=params.low;tint('low',params.ink);tint('ink',low)
+};
+function switchPanel(air){
+  el('air').hidden=!air;el('sliders').hidden=air;
+  el('airTab').setAttribute('aria-pressed',String(air));
+  el('terrainTab').setAttribute('aria-pressed',String(!air));
+  el('reset').title=air?'Reset atmosphere':'Reset terrain';
+  el('reset').setAttribute('aria-label',el('reset').title);
+  el('panel').scrollTop=0
+}
+el('airTab').onclick=()=>switchPanel(true);
+el('terrainTab').onclick=()=>switchPanel(false);
+switchPanel(true);
+el('reset').onclick=()=>{
+  const terrain=el('air').hidden;
+  if(!terrain){tint('low',defaults.low);tint('ink',defaults.ink)}
+  for(const [key,,,,,,group] of sliders)if((group==='sliders')===terrain)assign(key,defaults[key])
+};
+// Freeze the artwork clock while comparing. A press never overwrites edits.
+const compareButton=el('compare');
+function compare(on){
+  if(comparing===on)return;
+  comparing=on;prev=null;if(on)clearTimeout(hideTimer);else if(!app.classList.contains('sleep'))wake();
+  compareButton.setAttribute('aria-pressed',String(on));
+  el('compareText').textContent=on?'Original':'Hold for original';
+  refresh()
+}
+compareButton.onpointerdown=e=>{
+  if(e.button!==0)return;
+  compareButton.setPointerCapture?.(e.pointerId);compare(true)
+};
+compareButton.onlostpointercapture=compareButton.onpointerup=compareButton.onpointercancel=()=>compare(false);
+compareButton.oncontextmenu=e=>e.preventDefault();
+compareButton.onkeydown=e=>{
+  if(e.key===' '||e.key==='Enter'){e.stopPropagation();e.preventDefault();compare(true)}
+};
+compareButton.onblur=()=>compare(false);
+window.addEventListener('blur',()=>compare(false));
+window.addEventListener('keyup',e=>{
+  if(comparing&&['b',' ','enter'].includes(e.key.toLowerCase()))compare(false)
+});
+el('play').onclick=()=>playback(!playing);
+el('speed').onchange=e=>{
+  el('factor').textContent=e.target.selectedOptions[0].text;
+  prev=null;if(!keyboard)e.target.blur();wake()
+};
+el('speed').onblur=()=>setTimeout(wake,0);
+el('seek').onpointerdown=e=>{
+  scrubbing=true;prev=null;wake();
+  e.target.setPointerCapture?.(e.pointerId)
+};
+function stopScrub(){
+  if(scrubbing){scrubbing=false;prev=null;if(!keyboard)el('seek').blur();refresh();wake()}
+}
+el('seek').addEventListener('lostpointercapture',stopScrub);
+window.addEventListener('pointerup',stopScrub);
+window.addEventListener('pointercancel',stopScrub);
+el('seek').oninput=e=>{
+  const cycle=field.at(stamp);
+  seek(cycle.start+min(cycle.duration-.01,Number(e.target.value)));showRange(e.target)
+};
+el('seed').oninput=sizeSeed;
+el('seed').onfocus=e=>{clearTimeout(hideTimer);e.target.select()};
+el('seed').onblur=e=>{
+  const n=e.target.valueAsNumber;
+  if(Number.isInteger(n)&&n>=0&&n<=4294967295){if(seed!==n)setSeed(n)}
+  else notify('Enter a whole number from 0 to 4294967295');
+  e.target.value=seed;sizeSeed();wake()
+};
+el('seed').onkeydown=e=>{
+  if(e.key==='Escape'){e.target.value=seed;e.stopPropagation();e.target.blur()}
+  if(e.key==='Enter')e.target.blur()
+};
+el('shuffle').onclick=()=>{
+  const n=freshSeed();
+  setSeed(n===seed?(n+1)%1000000:n)
+};
+el('tune').onclick=()=>setPanel(el('panel').hidden);
+el('close').onclick=()=>{setPanel(false);if(keyboard)el('tune').focus()};
+el('save').onclick=()=>{
+  if(comparing)return;
+  const shot=document.createElement('canvas'), zoom=3240/max(canvas.width,canvas.height);
+  shot.width=max(1,Math.round(canvas.width*zoom));shot.height=max(1,Math.round(canvas.height*zoom));
+  const at=+stamp.toFixed(3);
+  field.draw(shot.getContext('2d',{alpha:false}),shot.width,shot.height,at,params);
+  const name='Moyo-Range-II-Atmosphere-04-'+seed+'-c'+(field.at(at).index+1)+'-'+at.toFixed(3)+'s-'+params.rows+'r-'+params.relief+'h-'+params.roughness+'g-'+params.weight+'w-'+
+    params.low.slice(1)+'-'+params.ink.slice(1)+'-'+params.level+'pct-'+params.blur+'px-'+params.start+'start.png';
+  shot.toBlob(blob=>{
+    if(!blob){notify('Could not save this frame');return}
+    const a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(blob);
+    document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+  },'image/png')
+};
+function syncFull(){
+  const full=!!(document.fullscreenElement||document.webkitFullscreenElement);
+  app.classList.toggle('full',full);
+  const label=full?'Exit fullscreen':'Fullscreen';
+  el('expand').setAttribute('aria-label',label);el('expand').title=label+' (F)';
+  fit();wake()
+}
+el('expand').onclick=async()=>{
+  setPanel(false);
+  try{
+    if(document.fullscreenElement||document.webkitFullscreenElement)await (document.exitFullscreen||document.webkitExitFullscreen).call(document);
+    else await (app.requestFullscreen||app.webkitRequestFullscreen).call(app)
+  }catch{notify('Fullscreen is unavailable in this viewer');wake()}
+};
+document.addEventListener('fullscreenchange',syncFull);
+document.addEventListener('webkitfullscreenchange',syncFull);
+document.addEventListener('visibilitychange',()=>{
+  prev=null;
+  if(document.hidden){compare(false);cancelAnimationFrame(pending);pending=0;stopScrub()}
+  else refresh()
+});
+reduce.addEventListener?.('change',e=>{if(e.matches)playback(false)});
+document.addEventListener('pointermove',e=>{if(e.pointerType!=='touch'){keyboard=false;wake()}});
+document.addEventListener('pointerdown',e=>{keyboard=false;if(e.target!==canvas)wake()});
+canvas.onclick=()=>{
+  if(!el('panel').hidden){setPanel(false);return}
+  if(app.classList.contains('sleep'))wake();else hide()
+};
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  const k=e.key.toLowerCase(),tag=e.target.tagName;
+  if(k==='tab'){keyboard=true;wake();return}
+  if(k==='escape'){setPanel(false);if(keyboard)el('tune').focus();return}
+  if(e.repeat||tag==='SELECT'||(tag==='INPUT'&&['number','text'].includes(e.target.type)))return;
+  if(k==='b'){e.preventDefault();compare(true);return}
+  if(comparing)return;
+  if(tag==='INPUT'&&(k.startsWith('arrow')||(e.target.type==='color'&&k===' ')))return;
+  if(k===' '&&keyboard&&tag==='BUTTON')return;
+  const keys={' ':'play',n:'shuffle',a:'tune',f:'expand',s:'save',h:'art'};
+  if(k==='r'){seek(0)}
+  else if(k==='arrowleft'||k==='arrowright'){
+    e.preventDefault();stepBy(k==='arrowright'?1:-1)
+  }
+  else if(/^[1-9]$/.test(k))seek(field.plan(+k-1).start);
+  else if(Object.prototype.hasOwnProperty.call(keys,k)){e.preventDefault();el(keys[k]).click()}
+});
+window.addEventListener('resize',fit);
+if(window.ResizeObserver)new ResizeObserver(fit).observe(canvas);
+el('seed').value=seed;sizeSeed();fit();playback(playing);
+
+</script>
+</body>
+</html>
