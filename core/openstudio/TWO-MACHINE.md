@@ -30,26 +30,28 @@ Record the build and runtime results separately. The last command checks the pac
 
 ## Install sequence after approval
 
-1. **Preflight locally.** Use the approved checkout on both sides. Build or fetch packages before switching to an isolated trial network. With the Framework’s everyday session left running, reserve a separate nested study on each side. From a Wayland terminal on the ARM guest, launch `scripts/spaces-kwin --open-studio`, exercise the board and exit. This checks the local graphics path independently of remote identity and routing. Use normal motion first. The earlier accepted loopback and split-namespace evidence was on one machine.
-2. **Create disposable identities.** From each checkout, enter the locked Python environment with `nix-shell --extra-experimental-features flakes core/openstudio/shell.nix`. Check that both clocks are current. Set `scratch=$(mktemp -d)` on each machine and keep that path for its later terminals. Use the [Core provisioning procedure](NETWORK.md#install--later-linux-guest-on-a-mac-trial). Generate the guest key **on the guest**. Compare its public device ID over a trusted separate channel before the Framework issues its certificate. Return only `identity.pem` and `host.pem` to the guest and compare the host fingerprint there. Keep the guest key, the Framework owner key and host database on their respective machines.
-3. **Prove access before graphics.** Start `python3 -B -m core.openstudio.network serve "$scratch/trial/host" "$host_ip" "$port"` on the Framework in the Core Python environment. Keep it running. Use the two headless clients to verify `ready`, both distinct person IDs, a refused guest entry before acceptance, then one Editor invitation and acceptance. Close those clients. The guest’s absolute profile path is its locally created `remote` directory. The Framework’s is `trial/first`.
-4. **Start one desktop per machine.** Set `profile` separately in each parent Wayland terminal. Run the commands below on their indicated machines. Each takes only that participant’s profile. The sample names select artwork. The verified device and membership determine access. [Solo desktop contract](../../session/kwin/openstudio/NETWORK.md#install--one-desktop-per-participant)
+Use the same reviewed revision on both machines and current clocks. Complete the guest Wayland preflight above with `scripts/spaces-kwin --open-studio` and exit it. For the shared trial, open a terminal at the repository root on each machine and enter the pinned Core environment:
 
-   ```sh
-   # Framework
-   scripts/spaces-kwin --open-studio-client "$host_ip" "$port" "$profile" iris
-   # Linux VM on the Mac
-   scripts/spaces-kwin --open-studio-client "$host_ip" "$port" "$profile" leo
-   ```
+```sh
+nix-shell --extra-experimental-features flakes core/openstudio/shell.nix
+```
 
-5. **Exercise the shared Space.** Use synthetic artwork and note pass/fail for each observation. Record perceived input and render delay separately.
+1. **Mac Linux guest.** Run `python3 -B -m core.openstudio.session_trial guest`. It creates a temporary private key. Read or send the full public device ID to the Framework operator over a trusted channel. Leave this terminal open.
+2. **Framework.** Run `python3 -B -m core.openstudio.session_trial host "$host_ip" "$port"` with the chosen Framework LAN address and permitted unprivileged port. Paste the verified guest ID. The helper starts Core, checks the owner's board snapshot and issues one Editor invitation. Append `--role viewer` for a read-only trial.
+3. **Exchange and join.** Transfer only the printed `ithos-offer.json` to the guest using the agreed private transfer method. Give the guest the host fingerprint separately, for example by reading it from the Framework display. At the guest prompts, enter the local offer path and the fingerprint. Check the role and type `join`. The helper authenticates with Core, accepts that specific invitation, checks current membership and reads a board snapshot. A different response leaves the invitation pending.
+4. **Open Ithos.** Each helper prints a complete desktop command. Run it in a second Wayland terminal at the same checkout on that machine. Keep both helpers open. The guest can relaunch its printed command to reconnect with the same identity.
+5. **Finish.** Exit both nested desktops, then press Return in the guest and host helpers. Each removes its temporary profiles. The Framework also stops its listener and removes its database and original offer. Delete the transferred offer copy and revert the clean VM snapshot. Restart at step 1 for fresh identities after a failed or finished trial. After a forced kill, stop any remaining trial listener before deleting only the trial directory identified by the printed offer or profile path.
 
-   | Action | Expected observation |
-   | --- | --- |
-   | Owner moves Folds while the guest edits the sleeve | Both desktops show both commits. Each keeps its camera. Clicking a portrait visits the peer once, then the two views can move independently. |
-   | Guest goes to personal Home mid-drag | The owner sees the hold cancel and guest pointer disappear. An owner edit made while the guest is Home is visible when the guest returns to Ithos. |
-   | Interrupt only the guest client mid-drag and reconnect with its original profile | The owner can continue. The guest receives the committed board on return. The abandoned drag and Follow stay cleared. |
-   | Stop and restart only the Core host using the same database, address and port | Personal Home works during the outage. Both clients can return to the latest committed board. Neither replays an unacknowledged edit. |
-   | Remove the Editor via the owner’s headless client, using the current membership ID | Guest re-entry is refused. Reinvite the same person as Viewer using a fresh request ID. After acceptance, entry and camera movement work and a write returns `editor_required` over the Core interface. |
+### Trial observations
 
-6. **Exit and clean up.** Use **Exit study** or `scripts/spaces-kwin --stop` in each respective parent, stop the separately started Core host and check that its port is released. Remove only the trial profiles, database, public exchange copies and scratch directories. Delete the disposable VM disk or revert the clean snapshot. Keep keys, network details, logs and captures private. Return the tested revision, guest renderer, route mode, result and any blocker to SpacesOS Architect.
+Use synthetic artwork and record pass/fail and perceived delay. The first three checks use the guided session. The [extended Core procedure](NETWORK.md#install--later-linux-guest-on-a-mac-trial) gives Install direct host lifecycle and membership controls for the last two.
+
+| Action | Expected observation |
+| --- | --- |
+| Owner moves Folds while the guest edits the sleeve | Both desktops show both commits. Each keeps its camera. Clicking a portrait visits the peer once, then the two views can move independently. |
+| Guest goes to personal Home mid-drag | The owner sees the hold cancel and guest pointer disappear. An owner edit made while the guest is Home is visible when the guest returns to Ithos. |
+| Interrupt only the guest client mid-drag and reconnect with its original profile | The owner can continue. The guest receives the committed board on return. The abandoned drag and Follow stay cleared. |
+| Stop and restart only the Core host using the same database, address and port | Personal Home works during the outage. Both clients can return to the latest committed board. Neither replays an unacknowledged edit. |
+| Remove the Editor via the owner’s headless client, using the current membership ID | Guest re-entry is refused. Reinvite the same person as Viewer using a fresh request ID. After acceptance, entry and camera movement work and a write returns `editor_required` over the Core interface. |
+
+Return the tested revision, guest renderer, route mode, results and any blocker to SpacesOS Architect. Keep profiles, offers and participant diagnostics private.
