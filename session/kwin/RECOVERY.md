@@ -4,7 +4,7 @@
 
 ## External display recovery (#125)
 
-**Review only, based on #124.** Connecting or removing a monitor in this candidate requests the native lock. Unlock on the laptop. Home, the menu bar, dock and existing windows should be available there with the cable still connected. The external display stays off. The Settings icon and Spaces → Settings both lead to **Displays**. Quick Settings → Display opens the same read-only card. Escape, Return, Done or a click outside dismisses it.
+**Isolated review only.** Connecting or removing a monitor in this candidate requests the native lock. Unlock on the laptop. Home, the menu bar, dock and existing windows should be available there with the cable still connected. The external display stays off. The Settings icon and Spaces → Settings both lead to **Displays**. Quick Settings → Display opens the same read-only card. Escape, Return, Done or a click outside dismisses it.
 
 On #124, KWin could enable two outputs and lock while the shell correctly withdrew all three layers. With two virtual DRM heads, the primary greeter crashed after password acceptance in two control runs. The locker stayed active. In a separate run with KScreenLocker’s built-in fallback, the password worker succeeded, KWin unlocked, and the editor accepted the next character. The shell still had no approved target. Disconnecting the extra output let the shell remap in an independent virtual-output probe. These observations do not establish the authentication sequence on hardware.
 
@@ -17,7 +17,13 @@ On #124, KWin could enable two outputs and lock while the shell correctly withdr
 
 ### Isolated evidence and limits
 
-Run the **monitors** VM and the ordinary lock VM in [LOGIN.md](LOGIN.md). Only the VM build treats its first virtual connector as internal. The test forces the second connector on, requests a 125% external-only layout, disconnects, reconnects, unplugs while locked, and starts a fresh login with both attached. It checks lock state, denied manual repair, password worker results, shell and editor identity, typed characters at the original caret, and the reported 150% laptop display. It compares the second head against QEMU's inactive image, observes frame requests on inhibited render loops and samples the laptop for editor pixels during confirmed lock until authentication. The independent virtual Qt test disables the plugin only in its test subclass so it still exercises an actual unapproved substitute and replacement screen.
+Run the **monitors** VM and the ordinary lock VM in [LOGIN.md](LOGIN.md). Only the VM build treats its first virtual connector as internal. The test forces the second connector on, requests a 125% external-only layout, disconnects, reconnects, unplugs while locked, and starts a fresh login with both attached. Only the synthetic editor has the solid colour used as the visibility marker.
+
+- The guest signals immediately when KWin confirms the lock. The driver checks the first laptop sample and acknowledges it before the guest checks repair denial or greeter readiness. Every aligned editor pixel is forbidden until the password worker reports success. The log gives an upper bound for the first sample including the acknowledgement, plus the sample count and longest interval for each lock.
+- A second observer compares the external head with its inactive image through output changes, authentication, typing and the fresh login. It reports its own count and longest interval. The VM also checks for frame requests on inhibited render loops. Either an unexpected pixel or a sampling gap of a second or more fails the run.
+- After each successful authentication the driver sends `b` on the first sampled frame showing the editor, then `d` separately. It never clicks, waits for focus or repeats a key. The editor checks active focus, exact document contents and caret position on each change, recording only pass or fail. Only after both edits does the guest check the same Home, shell, editor, active window and 150% panel. Four unlocks must produce exactly eight changes.
+
+The independent virtual Qt test disables the plugin only in its test subclass so it still exercises an actual unapproved substitute and replacement screen.
 
 These checks cannot prove every physical scanout, hardware plane, firmware handover or failed modeset. Any exposed transition blocks deployment. No physical tests, installation, external approval, mirroring or closed-lid operation are part of this checkpoint. The next review covers a local searchable Displays card, external main with the open laptop second, per-display scale, arrangement, keyboard-accessible Keep and Revert, automatic rollback, and verified reconnect. Keep those changes separate from shared Space state.
 

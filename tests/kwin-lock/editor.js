@@ -13,10 +13,11 @@ const buffer = editor.buffer;
 buffer.text = "ac";
 buffer.place_cursor(buffer.get_iter_at_offset(1));
 const prefix = ARGV[0];
-// The automatic-lock study keeps the very same editor and caret across
-// both cycles. Save only state and pass/fail, never buffer contents.
+// Each unlock must insert b, then d, in the same unsaved document.
+// Save only state and pass/fail, never buffer contents.
 const automatic = prefix.startsWith("primary-edit-") || prefix === "primary-displays";
 let edits = 0;
+let expected = "a";
 if (automatic) {
     const report = () => GLib.file_set_contents(prefix + ".focus",
         win.is_active && editor.has_focus ? "yes" : "no");
@@ -25,8 +26,9 @@ if (automatic) {
 }
 buffer.connect("changed", () => {
     if (automatic) {
-        const expected = ["abc", "abdc", "abdbc", "abdbdc"][edits++];
-        const valid = expected && buffer.text === expected && buffer.cursor_position === edits + 1;
+        edits++;
+        expected += edits % 2 ? "b" : "d";
+        const valid = buffer.text === expected + "c" && buffer.cursor_position === edits + 1;
         const focused = win.is_active && editor.has_focus;
         GLib.file_set_contents(prefix + ".edit" + edits, valid && focused ? "pass" : "fail");
         return;

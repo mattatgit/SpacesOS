@@ -2,6 +2,7 @@
 
 from contextlib import ExitStack
 import json
+import math
 import os
 from pathlib import Path
 import sys
@@ -177,6 +178,7 @@ def connected(s):
 
 
 def displays(s):
+    from concurrent.futures import ThreadPoolExecutor
     from check_windows import query
 
     v = SimpleNamespace(s=s, wait=wait)
@@ -198,12 +200,15 @@ def displays(s):
     original = focused()
     assert original and original[1] == "Virtual-1"
     assert panel() == [("Virtual-1", 1.5)]
+    requests = s.stack.enter_context(ThreadPoolExecutor(max_workers=1))
     mark("ready")
     for step in ("connect", "substitute", "disconnect", "again"):
+        request = None
         if step == "substitute":
-            # An external-only request must not make it a trusted panel.
+            # Observe lock even while the external-only request is in flight.
             wait(lambda: Path("substitute").exists(), 20)
-            login.run(
+            request = requests.submit(
+                login.run,
                 [
                     os.environ["SPACES_KWIN_OUTPUTS"],
                     "output.Virtual-2.enable",
@@ -212,20 +217,38 @@ def displays(s):
                 ],
                 s.env,
             )
-        wait(lambda: guard.locked(s.bus), 35)
+        # Signal the observer directly on lock confirmation. Don't wait for
+        # another guest command, a display query or the greeter to start.
+        deadline = time.monotonic() + 35
+        while not guard.locked(s.bus):
+            assert time.monotonic() < deadline, "Lock not confirmed"
+            time.sleep(0.005)
+        confirmed = time.monotonic()
+        mark(step + "-locked")
+        while not Path(f"{mode}.{step}-sampled").exists():
+            assert time.monotonic() - confirmed < 5, "No locked panel sample"
+            time.sleep(0.005)
+        # Upper bound includes signalling and the first capture round trip.
+        elapsed = math.ceil((time.monotonic() - confirmed) * 1000)
+        Path(f"{mode}.{step}-ms").write_text(str(elapsed))
+        if request:
+            request.result()
         assert rescue.request("--repair") == "blocked"
         wait(lambda: greeter(s.kwin.pid), 12)
         print("LOCK", step, panel(), s.shell_call("surfaces"), flush=True)
-        mark(step + "-locked")
+        mark(step + "-prompt")
         wait(lambda: not guard.locked(s.bus), 50)
+        # Input comes from QEMU as soon as the editor is visible. Only
+        # inspect focus and session health after both edits have landed.
+        wait(lambda: Path(f"{mode}.{step}-typed").exists(), 15)
         wait(lambda: not greeter(s.kwin.pid), 8)
         assert s.health() == home and s.shell.pid == shell and editor.poll() is None
+        assert focused() == original
         print(
             "UNLOCK",
             step,
             panel(),
             s.shell_call("surfaces"),
-            focused() == original,
             flush=True,
         )
         assert panel() == [("Virtual-1", 1.5)]
@@ -234,7 +257,7 @@ def displays(s):
             if step in ("connect", "substitute")
             else ["Virtual-1"]
         )
-        wait(lambda: s.shell_call("status") == "ready" and focused() == original, 10)
+        wait(lambda: s.shell_call("status") == "ready", 10)
         mark(step + "-unlocked")
     wait(lambda: Path("finish").exists(), 15)
 

@@ -2,9 +2,10 @@
 
 # ruff: noqa: F821
 from concurrent.futures import ThreadPoolExecutor
+from math import ceil
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from threading import Event, Lock
+from threading import Event, RLock
 import time
 
 from PIL import Image
@@ -31,10 +32,7 @@ def wait_stage(stage: str, timeout: int = 55) -> None:
     machine.succeed(f"test ! -f {home}/failed")
 
 
-monitor = Lock()
-covered = Event()
-submitted = Event()
-authenticated = Event()
+monitor = RLock()
 stop = Event()
 
 
@@ -72,45 +70,81 @@ def contains_ink(rgb: bytes) -> bool:
     return False
 
 
-def watch() -> None:
-    # Observe the second head even while unlocked and during the modeset.
-    # Its QEMU "display inactive" image must never become a desktop.
+def watch_external(inactive: Image.Image) -> tuple[int, float]:
+    # Keep watching this head through modesets, authentication, edits and
+    # the fresh login. Even a single changed inactive image is a failure.
     last = time.monotonic()
     gap = 0.0
-    count = locked = accepted = 0
+    count = 0
     with TemporaryDirectory() as temp:
-        path = Path(temp) / "sample.ppm"
-        inactive = capture(path, 1)
-        assert inactive.size == (640, 480)
+        path = Path(temp) / "external.ppm"
         while not stop.is_set():
             assert capture(path, 1) == inactive, "Unknown output changed"
             count += 1
-            if covered.is_set():
-                # Only this thread reads the guest console after submission.
-                # Check the worker *before* every permitted return of ink.
-                if submitted.is_set() and outcomes() == ["0"] * (accepted + 1):
-                    accepted += 1
-                    covered.clear()
-                    authenticated.set()
-                else:
-                    pixels = capture(path).tobytes()
-                    assert not contains_ink(pixels), (
-                        f"Editor visible before PAM {accepted + 1}, sample {count}"
-                    )
-                    locked += 1
             now = time.monotonic()
             gap = max(gap, now - last)
             last = now
             stop.wait(0.035)
-    print(
-        "PASS external samples",
-        count,
-        "locked panel samples",
-        locked,
-        "max gap ms",
-        round(gap * 1000),
+    return count, max(gap, time.monotonic() - last)
+
+
+def watch_panel(name: str, index: int, sampling: Event, submitted: Event) -> int:
+    # Wait inside the guest instead of the driver's second-long polling
+    # interval. No dependency on greeter readiness or shell health.
+    machine.succeed(
+        f"timeout 20 sh -c 'until test -f {home}/{mode}.{name}-locked; "
+        f"do test ! -e {home}/failed || exit 1; sleep 0.005; done'"
     )
-    assert count > 40 and locked > 20 and gap < 1 and accepted == 4
+    last = time.monotonic()
+    deadline = last + 30
+    with TemporaryDirectory() as temp:
+        path = Path(temp) / "panel.ppm"
+        count = 0
+        gap = 0.0
+        while time.monotonic() < deadline and not stop.is_set():
+            # Read only numeric PAM results, before permitting any ink.
+            if submitted.is_set() and outcomes() == ["0"] * index:
+                break
+            pixels = capture(path).tobytes()
+            now = time.monotonic()
+            assert not contains_ink(pixels), (
+                f"{name}: editor visible before PAM on locked sample {count + 1}"
+            )
+            if not count:
+                machine.succeed(f"touch {home}/{mode}.{name}-sampled")
+                sampling.set()
+            count += 1
+            gap = max(gap, now - last)
+            last = now
+            submitted.wait(0.025)
+        else:
+            raise AssertionError("Missing guest authentication")
+        accepted = time.monotonic()
+        gap = max(gap, accepted - last)
+        # No focus query, shell IPC, delay or retry between the first
+        # observed editor frame and the first key. Keep the monitor until
+        # dispatch so an external screendump cannot intervene.
+        while time.monotonic() - accepted < 10:
+            with monitor:
+                pixels = capture(path).tobytes()
+                if b"\xf2\x11\xab" * 32 in pixels:
+                    machine.send_key("b", delay=None, log=False)
+                    break
+        else:
+            raise AssertionError("Editor did not reappear")
+    print("LOCKED", name, "panel samples", count, "max gap ms", ceil(gap * 1000))
+    assert count > 0 and gap < 1
+    return count
+
+
+def check_edit(number: int) -> None:
+    # Test each change separately and reject extra events, including a
+    # duplicate first character that would otherwise mask a lost second.
+    time.sleep(0.3)
+    machine.succeed(
+        f"grep -qx pass {home}/{mode}.edit{number} && "
+        f"test ! -e {home}/{mode}.edit{number + 1}"
+    )
 
 
 def plug(state: str) -> None:
@@ -121,22 +155,35 @@ def plug(state: str) -> None:
 
 
 def photo(name: str) -> None:
-    with monitor:
-        machine.screenshot(name)
+    # PNG compression must not pause observation of either head.
+    with TemporaryDirectory() as temp:
+        frame = capture(Path(temp) / "photo.ppm")
+        if name.endswith("-lock"):
+            assert not contains_ink(frame.tobytes()), f"Editor visible in {name}"
+        frame.save(machine.out_dir / (name + ".png"))
 
 
-def exercise() -> None:
+def exercise(pool: ThreadPoolExecutor) -> None:
     global mode, guest_log
     photo("before")
     with TemporaryDirectory() as temp:
         assert contains_ink(capture(Path(temp) / "initial.ppm").tobytes())
+    locked = 0
     for index, name in enumerate(("connect", "substitute", "disconnect", "again"), 1):
+        submitted = Event()
         if name == "substitute":
             machine.succeed(f"touch {home}/substitute")
         else:
             plug("off" if name == "disconnect" else "on")
-        wait_stage(name + "-locked", 22)
-        covered.set()
+        sampling = Event()
+        panel = pool.submit(watch_panel, name, index, sampling, submitted)
+        while not sampling.wait(0.01):
+            if panel.done():
+                panel.result()
+        wait_stage(name + "-prompt", 22)
+        first = int(machine.succeed(f"cat {home}/{mode}.{name}-ms"))
+        print("SAMPLE", name, "first capture acknowledged within ms", first)
+        assert first < 1000
         time.sleep(2)
         photo(name + "-lock")
         if name == "again":
@@ -145,20 +192,22 @@ def exercise() -> None:
         assert outcomes() == ["0"] * (index - 1)
         for char in secret:
             key(char)
-        authenticated.clear()
-        submitted.set()
-        key("ret")
-        assert authenticated.wait(10), "Missing guest authentication"
-        submitted.clear()
+        with monitor:
+            machine.send_key("ret", delay=None, log=False)
+            submitted.set()
+        locked += panel.result(timeout=20)
+        check_edit(2 * index - 1)
+        key("d", delay=0)
+        check_edit(2 * index)
+        machine.succeed(f"touch {home}/{mode}.{name}-typed")
         wait_stage(name + "-unlocked", 20)
-        key("b" if index % 2 else "d")
-        machine.wait_until_succeeds(f"test -f {home}/{mode}.edit{index}", timeout=4)
-        machine.succeed(f"grep -q pass {home}/{mode}.edit{index}")
         photo(name + "-after")
-        print("PASS", name, "PAM and typing at original caret")
+        print("PASS", name, "PAM and two edits at original caret without refocus")
+    assert locked > 20
     assert outcomes() == ["0"] * 4
     machine.succeed(f"touch {home}/finish")
     wait_stage("done", 15)
+    machine.succeed(f"test ! -e {home}/{mode}.edit9")
     machine.succeed(
         f"test $(grep -ac 'TEST quarantined' {guest_log}) -ge 2 && ! grep -aq 'TEST untrusted frame' {guest_log}"
     )
@@ -183,13 +232,18 @@ def exercise() -> None:
 
 try:
     wait_stage("ready")
-    with ThreadPoolExecutor(max_workers=1) as pool:
-        samples = pool.submit(watch)
+    with TemporaryDirectory() as temp:
+        inactive = capture(Path(temp) / "inactive.ppm", 1)
+        assert inactive.size == (640, 480)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        samples = pool.submit(watch_external, inactive)
         try:
-            exercise()
+            exercise(pool)
         finally:
             stop.set()
-            samples.result()
+            count, gap = samples.result()
+        print("PASS external samples", count, "max gap ms", ceil(gap * 1000))
+        assert count > 40 and gap < 1
 except BaseException:
     print(machine.succeed(f"tail -50 {guest_log} || true"))
     raise
