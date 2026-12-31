@@ -45,7 +45,7 @@ Each `lock-wake-*` run locks with Drift and observes the nested output’s power
 
 A disposable theme copy reports relative times for view visibility, activation, editor focus, prompt readiness, reveal, the start of the field fade and its first frame swap. The parent independently checks the pixels of the settled field. The probe never observes text or key values and does not run in the installed greeter. A virtual frame swap cannot establish when a physical panel is readable.
 
-If Architecture releases the pause, the proposed next observation is **one supervised panel cycle only**. Use manual Drift lock and a timed three-second return. Once the protected hint is visible, make one stationary physical click. Report whether the empty field appears, immediately or after a delay. Keep unlock private and stop the trial there. Leave lid, idle timing, Off and virtual-console checks separate.
+If SpacesOS Architect releases the pause, the proposed next observation is **one supervised panel cycle only**. Use manual Drift lock and a timed three-second return. Once the protected hint is visible, make one stationary physical click. Report whether the empty field appears, immediately or after a delay. Keep unlock private and stop the trial there. Leave lid, idle timing, Off and virtual-console checks separate.
 
 ### Guest authentication
 

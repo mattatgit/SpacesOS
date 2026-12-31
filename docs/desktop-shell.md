@@ -72,4 +72,4 @@ QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software scripts/dock test
 scripts/test-messaging
 ```
 
-Architecture & Design should review the focused-app identity beside the Space name, the direct Home conversation versus a future overview, the empty shared Shelf, and the materials over real client windows. The labwc experiment establishes a working baseline; choosing a production compositor, multi-output policy and window-to-Space ownership remain separate decisions.
+SpacesOS Architect should review the focused-app identity beside the Space name, the direct Home conversation versus a future overview, the empty shared Shelf, and the materials over real client windows. The labwc experiment establishes a working baseline; choosing a production compositor, multi-output policy and window-to-Space ownership remain separate decisions.

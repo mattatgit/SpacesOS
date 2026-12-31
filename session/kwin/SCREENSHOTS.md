@@ -1,6 +1,6 @@
 # F11 on Home · #79
 
-**Isolated review candidate based on #80.** This changes the #59 compositor boundary. It requires Architecture review before any installation. The GNOME and labwc sessions, recovery build, default selection and separate preview shortcut are unchanged.
+**Isolated review candidate based on #80.** This changes the #59 compositor boundary. It requires review by SpacesOS Architect before any installation. The GNOME and labwc sessions, recovery build, default selection and separate preview shortcut are unchanged.
 
 Press plain F11 once to save the visible Home display at native resolution. The active app, open menus, dock and popovers stay in place. The pointer is omitted. The saved PNG appears first in both Recent views. Open the tile or drag it into a report. The shortcut never sends the file or changes the clipboard. There is no picker. A single passive slot in the #77 notification stack shows save or failure feedback. It uses the same card styling and Home visibility rules. It takes no input, cannot evict a notification and vanishes on loss of context. The separate output surface keeps only this feedback out of subsequent frames.
 
