@@ -75,6 +75,7 @@ ENTRY
       --set SPACES_LOCK_DATA "$out/share:${pkgs.lib.makeSearchPath "share" (with loginKwin; [ lockShell plasma-workspace breeze breeze-icons libplasma ])}" \
       --set SPACES_KWIN_GREETER "${loginKwin.kscreenlocker}/libexec/kscreenlocker_greet" \
       --prefix SPACES_LOCK_PLUGINS : "${loginKwin.corners}/lib/qt-6/plugins" \
+      --prefix SPACES_LOCK_PLUGINS : "${loginKwin.displays}/lib/qt-6/plugins" \
     ''}\
     --set-default TZDIR "${pkgs.tzdata}/share/zoneinfo" \
     --prefix QML_IMPORT_PATH : "${import ./file-transfer.nix { inherit pkgs; }}:${import ./world-time.nix { inherit pkgs; }}:${pkgs.qt6.qtmultimedia}/lib/qt-6/qml" \

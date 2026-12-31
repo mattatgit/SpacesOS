@@ -2,6 +2,7 @@
 
 from contextlib import ExitStack
 import json
+import math
 import os
 from pathlib import Path
 import sys
@@ -17,6 +18,16 @@ import rescue
 assert Path("/etc/spaces-lock-test").read_text().strip() == "disposable guest"
 assert os.getuid() != 0 and Path.home() == Path("/home/locktest")
 mode, editor_script = sys.argv[1:]
+if mode == "primary-attached":
+    from check_downloads import instrument
+
+    instrument("""
+        function displays(): void { desktop.showDisplays(); }
+        function displayStatus(): string {
+            return JSON.stringify([displayCard.active, displayCard.item?.external,
+                                   displayCard.item?.scalePercent]);
+        }
+    """)
 if mode in ("primary-first", "primary-retry", "primary-reduced-retry"):
     settings = Path.home() / ".config/SpacesOS"
     settings.mkdir(parents=True, exist_ok=True)
@@ -43,7 +54,7 @@ if not mode.startswith("primary-"):
 
 
 class Guest(login.Session):
-    allowed = staticmethod(lambda name: name.startswith("Virtual-"))
+    allowed = staticmethod(lambda name: name == "Virtual-1")
 
     def integrate(self):
         pass  # No desktop agents or activation environment on the test bus.
@@ -161,10 +172,171 @@ def automatic_edits(s):
     assert s.health() == s.env["SPACES_KWIN_HOME"]
 
 
+def connected(s):
+    data = login.run([os.environ["SPACES_KWIN_OUTPUTS"], "-j"], s.env)
+    return sorted(o["name"] for o in json.loads(data)["outputs"] if o["connected"])
+
+
+def watch_hotplug(s):
+    # Subscribe before the driver can inject anything. This independent
+    # listener sees the raw kernel multicast before udev processing. Its
+    # receive time includes scheduling and need not precede KWin's slot.
+    import socket
+
+    listener = socket.socket(socket.AF_NETLINK, socket.SOCK_DGRAM, 15)
+    listener.bind((0, 1))  # NETLINK_KOBJECT_UEVENT, kernel group only
+
+    def listen():
+        while True:
+            message, address = listener.recvfrom(16384)
+            received = time.monotonic_ns()
+            fields = message.split(b"\0")
+            if (
+                address[0] == 0
+                and b"DEVNAME=dri/card0" in fields
+                and b"ACTION=change" in fields
+            ):
+                print("TEST raw change", received, flush=True)
+
+    threading.Thread(target=listen, daemon=True).start()
+    Path(f"{mode}.kwin-pid").write_text(str(s.kwin.pid))
+
+
+def displays(s):
+    from concurrent.futures import ThreadPoolExecutor
+    from check_windows import query
+
+    v = SimpleNamespace(s=s, wait=wait)
+    home = s.health()
+    shell = s.shell.pid
+    editor = s.start(["gjs", editor_script, mode])
+    focus = Path(f"{mode}.focus")
+    wait(lambda: focus.exists() and focus.read_text() == "yes", 12)
+
+    def focused():
+        return query(
+            v,
+            f"const w = workspace.activeWindow; return w?.pid === {editor.pid} ? [w.internalId, w.output.name] : null;",
+        )
+
+    def panel():
+        return [(o["name"], o["scale"]) for o in login.outputs(s.env)]
+
+    original = focused()
+    assert original and original[1] == "Virtual-1"
+    assert panel() == [("Virtual-1", 1.5)]
+    console = Path("/sys/class/tty/tty0/active")
+    assert console.read_text().strip() == "tty1"
+
+    def presentations():
+        return Path(f"{mode}.log").read_bytes().count(b"TEST protected panel presented")
+
+    requests = s.stack.enter_context(ThreadPoolExecutor(max_workers=1))
+    if Path("/etc/spaces-drm-trace.py").exists():
+        watch_hotplug(s)
+    mark("ready")
+    steps = ("connect", "substitute", "loss", "disconnect", "again")
+    for cycle, step in enumerate(steps, 1):
+        request = None
+        if step == "substitute":
+            # Observe lock even while the external-only request is in flight.
+            wait(lambda: Path("substitute").exists(), 20)
+            Path(f"{mode}.request-us").write_text(str(time.monotonic_ns() // 1000))
+            request = requests.submit(
+                login.run,
+                [
+                    os.environ["SPACES_KWIN_OUTPUTS"],
+                    "output.Virtual-2.enable",
+                    "output.Virtual-2.scale.1.25",
+                    "output.Virtual-1.disable",
+                ],
+                s.env,
+            )
+        # Signal the observer directly on lock confirmation. Don't wait for
+        # another guest command, a display query or the greeter to start.
+        deadline = time.monotonic() + 35
+        while not guard.locked(s.bus):
+            assert time.monotonic() < deadline, "Lock not confirmed"
+            time.sleep(0.005)
+        confirmed = time.monotonic()
+        mark(step + "-locked")
+        # Require actual compositor presentation for each new lock, even
+        # when a slow screendump would have missed the previous desktop.
+        # With no laptop connector the native lock is immediate. Its cover
+        # must be presented on the returning panel before password entry.
+        assert presentations() == cycle - int(step == "loss")
+        while not Path(f"{mode}.{step}-sampled").exists():
+            assert time.monotonic() - confirmed < 5, "No locked panel sample"
+            time.sleep(0.005)
+        # Upper bound includes signalling and the first capture round trip.
+        elapsed = math.ceil((time.monotonic() - confirmed) * 1000)
+        Path(f"{mode}.{step}-timing").write_text(f"{int(confirmed * 1e6)} {elapsed}")
+        if request:
+            request.result()
+        assert rescue.request("--repair") == "blocked"
+        if step == "loss":
+            assert (
+                connected(s) == ["Virtual-2"] and console.read_text().strip() == "tty1"
+            )
+            wait(lambda: s.shell_call("status") == "blocked", 5)
+            state = json.loads(s.shell_call("surfaces"))
+            assert not state["approved"] and not state["mapped"]
+            assert not any(p[1] for p in state["panels"])
+            assert guard.locked(s.bus) and s.health() == home and editor.poll() is None
+            assert b"TEST panel lost" in Path(f"{mode}.log").read_bytes()
+            mark("loss-absent")
+            wait(lambda: presentations() == cycle, 12)
+            assert console.read_text().strip() == "tty1" and guard.locked(s.bus)
+            assert rescue.request("--repair") == "blocked"
+            assert panel() == [("Virtual-1", 1.5)]
+            print("PASS protected panel return on original console", flush=True)
+        wait(lambda: greeter(s.kwin.pid), 12)
+        print("LOCK", step, panel(), s.shell_call("surfaces"), flush=True)
+        mark(step + "-prompt")
+        wait(lambda: not guard.locked(s.bus), 50)
+        # Input comes from QEMU as soon as the editor is visible. Only
+        # inspect focus and session health after both edits have landed.
+        wait(lambda: Path(f"{mode}.{step}-typed").exists(), 15)
+        wait(lambda: not greeter(s.kwin.pid), 8)
+        assert s.health() == home and s.shell.pid == shell and editor.poll() is None
+        assert focused() == original
+        print(
+            "UNLOCK",
+            step,
+            panel(),
+            s.shell_call("surfaces"),
+            flush=True,
+        )
+        assert panel() == [("Virtual-1", 1.5)]
+        assert connected(s) == (
+            ["Virtual-1", "Virtual-2"]
+            if step in ("connect", "substitute", "loss")
+            else ["Virtual-1"]
+        )
+        wait(lambda: s.shell_call("status") == "ready", 10)
+        mark(step + "-unlocked")
+    wait(lambda: Path("finish").exists(), 15)
+
+
 def exercise(s):
     wait(lambda: s.ready, 55)
     home = s.health()
     assert not guard.locked(s.bus)
+    if mode == "primary-displays":
+        return displays(s)
+    if mode == "primary-attached":
+        assert connected(s) == ["Virtual-1", "Virtual-2"]
+        assert [(o["name"], o["scale"]) for o in login.outputs(s.env)] == [
+            ("Virtual-1", 1.5)
+        ]
+        assert s.shell_call("status") == "ready"
+        mark("verified")
+        wait(lambda: Path("show-attached").exists(), 15)
+        s.shell_call("displays")
+        wait(lambda: json.loads(s.shell_call("displayStatus")) == [True, 1, 150], 8)
+        mark("status")
+        wait(lambda: Path("finish-attached").exists(), 15)
+        return
     if mode.startswith("primary-edit-"):
         return automatic_edits(s)
     if mode == "primary-resume":

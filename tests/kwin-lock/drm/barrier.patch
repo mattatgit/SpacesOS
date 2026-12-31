@@ -1,0 +1,209 @@
+--- a/src/backends/drm/drm_commit.cpp
++++ b/src/backends/drm/drm_commit.cpp
+@@ -23,7 +23,22 @@
+
+ using namespace std::chrono_literals;
+
+-#include "displaytrace.h"
++#include "barrier.h"
++
++// Invoked by the VM-only display plugin synchronously before it builds
++// the opaque cover. Do not delay a flip already accepted by the kernel.
++extern "C" Q_DECL_EXPORT void spacesTestFence(bool visible)
++{
++    using namespace KWin::DisplayTrace;
++    if (visible) {
++        ++release;
++        return;
++    }
++    const auto request = now();
++    std::lock_guard lock(submission);
++    cutoff = ++serial;
++    event("barrier", cutoff, request);
++}
+
+ namespace KWin
+ {
+@@ -128,6 +143,7 @@
+     addProperty(plane->fbId, buffer ? buffer->framebufferId() : 0);
+     m_buffers[plane] = buffer;
+     m_frames[plane] = frame;
++    setOrigin(plane, frame.get());
+     // commits with IN_FENCE_FD fail on old versions of the proprietary NVidia driver
+     if (plane->inFenceFd.isValid() && !plane->gpu()->drmDevice()->isNvidia()) {
+         addProperty(plane->inFenceFd, buffer ? buffer->syncFd().get() : -1);
+@@ -185,6 +201,19 @@
+     return doCommit(DRM_MODE_ATOMIC_ALLOW_MODESET);
+ }
+
++void DrmAtomicCommit::setOrigin(DrmPlane *plane, const OutputFrame *frame)
++{
++    m_origins[plane] = DisplayTrace::frame(frame);
++}
++
++long long DrmAtomicCommit::firstOrigin() const
++{
++    for (const auto &[plane, id] : m_origins) {
++        if (id && m_buffers.at(plane)) return id;
++    }
++    return 0;
++}
++
+ void DrmAtomicCommit::tracePlanes(const char *name, long long attempt) const
+ {
+     for (const auto &[plane, frame] : m_frames) {
+@@ -216,6 +245,26 @@
+             values.push_back(value);
+         }
+     }
++    const bool real = !(flags & DRM_MODE_ATOMIC_TEST_ONLY);
++    std::unique_lock fence(DisplayTrace::submission, std::defer_lock);
++    if (real) {
++        DisplayTrace::cancelled = false;
++        fence.lock();
++        // Last check on the final set, after any optimization or merge.
++        // Empty planes disable scanout. A pending modeset carries its
++        // frame through the pipeline, not through m_frames.
++        for (const auto &[plane, buffer] : m_buffers) {
++            if (!buffer) continue;
++            const auto id = m_origins.at(plane);
++            DisplayTrace::event("origin", id, DisplayTrace::cutoff, plane->id(), buffer->framebufferId());
++            if (DisplayTrace::cutoff && id <= DisplayTrace::cutoff) {
++                DisplayTrace::event("retire", id, DisplayTrace::cutoff, flags, plane->id());
++                DisplayTrace::cancelled = true;
++                return std::unexpected(OutputError{.code = OutputErrorCode::Other,
++                    .message = QStringLiteral("VM superseded display frame")});
++            }
++        }
++    }
+     drm_mode_atomic commitData{
+         .flags = flags,
+         .count_objs = uint32_t(objects.size()),
+@@ -226,7 +275,6 @@
+         .reserved = 0,
+         .user_data = flags & DRM_MODE_PAGE_FLIP_EVENT ? registerPageflip() : 0,
+     };
+-    const bool real = !(flags & DRM_MODE_ATOMIC_TEST_ONLY);
+     const auto attempt = real ? ++DisplayTrace::serial : 0;
+     if (real) {
+         if (flags & DRM_MODE_ATOMIC_ALLOW_MODESET) DisplayTrace::modeset = attempt;
+@@ -312,6 +360,7 @@
+     for (const auto &[plane, buffer] : onTop->m_buffers) {
+         m_buffers[plane] = buffer;
+         m_frames[plane] = onTop->m_frames[plane];
++        m_origins[plane] = onTop->m_origins.at(plane);
+         m_planes.emplace(plane);
+     }
+     for (const auto &[prop, blob] : onTop->m_blobs) {
+--- a/src/backends/drm/drm_commit.h
++++ b/src/backends/drm/drm_commit.h
+@@ -67,6 +67,8 @@
+ public:
+     explicit DrmAtomicCommit(DrmGpu *gpu, const QList<DrmPipeline *> &pipelines = {});
+     explicit DrmAtomicCommit(const DrmAtomicCommit &copy) = default;
++    void setOrigin(DrmPlane *plane, const OutputFrame *frame);
++    long long firstOrigin() const;
+     void tracePlanes(const char *name, long long attempt) const;
+
+     void addProperty(const DrmProperty &prop, uint64_t value);
+@@ -119,6 +121,7 @@
+     std::unordered_set<DrmPlane *> m_planes;
+     std::optional<bool> m_vrr;
+     std::unordered_map<uint32_t /* object */, std::unordered_map<uint32_t /* property */, uint64_t /* value */>> m_properties;
++    std::unordered_map<DrmPlane *, long long> m_origins;
+     bool m_modeset = false;
+     std::optional<uint32_t> m_crtc;
+     PresentationMode m_mode = PresentationMode::VSync;
+--- a/src/backends/drm/drm_commit_thread.cpp
++++ b/src/backends/drm/drm_commit_thread.cpp
+@@ -19,7 +19,7 @@
+
+ using namespace std::chrono_literals;
+
+-#include "displaytrace.h"
++#include "barrier.h"
+
+ namespace KWin
+ {
+@@ -90,6 +90,12 @@
+                     continue;
+                 }
+             }
++            if (const auto id = m_commits.front()->firstOrigin(); id && access("/home/locktest/force-queued", F_OK) == 0) {
++                lock.unlock();
++                DisplayTrace::park(false, id);
++                lock.lock();
++                continue;
++            }
+             optimizeCommits(m_targetPageflipTime);
+             if (!m_commits.front()->isReadyFor(m_targetPageflipTime)) {
+                 // no commit is ready yet, reschedule
+@@ -157,7 +163,16 @@
+     DrmAtomicCommit *commit = m_commits.front().get();
+     const auto vrr = commit->isVrr();
+     commit->tracePlanes("dequeue", m_commits.size());
++    DisplayTrace::park(true, commit->firstOrigin());
+     const auto success = commit->commit();
++    if (!success && DisplayTrace::cancelled) {
++        // Destroy on the main thread. Dropped frames release the render
++        // loop, never send presentation feedback and never enter retry.
++        m_commitsToDelete.push_back(std::move(m_commits.front()));
++        m_commits.erase(m_commits.begin());
++        QMetaObject::invokeMethod(this, &DrmCommitThread::clearDroppedCommits, Qt::QueuedConnection);
++        return;
++    }
+     if (success) {
+         m_vrr = vrr.value_or(m_vrr);
+         m_tearing = commit->isTearing();
+--- a/src/backends/drm/drm_gpu.cpp
++++ b/src/backends/drm/drm_gpu.cpp
+@@ -54,7 +54,7 @@
+
+ using namespace std::chrono_literals;
+
+-#include "displaytrace.h"
++#include "barrier.h"
+
+ namespace KWin
+ {
+@@ -854,6 +854,14 @@
+             frame->presented(std::chrono::steady_clock::now().time_since_epoch(), PresentationMode::VSync);
+         }
+     } else {
++        if (DisplayTrace::cancelled) {
++            // The pending pipeline state still needs a fresh modeset.
++            m_forceModeset = true;
++            m_pendingModesetFrames.clear();
++            m_inModeset = false;
++            DisplayTrace::event("modeset-retired");
++            return;
++        }
+         qCCritical(KWIN_DRM, "Modeset failed: %s", qPrintable(ret.error().message));
+         QTimer::singleShot(0, m_platform, [backend = m_platform]() {
+             backend->updateOutputs();
+--- a/src/backends/drm/drm_gpu.h
++++ b/src/backends/drm/drm_gpu.h
+@@ -111,6 +111,11 @@
+     std::expected<void, OutputError> testPendingConfiguration();
+     void releaseUnusedBuffers();
+     bool needsModeset() const;
++    const OutputFrame *pendingOrigin(DrmPipeline *pipeline) const
++    {
++        const auto it = m_pendingModesetFrames.find(pipeline);
++        return it == m_pendingModesetFrames.end() ? nullptr : it->second.get();
++    }
+     void maybeModeset(DrmPipeline *pipeline, const std::shared_ptr<OutputFrame> &frame);
+
+     std::shared_ptr<DrmFramebuffer> importBuffer(GraphicsBuffer *buffer, FileDescriptor &&explicitFence);
+--- a/src/backends/drm/drm_pipeline.cpp
++++ b/src/backends/drm/drm_pipeline.cpp
+@@ -276,6 +276,9 @@
+     }
+     commit->addProperty(plane->crtcId, m_pending.crtc->id());
+     commit->addBuffer(plane, fb, frame);
++    if (!frame) {
++        commit->setOrigin(plane, gpu()->pendingOrigin(this));
++    }
+     plane->set(commit, layer->sourceRect().toRect(), layer->targetRect());
+     if (plane->vmHotspotX.isValid() && plane->vmHotspotY.isValid()) {
+         commit->addProperty(plane->vmHotspotX, std::round(layer->hotspot().x()));

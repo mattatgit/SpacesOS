@@ -1,0 +1,239 @@
+--- a/src/backends/drm/drm_backend.cpp
++++ b/src/backends/drm/drm_backend.cpp
+@@ -47,6 +47,8 @@
+
+ using namespace std::chrono_literals;
+
++#include "displaytrace.h"
++
+ namespace KWin
+ {
+
+@@ -185,7 +187,9 @@
+
+ void DrmBackend::handleUdevEvent()
+ {
++    DisplayTrace::event("udev-ready");
+     while (auto device = m_udevMonitor->getDevice()) {
++        DisplayTrace::event("udev-receive");
+         int devNum = -1;
+         const bool isPrimaryNode = sscanf(device->sysName().data(), DRM_PRIMARY_MINOR_NAME "%d", &devNum) == 1;
+         if (!isPrimaryNode) {
+@@ -225,6 +229,7 @@
+         } else if (device->action() == QLatin1StringView("change")) {
+             DrmGpu *gpu = findGpu(device->devNum());
+             if (gpu) {
++                DisplayTrace::event("udev-change");
+                 qCDebug(KWIN_DRM) << "Received change event for monitored drm device" << gpu->drmDevice()->path();
+                 updateOutputs(gpu);
+             }
+--- a/src/wayland/outputmanagement_v2.cpp
++++ b/src/wayland/outputmanagement_v2.cpp
+@@ -20,6 +20,8 @@
+ #include <KLocalizedString>
+ #include <cmath>
+ #include <optional>
++
++#include "displaytrace.h"
+
+ namespace KWin
+ {
+@@ -148,6 +150,7 @@
+
+ void OutputConfigurationV2Interface::kde_output_configuration_v2_enable(Resource *resource, wl_resource *outputdevice, int32_t enable)
+ {
++    DisplayTrace::event("config-enable", enable);
+     if (invalid) {
+         return;
+     }
+@@ -663,6 +666,7 @@
+
+ void OutputConfigurationV2Interface::kde_output_configuration_v2_apply(Resource *resource)
+ {
++    DisplayTrace::event("config-apply");
+     if (applied) {
+         wl_resource_post_error(resource->handle, error_already_applied, "an output configuration can be applied only once");
+         return;
+--- a/src/backends/drm/drm_output.cpp
++++ b/src/backends/drm/drm_output.cpp
+@@ -34,6 +34,8 @@
+ #include <drm_fourcc.h>
+ #include <libdrm/drm_mode.h>
+ #include <xf86drm.h>
++
++#include "displaytrace.h"
+
+ namespace KWin
+ {
+@@ -330,6 +332,7 @@
+ {
+     m_desiredPresentationMode = frame->presentationMode();
+     const bool needsModeset = m_gpu->needsModeset();
++    DisplayTrace::event("present", DisplayTrace::frame(frame.get(), true), needsModeset, m_gpu->atomicModeSetting());
+     std::expected<void, OutputError> ret;
+     if (needsModeset) {
+         m_pipeline->setPresentationMode(PresentationMode::VSync);
+--- a/src/backends/drm/drm_commit.h
++++ b/src/backends/drm/drm_commit.h
+@@ -67,6 +67,7 @@
+ public:
+     explicit DrmAtomicCommit(DrmGpu *gpu, const QList<DrmPipeline *> &pipelines = {});
+     explicit DrmAtomicCommit(const DrmAtomicCommit &copy) = default;
++    void tracePlanes(const char *name, long long attempt) const;
+
+     void addProperty(const DrmProperty &prop, uint64_t value);
+     template<typename T>
+--- a/src/backends/drm/drm_commit_thread.cpp
++++ b/src/backends/drm/drm_commit_thread.cpp
+@@ -18,6 +18,8 @@
+ #include <thread>
+
+ using namespace std::chrono_literals;
++
++#include "displaytrace.h"
+
+ namespace KWin
+ {
+@@ -154,6 +156,7 @@
+ {
+     DrmAtomicCommit *commit = m_commits.front().get();
+     const auto vrr = commit->isVrr();
++    commit->tracePlanes("dequeue", m_commits.size());
+     const auto success = commit->commit();
+     if (success) {
+         m_vrr = vrr.value_or(m_vrr);
+@@ -337,6 +340,7 @@
+ {
+     std::unique_lock lock(m_mutex);
+     m_commits.push_back(std::move(commit));
++    m_commits.back()->tracePlanes("queue", m_commits.size());
+     const auto now = std::chrono::steady_clock::now();
+     TimePoint newTarget;
+     if (m_tearing) {
+--- a/src/backends/drm/drm_commit.cpp
++++ b/src/backends/drm/drm_commit.cpp
+@@ -22,6 +22,8 @@
+ #include <set>
+
+ using namespace std::chrono_literals;
++
++#include "displaytrace.h"
+
+ namespace KWin
+ {
+@@ -183,6 +185,15 @@
+     return doCommit(DRM_MODE_ATOMIC_ALLOW_MODESET);
+ }
+
++void DrmAtomicCommit::tracePlanes(const char *name, long long attempt) const
++{
++    for (const auto &[plane, frame] : m_frames) {
++        const auto &fb = m_buffers.at(plane);
++        DisplayTrace::event(name, DisplayTrace::frame(frame.get()), attempt,
++                            plane->id(), fb ? fb->framebufferId() : 0);
++    }
++}
++
+ std::expected<void, OutputError> DrmAtomicCommit::doCommit(uint32_t flags)
+ {
+     std::vector<uint32_t> objects;
+@@ -215,7 +226,19 @@
+         .reserved = 0,
+         .user_data = flags & DRM_MODE_PAGE_FLIP_EVENT ? registerPageflip() : 0,
+     };
++    const bool real = !(flags & DRM_MODE_ATOMIC_TEST_ONLY);
++    const auto attempt = real ? ++DisplayTrace::serial : 0;
++    if (real) {
++        if (flags & DRM_MODE_ATOMIC_ALLOW_MODESET) DisplayTrace::modeset = attempt;
++        tracePlanes("plane", attempt);
++    }
++    const auto start = DisplayTrace::now();
+     const bool success = drmIoctl(m_gpu->fd(), DRM_IOCTL_MODE_ATOMIC, &commitData) == 0;
++    const auto end = DisplayTrace::now();
++    if (real) {
++        DisplayTrace::event("ioctl", attempt, flags, commitData.user_data, DRM_IOCTL_MODE_ATOMIC, start);
++        DisplayTrace::event("return", attempt, success ? 0 : errno, 0, 0, end);
++    }
+     if (!success) {
+         return errnoToError();
+     }
+--- a/src/backends/drm/drm_gpu.cpp
++++ b/src/backends/drm/drm_gpu.cpp
+@@ -54,6 +54,8 @@
+
+ using namespace std::chrono_literals;
+
++#include "displaytrace.h"
++
+ namespace KWin
+ {
+
+@@ -326,9 +328,11 @@
+         const bool stillExists = existing.contains(conn);
+         if (!stillExists || !conn->isConnected()) {
+             if (output) {
++                DisplayTrace::event("connector-loss", conn->id());
+                 removeOutput(output);
+             }
+         } else if (!output) {
++            DisplayTrace::event("connector-add", conn->id());
+             qCDebug(KWIN_DRM, "New %soutput on GPU %s: %s", conn->isNonDesktop() ? "non-desktop " : "", qPrintable(m_drmDevice->path()), qPrintable(conn->modelName()));
+             auto &pipeline = m_pipelineMap[conn];
+             pipeline = std::make_unique<DrmPipeline>(conn);
+@@ -586,6 +590,7 @@
+
+ void DrmGpu::pageFlipHandler(int fd, unsigned int sequence, unsigned int sec, unsigned int usec, unsigned int crtc_id, void *user_data)
+ {
++    DisplayTrace::event("drm-event", reinterpret_cast<uintptr_t>(user_data), sequence, sec, usec);
+     const auto commit = DrmCommit::take(reinterpret_cast<uintptr_t>(user_data));
+     if (!commit) {
+         // The commit may have been destroyed while the device was paused, or
+@@ -782,6 +787,7 @@
+ {
+     if (pipeline && frame) {
+         m_pendingModesetFrames.emplace(pipeline, frame);
++        DisplayTrace::event("modeset-queue", DisplayTrace::frame(frame.get()));
+     }
+     auto pipelines = m_pipelines;
+     for (const DrmOutput *output : std::as_const(m_drmOutputs)) {
+@@ -807,10 +813,13 @@
+     // normally works. This is necessary because the Compositor adds presentation
+     // time feedbacks to the OutputFrame after calling LogicalOutput::present
+     m_delayedModesetTimer.start();
++    DisplayTrace::event("modeset-armed");
+ }
+
+ void DrmGpu::doModeset()
+ {
++    DisplayTrace::modeset = 0;
++    DisplayTrace::event("modeset-begin", m_pendingModesetFrames.size());
+     auto pipelines = m_pipelines;
+     for (const DrmOutput *output : std::as_const(m_drmOutputs)) {
+         if (output->lease()) {
+@@ -841,6 +850,7 @@
+     m_forceModeset = false;
+     if (ret) {
+         for (const auto &[pipeline, frame] : m_pendingModesetFrames) {
++            DisplayTrace::event("modeset-complete", DisplayTrace::frame(frame.get()), DisplayTrace::modeset);
+             frame->presented(std::chrono::steady_clock::now().time_since_epoch(), PresentationMode::VSync);
+         }
+     } else {
+--- a/src/core/renderbackend.cpp
++++ b/src/core/renderbackend.cpp
+@@ -12,6 +12,8 @@
+ #include <QThread>
+ #include <drm_fourcc.h>
+ #include <ranges>
++
++#include "displaytrace.h"
+
+ namespace KWin
+ {
+@@ -112,6 +114,7 @@
+
+ void OutputFrame::presented(std::chrono::nanoseconds timestamp, PresentationMode mode)
+ {
++    DisplayTrace::event("feedback", DisplayTrace::frame(this), timestamp.count());
+     Q_ASSERT(!m_presented);
+     m_presented = true;
+

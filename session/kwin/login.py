@@ -28,6 +28,7 @@ slideEnabled=false
 screencastEnabled=false
 screenshotEnabled=false
 spacesf11Enabled=true
+spacesdisplaysEnabled={protect_outputs}
 spacesidleEnabled=true
 spacesshadowsEnabled=true
 eisEnabled=false
@@ -131,11 +132,13 @@ def lock_background(settings):
     return "plain"
 
 
-def config(runtime, tapping, space="plain"):
+def config(runtime, tapping, space="plain", *, protect_outputs=True):
     # Only KWin receives this config. All application profiles stay in place.
     root = runtime / "compositor"
     root.mkdir(mode=0o700)
-    (root / "kwinrc").write_text(CONFIG)
+    (root / "kwinrc").write_text(
+        CONFIG.format(protect_outputs=str(protect_outputs).lower())
+    )
     (root / "kscreenlockerrc").write_text(LOCK.format(space=space))
     enabled = "true" if tapping else "false"
     (root / "kcminputrc").write_text(
@@ -177,8 +180,17 @@ def internal_panel(name):
     return bool(re.fullmatch(r"(?:eDP|LVDS|DSI)-[0-9]+", name))
 
 
-def scale(env, allowed=internal_panel):
+def scale(env, allowed=internal_panel, *, settling=False):
     active = outputs(env)
+    # The login plugin may be finishing its initial transaction. Never
+    # expose a client until KScreen confirms only the built-in output.
+    if settling:
+        deadline = time.monotonic() + 3
+        while not (len(active) == 1 and allowed(active[0]["name"])):
+            if time.monotonic() >= deadline:
+                raise RuntimeError("No verified laptop-only layout")
+            time.sleep(0.1)
+            active = outputs(env)
     if len(active) != 1:
         raise RuntimeError("Start with only the internal display enabled")
     output = active[0]
@@ -277,6 +289,7 @@ class SleepGuard:
 
 class Session:
     backend = ("--drm",)
+    protect_outputs = True
     allowed = staticmethod(internal_panel)
 
     def __init__(self, stack):
@@ -379,6 +392,8 @@ class Session:
         )[0]
         if {"screencast", "screenshot", "eis"}.intersection(plugins):
             raise RuntimeError("Unreviewed capture or input plugin enabled")
+        if self.protect_outputs and "spacesdisplays" not in plugins:
+            raise RuntimeError("Internal display protection unavailable")
         return guard.desktop(self.bus)
 
     def watch_home(self):
@@ -404,7 +419,7 @@ class Session:
             raise RuntimeError("Single-Home guard unavailable")
 
     def configure_display(self):
-        return scale(self.env, self.allowed)
+        return scale(self.env, self.allowed, settling=self.protect_outputs)
 
     def sleep_guard(self):
         return SleepGuard(self.stack, lambda: guard.lock(self.bus, self.kwin.pid))
@@ -494,6 +509,7 @@ class Session:
             self.root,
             (cfg / "SpacesOS/trackpad-tapping").is_file(),
             lock_background(cfg / "SpacesOS"),
+            protect_outputs=self.protect_outputs,
         )
         self.capturing = False
         self.events = self.root / "capture-events"
@@ -551,7 +567,10 @@ class Session:
         self.sleep = self.sleep_guard()
         self.integrate()
         self.shell = self.start(
-            ["quickshell", "-p", str(SHELL)], self.env | presentation(os.environ)
+            ["quickshell", "-p", str(SHELL)],
+            self.env
+            | presentation(os.environ)
+            | {"SPACES_KWIN_OUTPUTS": os.environ["SPACES_KWIN_OUTPUTS"]},
         )
         # On failure, remove scanout before dismantling the shell, policy
         # agent or sleep inhibitor. The earlier cleanup covers startup errors.

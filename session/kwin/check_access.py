@@ -52,6 +52,31 @@ def exercise(v):
         v.wait(lambda: v.proof.read_text() == expected, 3)
     if not baseline:
         print("PASS Settings routes and immediate typing", flush=True)
+        for path in ("menu", "icon", "quick"):
+            if path == "menu":
+                v.press(31, 23)
+                v.press(80, 99)
+                v.press(92, 202)
+            elif path == "quick":
+                v.press(1055, 24)
+                v.wait(lambda: v.state()["quick"], 3)
+                v.press(1073, 276)
+            else:
+                v.press(748, 758)
+                v.wait(lambda: v.state()["settings"], 3)
+                v.press(92, 202)
+            v.wait(lambda: (v.state().get("scale") or 0) > 0, 5)
+            assert v.state()["displays"] and v.state()["external"] == 0
+            v.capture("displays-" + path)
+            v.key("Escape" if path == "menu" else "Return")
+            v.wait(lambda: not v.state()["displays"], 3)
+            v.type_text("y")
+            expected += "y"
+            v.wait(lambda: v.proof.read_text() == expected, 3)
+        print(
+            "PASS read-only Displays from icon, menu and Quick Settings with focus return",
+            flush=True,
+        )
     for i, name in enumerate(("logout", "restart", "poweroff")):
 
         def show():

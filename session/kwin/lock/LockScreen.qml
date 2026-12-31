@@ -153,5 +153,13 @@ Item {
         acceptedButtons: Qt.AllButtons
         onTapped: screen.reveal()
     }
-    onViewVisibleChanged: if (viewVisible) card.focusField()
+    onViewVisibleChanged: {
+        if (!viewVisible) return;
+        // A replacement panel can miss the original prompt signal. Only
+        // adopt a live request. The new field starts empty and still
+        // requires an explicit submission.
+        if (!submitted && !authenticator.unlocked && authenticator.hasPendingSecretPrompt())
+            prompt = true;
+        card.focusField();
+    }
 }

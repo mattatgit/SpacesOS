@@ -5,8 +5,8 @@ let
   kde = pkgs.kdePackages;
   locker = kde.kscreenlocker.overrideAttrs (old: {
     patches = (old.patches or []) ++ [
-      ./prompt-before-notify.patch ./immediate-lock.patch
-      ./escape-card.patch ./fallback-prompt.patch
+      ./prompt-before-notify.patch ./return-prompt.patch ./immediate-lock.patch
+      ./escape-card.patch ./fallback-prompt.patch ./lock-presentation.patch
     ];
   });
 in
@@ -28,6 +28,7 @@ kde // {
     done
   '';
   corners = import ./corners { inherit pkgs; };
+  displays = import ./displays { inherit pkgs locker; };
   kscreenlocker = locker;
   shadows = import ./shadows { inherit pkgs; };
   saver = import ./saver { inherit pkgs locker; };

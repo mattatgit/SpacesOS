@@ -101,6 +101,9 @@ STUDIES.update(
 
 class Virtual(login.Session):
     backend = ("--virtual", "--width", "1920", "--height", "1200")
+    # Exercise the original Qt guard independently, including an actual
+    # external-only interval. The DRM VM tests the compositor interlock.
+    protect_outputs = False
 
     allowed = staticmethod(lambda name: name.startswith("Virtual-"))
 

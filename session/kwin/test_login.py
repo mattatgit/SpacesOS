@@ -230,6 +230,41 @@ class Policy(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 instance.health()
 
+    def test_require_compositor_protection_even_on_one_screen(self):
+        session = login.Session.__new__(login.Session)
+        session.kwin = Mock(pid=7)
+        session.bus = Mock()
+        with (
+            patch.object(guard, "owner", return_value=7),
+            patch.object(guard, "call", return_value=([],)) as call,
+            patch.object(guard, "desktop", return_value="home") as desktop,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "display protection"):
+                session.health()
+            desktop.assert_not_called()
+            call.return_value = (["spacesdisplays"],)
+            self.assertEqual(session.health(), "home")
+
+    def test_wait_for_verified_panel_at_startup(self):
+        panel = dict(name="eDP-1", scale=1.5)
+        external = dict(name="HDMI-A-1", scale=1.25)
+        with (
+            patch.object(
+                login,
+                "outputs",
+                side_effect=[[external, panel], [external], [], [panel]],
+            ),
+            patch.object(login.time, "sleep"),
+        ):
+            self.assertEqual(login.scale({}, settling=True), "eDP-1")
+        for active in ([], [external], [panel, external]):
+            with (
+                patch.object(login, "outputs", return_value=active),
+                patch.object(login.time, "monotonic", side_effect=[0, 4]),
+                self.assertRaisesRegex(RuntimeError, "No verified"),
+            ):
+                login.scale({}, settling=True)
+
     def test_single_external_or_changed_output_is_denied(self):
         for name in ("HDMI-A-1", "DP-1", "Virtual-1", "", "eDP-1-external"):
             with patch.object(

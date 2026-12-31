@@ -23,7 +23,7 @@ DockState {
     readonly property bool oneOutput: !kwinLogin || !!approvedScreen
     onOneOutputChanged: if (kwinLogin && initialized) {
         workspaceConfirmed = oneOutput && !!Quickshell.env("SPACES_KWIN_HOME");
-        arlo.opened = sidebarOpen = quickOpen = spacesOpen = toolsOpen = false;
+        arlo.opened = sidebarOpen = quickOpen = displaysOpen = spacesOpen = toolsOpen = false;
         managerMode = "";
     }
     navigation.homeOnly: kwinLogin
@@ -135,6 +135,13 @@ DockState {
     }
     property bool sidebarOpen: false
     property bool quickOpen: false
+    property bool displaysOpen: false
+    function showDisplays(): void {
+        if (!kwinLogin || !oneOutput || !personal) return;
+        arlo.opened = sidebarOpen = quickOpen = spacesOpen = false;
+        yieldTools();
+        displaysOpen = true;
+    }
     property var requestedPage: null
     function finishPage(shown: bool): void {
         if (!requestedPage) return;
@@ -164,7 +171,7 @@ DockState {
         onMutedChanged: if (desktop.simulatedControls) desktop.sampleMuted = muted
     }
     onControlsAvailableChanged: if (!controlsAvailable) {
-        quickOpen = false;
+        quickOpen = displaysOpen = false;
         controls.forget();
     }
     function toggleControls(): void {

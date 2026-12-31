@@ -31,6 +31,8 @@ class View(check_interactions.View):
                 filesHeight:sidebar.filesTarget?.height, section:desktop.files.section,
                 tab:desktop.files.lastTab, list:desktop.files.list,
                 quick:desktop.quickOpen, page:quickCard.item?.page, wifi:desktop.controls.wifi,
+                displays:displayCard.active, external:displayCard.item?.external,
+                scale:displayCard.item?.scalePercent,
                 focused:quickCard.item?.activeFocus, task:desktop.arlo.latest, draftLength:desktop.arlo.draft.length,
                 pins:desktop.arlo.pins, error:desktop.arlo.error
             }); }
