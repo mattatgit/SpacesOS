@@ -86,7 +86,7 @@ class Landscape : public QQuickItem {
         stop();
         if (grant.isEmpty() || width() < 1 || height() < 1) return;
         const auto fields = grant.split(' ');
-        if (fields.size() != 3 || fields[0] != "range") return;
+        if (fields.size() != 3 || (fields[0] != "range" && fields[0] != "drift")) return;
         bool valid = false;
         const quint32 seed = fields[1].toUInt(&valid);
         if (!valid) return;

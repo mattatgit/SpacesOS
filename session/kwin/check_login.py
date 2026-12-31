@@ -39,6 +39,7 @@ SAVERS = (
     "--lock-intent",
     "--lock-range",
     "--lock-range-sleep",
+    "--lock-drift-sleep",
     "--lock-drift",
     "--lock-pulse",
     "--lock-off",

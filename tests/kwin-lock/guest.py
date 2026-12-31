@@ -140,7 +140,7 @@ def automatic_edits(s):
         start = time.monotonic()
         assert study.command(choice) == choice
         seen = False
-        seed = None
+        seed = 32 if choice == "drift" else None
         while not guard.locked(s.bus):
             assert time.monotonic() - start < 320
             if study.children() and not seen:
@@ -155,7 +155,7 @@ def automatic_edits(s):
         assert 275 <= elapsed <= 320 and seen == (choice != "off")
         wait(lambda: greeter(s.kwin.pid) and not study.children(), 12)
         print("AUTO", choice, "lock", elapsed, "artwork", seen, flush=True)
-        if choice == "range":
+        if choice in ("range", "drift"):
             from check_landscape import find_worker
 
             worker = wait(lambda: find_worker(s.kwin.pid), 10)
@@ -167,7 +167,7 @@ def automatic_edits(s):
         # QEMU display marker, without waiting for this query or for focus.
         wait(lambda: not guard.locked(s.bus), 45)
         current = query(v, "return workspace.activeWindow?.internalId ?? null;")
-        if choice == "range":
+        if choice in ("range", "drift"):
             wait(lambda: not Path(f"/proc/{worker}").exists(), 4)
         print("AUTO", choice, "original window", current == original, flush=True)
         wait(lambda: Path(f"{mode}.{choice}-typed").exists(), 15)

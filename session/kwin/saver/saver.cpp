@@ -69,7 +69,7 @@ class Saver final : public Plugin, public InputEventFilter {
         QTimer::singleShot(0, this, [this] {
             QSaveFile scene(configDir + "/spaces-scene");
             if (!scene.open(QIODevice::WriteOnly)) return;
-            if (configured && connected && study == "range"
+            if (configured && connected && (study == "range" || study == "drift")
                 && !binding.refusal(true) && !unlocked()
                 && !QSettings(configDir + "/spaces-appearance.ini", QSettings::IniFormat)
                         .value("reducedMotion", false).toBool()) {
@@ -156,7 +156,7 @@ class Saver final : public Plugin, public InputEventFilter {
             return;
         }
         startup.stop();
-        if (study == "range") origin = now() / 1000000;
+        if (study == "range" || study == "drift") origin = now() / 1000000;
         artwork = w;
         visible = true;
         for (auto *win : workspace()->windows()) hideShell(win);
@@ -291,7 +291,7 @@ class Saver final : public Plugin, public InputEventFilter {
 
     void select(const QString &value) {
         if (value != "range" && value != "pulse" && value != "drift" && value != "off") return;
-        if (study != value) { origin = 0; seed = 2971; stop(); }
+        if (study != value) { origin = 0; seed = value == "drift" ? 32 : 2971; stop(); }
         study = value;
         publishScene();
         QSettings(configDir + "/spaces-study.ini", QSettings::IniFormat).setValue("study", study);
