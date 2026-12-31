@@ -67,6 +67,7 @@ ENTRY
       --prefix PATH : "${import ./kwin/display-power.nix { inherit pkgs; protocols = loginKwin.plasma-wayland-protocols; }}/bin" \
       --prefix GI_TYPELIB_PATH : "${pkgs.librsvg.out}/lib/girepository-1.0" \
       ${pkgs.lib.optionalString (player != null) "--set SPACES_SAVER_PLAYER ${player}/bin/still"} \
+      ${pkgs.lib.optionalString (player != null && loginKwin ? motion) "--set SPACES_LOCK_WORKER ${(loginKwin.motion player).worker}/bin/still"} \
       --set SPACES_KWIN_BINARY "${loginKwin.kwin}/bin/kwin_wayland" \
       --set SPACES_KWIN_OUTPUTS "${loginKwin.libkscreen}/bin/kscreen-doctor" \
       --set SPACES_KWIN_CURSORS "${import ./kwin/cursors.nix { inherit pkgs; }}" \

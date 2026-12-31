@@ -25,8 +25,7 @@ WallpaperItem {
     }
     Loader {
         anchors.fill: parent
-        asynchronous: true
-        active: still.status === Image.Ready && ["range", "drift"].includes(backdrop.study)
+        active: still.status !== Image.Error && ["range", "drift"].includes(backdrop.study)
             && GraphicsInfo.api !== GraphicsInfo.Software
         source: "Motion.qml"
     }

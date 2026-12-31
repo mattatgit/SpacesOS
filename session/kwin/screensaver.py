@@ -74,6 +74,7 @@ class Channel:
             display=session.display,
             panel=session.env["SPACES_KWIN_PANEL"],
             shell=session.shell.pid,
+            worker=os.environ.get("SPACES_LOCK_WORKER", ""),
             player=os.environ.get("SPACES_SAVER_PLAYER", ""),
             guest=session.backend[0] == "--wayland-display",
             study=read(),

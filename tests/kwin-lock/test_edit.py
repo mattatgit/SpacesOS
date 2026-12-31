@@ -90,6 +90,14 @@ try:
         )
         machine.succeed(f"touch {root}.{choice}-typed")
         assert focused and first and second and not extra
+    if sequence.split("-")[-1] in ("range", "drift"):
+        stage("relocked")
+        time.sleep(2)
+        machine.send_key("shift", delay=0.3, log=False)
+        machine.send_key("spc", delay=0.2, log=False)
+        for char in secret:
+            machine.send_key(char, delay=0.16, log=False)
+        machine.send_key("ret", delay=None, log=False)
     stage("done")
 finally:
     print(machine.succeed(f"grep -a '^AUTO ' {root}.log || true"))

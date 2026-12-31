@@ -73,7 +73,8 @@ def sleep(study, name):
     player = study.launch(name)
     args = Path(f"/proc/{player}/cmdline").read_bytes().split(b"\0")
     seed = int(args[args.index(b"--seed") + 1]) if name == "range" else 32
-    time.sleep(1.2)
+    recording = os.environ.get("SPACES_RECORD_UI") == "1"
+    time.sleep(3.0 if recording else 1.2)
     v.capture("before")
     start = time.monotonic()
     study.sleep_cycle()
@@ -95,6 +96,11 @@ def sleep(study, name):
     )
     time.sleep(0.5)
     v.capture("protected")
+    if recording:
+        time.sleep(2.5)
+        assert guard.locked(s.bus) and find_worker(s.kwin.pid) == pid
+        print("PASS recorded handover before input", flush=True)
+        return
     v.key("Shift")
     observe(v, empty)
     v.key("a")
@@ -102,3 +108,65 @@ def sleep(study, name):
     assert find_worker(s.kwin.pid) == pid
     assert guard.locked(s.bus) and not study.children()
     print("PASS matched study, seed, running clock, reveal and first edit", flush=True)
+
+
+def automatic(study, name):
+    """Capture only the disposable parent. Never send input to the greeter."""
+    from contextlib import contextmanager
+    import signal
+    import subprocess
+    import guard
+
+    v, s = study.v, study.s
+
+    @contextmanager
+    def clip(label):
+        recorder = subprocess.Popen(
+            [
+                "wf-recorder",
+                "-D",
+                "-r",
+                "30",
+                "-c",
+                "libx264",
+                "-p",
+                "preset=ultrafast",
+                "-f",
+                v.out / (label + ".mkv"),
+            ],
+            env=v.outer,
+        )
+        try:
+            yield
+        finally:
+            recorder.send_signal(signal.SIGINT)
+            recorder.wait(timeout=10)
+            assert recorder.returncode == 0
+
+    assert study.command(name) == name
+    with clip("preview"):
+        time.sleep(2.2)
+        study.launch(name)
+        time.sleep(3)
+    v.key("Escape")
+    start = time.monotonic()
+    v.wait(lambda: not study.children(), 4)
+    time.sleep(110)
+    assert not guard.locked(s.bus) and not study.children()
+    with clip("idle"):
+        pid = v.wait(study.mapped, 20)[4]
+        elapsed = time.monotonic() - start
+        print("Idle start", elapsed, flush=True)
+        assert 114 <= elapsed <= 128
+        time.sleep(3)
+    time.sleep(max(0, start + 288 - time.monotonic()))
+    assert study.children() == [pid] and not guard.locked(s.bus)
+    with clip("automatic"):
+        v.wait(lambda: guard.locked(s.bus), 24)
+        elapsed = time.monotonic() - start
+        print("Automatic lock", elapsed, flush=True)
+        assert 292 <= elapsed <= 308
+        v.wait(lambda: find_worker(s.kwin.pid) and not study.children(), 6)
+        time.sleep(3)
+    assert guard.locked(s.bus)
+    print("PASS idle entrance and automatic lock", name, flush=True)
