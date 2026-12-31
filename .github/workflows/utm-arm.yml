@@ -1,0 +1,84 @@
+name: Offline UTM guest verification
+on:
+  push:
+    branches: [codex/verify-utm-home-136]
+
+permissions: {}
+
+jobs:
+  arm:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    env:
+      REVISION: cbea0379989288a2c4cef51e4265c28e0026569b
+      IMAGE: docker.io/nixos/nix@sha256:12459c31b68a7ee23fd5bfc5495529db296bfacbb5f4d4c224355d19199e2e15
+    steps:
+      - name: Verify the public review revision
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          git init -q checkout
+          git -C checkout fetch --no-tags --depth=1 https://github.com/mattatgit/SpacesOS.git "$REVISION"
+          test "$(git -C checkout rev-parse FETCH_HEAD)" = "$REVISION"
+          test "$(git -C checkout rev-parse 'FETCH_HEAD^{tree}')" = "43bfff96c66770b6c8741846f023ee8e1baca936"
+          mkdir source
+          git -C checkout archive FETCH_HEAD | tar -xf - -C source
+          echo "Testing $REVISION on $(uname -m)"
+          df -h .
+      - name: Start pinned ARM64 Nix container
+        id: container
+        run: |
+          set -euo pipefail
+          docker run --detach --name study --platform linux/arm64 \
+            --mount "type=bind,src=$PWD/source,dst=/source,readonly" --workdir /source \
+            --env 'NIX_CONFIG=experimental-features = nix-command flakes' \
+            --entrypoint bash "$IMAGE" -c 'exec sleep infinity'
+          docker exec study bash -euc '
+            nix --version
+            test "$(uname -m)" = aarch64
+            platform=$(nix eval --impure --raw --expr builtins.currentSystem)
+            echo "Native platform $platform"
+            test "$platform" = aarch64-linux
+          '
+      - name: Build and verify offline disk
+        id: build
+        run: |
+          set -euo pipefail
+          docker exec -i study bash -seuo pipefail <<'BASH'
+          nix build --max-jobs 3 --cores 3 --no-write-lock-file -L -o /disk 'path:.#utm-home'
+          cd /disk
+          sha256sum -c SHA256SUMS
+          cat SHA256SUMS
+          df -h /
+          BASH
+          mkdir artifact
+          disk=$(docker exec study readlink -f /disk)
+          docker cp "study:$disk/." artifact/
+          cd artifact
+          sha256sum -c SHA256SUMS
+          echo "$REVISION" > REVISION
+          ls -lh
+      - name: Boot an overlay without network or shared folders
+        run: |
+          docker exec -i study bash -seuo pipefail <<'BASH'
+          pkgs='(builtins.getFlake "path:/source").inputs.nixpkgs.legacyPackages.aarch64-linux'
+          pkg() { nix build --impure --no-link --print-out-paths --expr "$pkgs.$1"; }
+          qemu=$(pkg 'qemu.out')
+          efi=$(pkg 'OVMF.fd')
+          py=$(pkg 'python3.withPackages (p: [p.pillow])')
+          ls "$efi/FV"
+          PATH="$qemu/bin:$PATH" "$py/bin/python3" -B tests/utm/boot.py /disk/*qcow2 "$efi/FV"
+          cd /disk
+          sha256sum -c SHA256SUMS
+          BASH
+      - name: Keep copy for review
+        if: always() && steps.build.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: SpacesOS-Home-01-arm64-${{ env.REVISION }}
+          path: artifact/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - if: always()
+        run: docker rm -fv study
