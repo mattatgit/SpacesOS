@@ -3,11 +3,14 @@
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/23bf3288d87fd6d46b0f2ef6e7050b770839f5d6";
   outputs = { self, nixpkgs }:
   let
-    pkgs = nixpkgs.legacyPackages.x86_64-linux;
-  in {
-    packages.x86_64-linux = {
+    compositor = pkgs: {
       kscreen = pkgs.kdePackages.libkscreen;
       kwin = assert pkgs.lib.versionAtLeast pkgs.kdePackages.kwin.version "6.7"; pkgs.kdePackages.kwin;
+    };
+    pkgs = nixpkgs.legacyPackages.x86_64-linux;
+  in {
+    packages.aarch64-linux = compositor nixpkgs.legacyPackages.aarch64-linux;
+    packages.x86_64-linux = compositor pkgs // {
       scene = pkgs.labwc.overrideAttrs (old: {
         version = "0.20.3";
         src = pkgs.fetchFromGitHub {

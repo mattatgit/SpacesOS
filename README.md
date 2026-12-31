@@ -1,31 +1,37 @@
-# Spaces OS
+# SpacesOS
 
-Spaces OS is an experimental, design-led desktop environment and longer-term multi-user computing platform built on NixOS.
+SpacesOS is an experimental desktop for NixOS, built around the places you work and the people you work with. Each **Space** has its own windows. In a shared Space, two people can work on the same canvas while looking at different parts of it.
 
-The project begins with a **native Linux desktop shell** based on the Spaces OS interface designs. Over time it aims to support persistent Spaces, people, applications, collaborative presence, and agent-assisted work.
+## Try multiplayer on one computer
 
-There are two ways to open the native desktop.
+The [Open Studio preview](session/kwin/openstudio/NETWORK.md) runs two desktops in windows inside your current session. Each has its own Home, pointer and view of a shared print studio called **Ithos**. Both connect to a temporary service on your computer. The preview uses sample data and leaves your login settings alone.
 
-- In **GNOME**, click the pinned **Spaces** icon to open or return to the fullscreen test desktop. **Spaces menu → Return to GNOME** closes it. The test profile keeps its own preferences and Arlo history. [Launcher setup and test profiles](docs/desktop-shell.md).
-- At **login**, choose **Spaces OS** from the GDM gear for the real desktop. [Installation and GNOME recovery](docs/daily-session.md).
+You’ll need **x86-64 Linux**, Git, Nix with flakes available, and a graphical Wayland session with working EGL. From a terminal in that session, run
 
-In the Spaces login, choose **Spaces menu → Settings → Open Spaces Candidate** from Home to test a checkout while keeping your desktop open. Both launch paths run the same native shell. From Home, open **Arlo** to change the dock height, reopen an activity or undo a change. [Arlo and its local model](docs/arlo.md).
+```sh
+git clone --single-branch https://github.com/mattatgit/SpacesOS.git
+cd SpacesOS
+scripts/spaces-kwin --open-studio-network
+```
 
-Home’s right-hand Sidebar connects to an encrypted Matrix conversation shared with Element on a Mac. [Connect and test My Devices](docs/messaging.md).
+The first launch downloads or builds the desktop dependencies. Keep the terminal open.
 
-[Build handoffs, everyday updates and rollback](docs/build.md)
+1. On one desktop, choose **All** and pick up the pink **Folds** print.
+2. Switch to the other window, edit the sleeve title and press Return. Place the print on the first desktop. Both changes should appear for both people.
+3. Click the other person’s portrait in **All** to visit them once. Pan away again. Each person keeps their own view.
 
-[Spaces · KWin review and recovery](session/kwin/LOGIN.md) covers the separate, opt-in login package. The existing Spaces OS login stays in place.
+Choose **Exit both desktops** or close either window to discard the session. To stop a stuck preview, run `scripts/spaces-kwin --stop` in a second terminal from the same checkout.
 
-## How we'll work
+For a single desktop, run `scripts/spaces-kwin`. The [KWin guide](session/kwin/README.md) covers the available previews. Use sample content only. The nested desktop is a development environment and provides no security isolation.
 
-- Treat the **Spaces OS** board in *Spaces OS 2026* as the main design reference.
-- Keep the *Spaces OS exploration* and *Spaces Agentic version* boards as proposals unless explicitly adopted.
-- Preserve *SpacesOS 2025* as design history.
-- Grow the incomplete *SpacesOS Design System* into a source of reusable tokens and components.
-- Build incrementally on NixOS, retaining a working fallback desktop while experimenting.
-- Separate agreed decisions, proposals, and unresolved questions.
+## Other ways to test
 
-The architecture, Figma inventory, design decisions, and first implementation milestones will be proposed in a review pull request.
+- **Linux without a desktop** — Run the [Core network and service tests](core/openstudio/NETWORK.md#reproduce-the-checks) with Python 3.11+ and `cryptography` 40+. These checks use local processes.
+- **ARM64 Linux** — The nested preview also has experimental `aarch64-linux` packages. Follow the [Linux guest build checks](core/openstudio/TWO-MACHINE.md#packaging-decision-for-architecture--design) before trying graphics. Rendering on an Apple Silicon Mac’s Linux VM still needs verification.
+- **Separate computers** — The [private network trial](session/kwin/openstudio/NETWORK.md#install--one-desktop-per-participant) requires manually verified devices and a private route. The local demo does not invite remote participants.
 
-> The GitHub repository is public. Direct private-design-file URLs and unexported Figma assets will not be added to public repository files without deliberate review.
+## Explore the desktop
+
+The native Wayland shell uses Quickshell and Qt Quick. [Files](docs/files.md) brings recent documents and favourites into the sidebar. [Arlo](docs/arlo.md) can adjust settings from the dock. The preview uses a simulated assistant. [My Devices](docs/messaging.md) uses an encrypted Matrix chat to share files and text between your own devices.
+
+When [reporting a problem](https://github.com/mattatgit/SpacesOS/issues), include the result of `git rev-parse --short HEAD`, the preview command, what you tried and what happened. Remove private information from any screenshots or logs.

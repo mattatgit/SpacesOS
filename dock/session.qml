@@ -42,6 +42,57 @@ ShellRoot {
         }
     }
     LayerGuard { id: layers; desktop: desktop; wallpaper: wallpaper; bar: topBar; strip: strip }
+    WidgetPlacement {
+        id: clockPlacement
+        board: world
+        settings: desktop.preferences
+        widgetId: "clock"
+        spaceId: desktop.kwinLogin && desktop.personal ? desktop.navigation.activeSpace.id : ""
+        area: Qt.rect(0, topBar.height, wallpaper.width,
+                      wallpaper.height - topBar.height - desktop.profile - dock.edgeInset)
+    }
+    WorldClocks {
+        id: world
+        local: clockPlacement
+        twentyFour: desktop.arlo.clockFormat === 24
+    }
+    // One blocking, read-only DPMS observer serves the whole grid.
+    Process {
+        id: clockPower
+        property bool powered: false
+        command: ["spaces-display-power"]
+        running: layers.online && desktop.kwinLogin && desktop.personal && desktop.loginFocus.safe
+            && Object.keys(world.layout).length > 0
+        stdout: SplitParser { onRead: value => clockPower.powered = value === "on" }
+        onExited: powered = false
+    }
+    HomeClock {
+        id: homeClock
+        powered: clockPower.powered
+        desktop: desktop
+        placement: clockPlacement
+        online: layers.online && desktop.kwinLogin
+        target: wallpaper.screen
+    }
+    Variants {
+        id: cityClocks
+        model: Object.keys(world.tiles)
+        delegate: HomeClock {
+            required property string modelData
+            id: cityClock
+            placement: WidgetPlacement {
+                settings: null
+                board: clockPlacement.board
+                widgetId: cityClock.modelData
+                spaceId: clockPlacement.spaceId
+                area: clockPlacement.area
+            }
+            desktop: homeClock.desktop
+            online: homeClock.online
+            powered: clockPower.powered
+            target: wallpaper.screen
+        }
+    }
     IpcHandler {
         target: "loginHealth"
         function repair(): string { return layers.remap(); }
@@ -105,13 +156,17 @@ ShellRoot {
 
     PanelWindow {
         id: wallpaper
+        readonly property bool studio: desktop.kwin && !desktop.loginSession
+            && Quickshell.env("SPACES_OPEN_STUDIO_VIEW") === "desktop"
+        readonly property bool inStudio: studio && desktop.workspaceConfirmed
+            && desktop.navigation.inside && desktop.navigation.activeSpace.id === "ithos"
         visible: layers.online
         Binding on screen { when: desktop.kwin; value: layers.target }
         anchors { left: true; right: true; top: true; bottom: true }
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.namespace: "spaces-wallpaper"
         WlrLayershell.layer: WlrLayer.Background
-        WlrLayershell.keyboardFocus: desktop.kwinLogin ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+        WlrLayershell.keyboardFocus: desktop.kwinLogin || inStudio ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
         // Pass only the bare wallpaper through to labwc's Desktop context.
         mask: Region { width: desktop.kwin ? wallpaper.width : 0; height: wallpaper.height }
         color: "#242725"
@@ -119,6 +174,39 @@ ShellRoot {
             anchors.fill: parent; navigation: desktop.navigation
             sampleStrip: !desktop.kwin
             visible: navigation.inside; reducedMotion: desktop.reducedMotion
+        }
+        Rectangle {
+            readonly property WidgetPlacement preview: world.active
+            visible: !!preview?.onGrid && (preview.dragging || preview === world.draft)
+            readonly property point slot: preview ? preview.at(preview.pending) : Qt.point(0,0)
+            x: slot.x; y: slot.y
+            width: clockPlacement.size; height: width
+            radius: homeClock.corner
+            color: preview?.accepted ? "#20ffffff" : "#35ff6633"
+            border.color: preview?.accepted ? "#ceffffff" : "#ff6a3a"
+            Rectangle {
+                readonly property var previous: world.layout[world.draft.widgetId]
+                visible: parent.preview === world.draft && world.draft.accepted
+                    && (!previous || previous.x !== world.draft.pending.x || previous.y !== world.draft.pending.y)
+                anchors.centerIn: parent
+                radius: height / 2
+                width: previewName.width + 20; height: 26
+                color: "#ad222222"
+                Text {
+                    id: previewName
+                    anchors.centerIn: parent
+                    font.family: desktop.fontFamily; font.pixelSize: 12; font.weight: Font.Medium
+                    color: "white"; elide: Text.ElideRight
+                    width: Math.min(implicitWidth,120)
+                    text: world.catalogue[world.draft.widgetId]?.name ?? qsTr("Device")
+                }
+            }
+            Rectangle {
+                anchors.fill: parent; anchors.margins: -1
+                radius: parent.radius + 1
+                color: "transparent"
+                border.color: "#38000000"
+            }
         }
         Rectangle {
             anchors.fill: parent
@@ -133,12 +221,49 @@ ShellRoot {
             color: "#dddddd"
         }
         MouseArea {
+            id: wallpaperMouse
             anchors.fill: parent
             enabled: desktop.kwin
+            // Tab is local to an already focused wallpaper. Never install a
+            // global shortcut or take keyboard focus when the clock appears.
+            focus: desktop.kwinLogin
+            property bool movingClock: false
+            onActiveFocusChanged: if (!activeFocus && movingClock) world.draft.cancel()
+            Keys.onPressed: event => {
+                if (event.key === Qt.Key_Tab && clockPower.powered) {
+                    // Include tiles whose city was removed from the menu.
+                    const ids = Object.keys(world.layout);
+                    if (!ids.length) return;
+                    const i = movingClock ? ids.indexOf(world.draft.widgetId) + 1 : 0;
+                    movingClock = world.start(ids[i % ids.length], true);
+                    event.accepted = true;
+                } else if (movingClock) world.draft.handleKey(event);
+            }
+            Connections {
+                target: world.draft
+                function onKeyboardChanged(): void {
+                    if (!world.draft.keyboard) wallpaperMouse.movingClock = false;
+                }
+            }
             onClicked: {
+                if (movingClock) world.draft.cancel();
                 if (desktop.kwinLogin) desktop.loginFocus.background = true;
                 else desktop.compositor.dispatch({op:"background"});
             }
+        }
+        // Keep the study in the desktop layer. Applications, menus, the dock
+        // and the sidebar keep their normal surfaces and input regions.
+        Loader {
+            id: workspace
+            anchors.fill: parent
+            active: wallpaper.studio
+            source: active ? "file://" + Quickshell.shellPath("../session/kwin/openstudio/StudioDesktop.qml") : ""
+            visible: wallpaper.inStudio
+            focus: visible
+            readonly property real topInset: topBar.height
+            readonly property real dockHeight: desktop.profile
+            readonly property real edgeInset: dock.edgeInset
+            readonly property bool reduce: desktop.reducedMotion || Quickshell.env("SPACES_REDUCED_MOTION") === "1"
         }
     }
     PanelWindow {
@@ -155,6 +280,7 @@ ShellRoot {
         color: "transparent"
         SpaceBar {
             id: bar
+            world: desktop.kwinLogin ? clockPlacement.board : null
             anchors.fill: parent
             // The bar receives the first click even while Arlo owns the
             // keyboard. Release that seat when the menu takes over.

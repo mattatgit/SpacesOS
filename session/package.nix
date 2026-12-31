@@ -28,6 +28,7 @@ pkgs.runCommand (if realKwin then "spaces-kwin-login" else "spaces-wayland-sessi
   mkdir -p $out/lib/spaces/file-drop/app/assets/wormhole
   cp ${src}/file-drop/app/assets/wormhole/{Inter-Medium.ttf,Inter-LICENSE.txt} $out/lib/spaces/file-drop/app/assets/wormhole/
   ${pkgs.lib.optionalString simulated ''
+    cp -R ${src}/core $out/lib/spaces/
     substituteInPlace $out/lib/spaces/dock/ArloController.qml --replace-fail arlo/service.py arlo/demo.py
     substituteInPlace $out/lib/spaces/dock/ArloInput.qml --replace-fail 'qsTr("ChatGPT")' 'qsTr("Simulation")'
   ''}
@@ -63,6 +64,7 @@ ENTRY
   wrapSpacesSession() {
     makeWrapper "$@" \
     ${pkgs.lib.optionalString realKwin ''
+      --prefix PATH : "${import ./kwin/display-power.nix { inherit pkgs; protocols = loginKwin.plasma-wayland-protocols; }}/bin" \
       --prefix GI_TYPELIB_PATH : "${pkgs.librsvg.out}/lib/girepository-1.0" \
       ${pkgs.lib.optionalString (player != null) "--set SPACES_SAVER_PLAYER ${player}/bin/still"} \
       --set SPACES_KWIN_BINARY "${loginKwin.kwin}/bin/kwin_wayland" \
@@ -75,7 +77,8 @@ ENTRY
       --prefix SPACES_LOCK_PLUGINS : "${loginKwin.corners}/lib/qt-6/plugins" \
       --prefix SPACES_LOCK_PLUGINS : "${loginKwin.displays}/lib/qt-6/plugins" \
     ''}\
-    --prefix QML_IMPORT_PATH : "${import ./file-transfer.nix { inherit pkgs; }}:${pkgs.qt6.qtmultimedia}/lib/qt-6/qml" \
+    --set-default TZDIR "${pkgs.tzdata}/share/zoneinfo" \
+    --prefix QML_IMPORT_PATH : "${import ./file-transfer.nix { inherit pkgs; }}:${import ./world-time.nix { inherit pkgs; }}:${pkgs.qt6.qtmultimedia}/lib/qt-6/qml" \
     --prefix QT_PLUGIN_PATH : "${pkgs.qt6.qtmultimedia}/lib/qt-6/plugins" \
     --set SPACES_DOCK_DEVSHELL 1 \
     --set SPACES_TAPPING_CONFIG "${import ./tapping.nix { inherit pkgs; }}" \

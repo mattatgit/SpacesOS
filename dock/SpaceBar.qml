@@ -7,6 +7,7 @@ Rectangle {
     id: bar
     required property DesktopState desktop
     property var applicationMenu: null
+    property WorldClocks world: null
     property int notificationCount: 0
     readonly property string appHeading: desktop.kwinLogin ? desktop.loginFocus.heading : applicationMenu?.identity ?? ""
     readonly property bool managing: spaceStatus.managing
@@ -415,7 +416,11 @@ Rectangle {
         }
         BarButton {
             visible: bar.desktop.candidate
-            text: Quickshell.env("SPACES_STUDIO") === "1" ? qsTr("Return to Spaces") : qsTr("Candidate · Return to Spaces")
+            readonly property string seat: Quickshell.env("SPACES_CORE_SEAT")
+            readonly property string studyExit: Quickshell.env("SPACES_SINGLE_STUDIO") === "1"
+                ? qsTr("%1 · Exit study") : qsTr("%1 · Exit both desktops")
+            text: seat && !bar.desktop.loginSession ? studyExit.arg(seat === "iris" ? "Iris" : "Leo")
+                : Quickshell.env("SPACES_STUDIO") === "1" ? qsTr("Return to Spaces") : qsTr("Candidate · Return to Spaces")
             onClicked: bar.exitSession()
         }
         StatusIcon {
@@ -462,12 +467,33 @@ Rectangle {
                 }
             }
         }
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
+        BarButton {
+            id: clockButton
+            objectName: "menuClock"
+            enabled: !!bar.world?.tileKey && bar.desktop.loginFocus.safe
+            hoverEnabled: enabled
+            checked: clockMenu.visible
+            leftPadding: 0; rightPadding: 0
             visible: bar.width >= (bar.desktop.candidate ? 840 : 540)
-            width: 64; horizontalAlignment: Text.AlignHCenter
+            width: 64
             text: Qt.formatTime(clock.date, bar.desktop.arlo.clockFormat === 24 ? "HH:mm" : "h:mm ap")
-            font: menuType.label; color: bar.ink
+            Accessible.name: enabled ? qsTr("Clock, %1").arg(text) : text
+            onEnabledChanged: if (!enabled) clockMenu.close()
+            onActivated: if (dismissed !== clockButton && !clockMenu.visible) clockMenu.open()
+            Item {
+                id: clockAnchor
+                anchors.centerIn: parent
+                width: clockMenu.width; height: parent.height
+            }
+            ClockMenu {
+                id: clockMenu
+                parent: clockAnchor
+                world: bar.world
+                liveTime: clock.date
+                material: bar.menuSurface
+                font: menuType.row
+                onClosed: bar.rememberDismissal(clockButton)
+            }
         }
         SpaceStatus {
             id: spaceStatus

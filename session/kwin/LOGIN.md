@@ -66,6 +66,37 @@ A private PNG at `$XDG_DATA_HOME/SpacesOS/icons/<desktop-id>.png` takes preceden
 
 A launch dot stays with its app and Space until the normal running signal arrives. It grants no window actions. Repeated clicks leave the pulse alone. Failure, cancellation or 15 seconds without a match clears it. Reduced motion uses a still dot and an immediate bar.
 
+## World clock and Home tiles (#107, #105)
+
+Click the menu bar time. The first row follows the device. Use **+** to search for cities. A pinned city always uses its own timezone, even if the device changes zones. Select a row to reorder or remove a favourite, or to add, move or remove its Home clock. Removing a favourite leaves its tile on Home. The personal list lives outside the per-Space layout.
+
+Drag the slider up to twelve hours either side of now. Release to hold the preview. Day labels are relative to today's device date. The bar and tiles stay live. **Now**, Home or closing the popover resets the preview. The slider snaps to quarter hours. Use Left or Right for one minute, or Shift with either arrow for fifteen minutes.
+
+Drag a row out of the menu onto a free cell or move a tile by dragging its face. Dropping on an occupied cell, dropping back in the menu or pressing Escape cancels the draft. Dragging a city again moves its single tile. Hover over a city clock or select it with the keyboard to see its name below the full-size dial. The sun and moon use 06:00 and 18:00 in the city's zone as simple day and night cues.
+
+With World clock open, use A to search, Up and Down to select, M for row actions, or Return to start placement. With the wallpaper focused, Tab cycles through all placed clocks, including cities removed from the menu. Use arrows to position the clock, Return to place, Escape to cancel or Backspace to remove the tile. The original device clock keeps its existing saved position.
+
+Home starts clear. Visibility and the preferred row and column are saved under the Space ID. The 160 px tile uses a 24 px gutter and stays between the bar and dock. A smaller work area constrains the displayed cell without overwriting the preference. The Sidebar and other transient controls do not change the grid. Only KWin Home offers this interaction.
+
+Each face and pointer target use separate tile-sized surfaces below applications. The target stays at the original cell during drag. A single Wayland listener reports display power. The observer reports only covered shell tile origins. It checks full window opacity and enclosure per tile. The KWin scripting interface cannot identify transparent pixels inside an otherwise opaque client. Ticking stops independently under cover and collectively on display-off or lock.
+
+The native Qt time reader resolves each instant using the packaged timezone database. Search covers representative IANA locations plus a small list of additional cities. All data is local. There is no member list or location lookup.
+
+The light tile uses the small widget material. Compare it with the trial dark tint at 68%, the two solid fallbacks and the corner radius scaled from 20 units on the 154-unit study. Materials Studio keeps its own sample.
+
+### Reproduce the clock check
+
+Run these commands in the review checkout. The World clock check starts with a synthetic existing device clock, previews a fixed New Year's Eve instant in the popover and relaunches with only its disposable preferences. It never changes the system clock. The local clock regression uses four separate virtual runs. Omit `SPACES_RECORD_UI=1` for stills only.
+
+```sh
+login=$(nix build --no-link --print-out-paths .#kwin-login)
+review=$(mktemp -d)
+SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --world "$review"
+SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --clock "$review"
+```
+
+Compare `world/cities.png`, `world/midnight.png`, `world/pair.png`, `world/scrolled.png`, `world-return/restored.png` and `world-return/wide.png`. Recordings are named `preview.mkv` in each recorded pass. For the device clock, compare `clock/light.png`, `clock/dark.png`, `clock/moving.png`, `clock-scale/scale-125.png` and `clock-return/restored.png`. A live mode change can lock the virtual output. Keep captures private.
+
 ## Resize cursor trial
 
 The private Adwaita overlay maps opposite sides and corners to the [four original arrows](../../design/cursors/resize-01/README.md). The build renders the full SVG canvas at 24, 30, 36 and 48 pixels with a centred hotspot at each size. It leaves input regions, normal pointing, move, grabbing and splitter behaviour unchanged. Reverting the cursor commit restores the previous overlay independently of the Notes controls.

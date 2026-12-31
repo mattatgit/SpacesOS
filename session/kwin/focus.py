@@ -71,15 +71,19 @@ def main():
 
     def observe(_bus, sender, _path, _interface, _method, args, invocation):
         if sender == owner:
-            state[:] = args.unpack()
-            publish()
+            if _method == "Covered":
+                print(json.dumps({"covered": json.loads(args.unpack()[0])}), flush=True)
+            else:
+                state[:] = args.unpack()
+                publish()
         invocation.return_value(None)
 
     info = Gio.DBusNodeInfo.new_for_xml(
         '<node><interface name="org.spacesos.Focus"><method name="Observe">'
         '<arg type="b" direction="in"/><arg type="s" direction="in"/>'
         '<arg type="s" direction="in"/><arg type="s" direction="in"/>'
-        '<arg type="i" direction="in"/></method></interface></node>'
+        '<arg type="i" direction="in"/></method>'
+        '<method name="Covered"><arg type="s" direction="in"/></method></interface></node>'
     )
     bus.register_object("/Focus", info.interfaces[0], observe, None, None)
     bus.signal_subscribe(
@@ -107,6 +111,7 @@ def main():
         + Path(__file__)
         .with_suffix(".js")
         .read_text()
+        .replace("SHELL_PID", str(os.getppid()))
         .replace("FOCUS_DESTINATION", json.dumps(bus.get_unique_name()))
     )
     number = guard.call(

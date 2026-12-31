@@ -10,7 +10,8 @@ import signal
 import select
 import shutil
 import json
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
+from types import SimpleNamespace
 import recovery
 
 BASE = Path(__file__).resolve().parent
@@ -46,11 +47,15 @@ def child(stack, args, env, **options):
     return proc
 
 
-def main(binary, check, mode):
+@contextmanager
+def desktop(binary, check, mode, endpoint=None):
     assert "arlo/demo.py" in (BASE.parents[1] / "dock/ArloController.qml").read_text()
     studio = mode in ("--studio", "--check-opaque")
+    pair = mode in ("--open-studio-pair", "--check-open-studio")
+    canvas = mode in ("--open-studio", "--check-open-studio-desktop")
+    server = outer = click = sway = None
     with ExitStack() as stack:
-        if not studio and not check:
+        if not studio and not check and not endpoint:
             server = recovery.listener(stack, os.environ["XDG_RUNTIME_DIR"])
             print("Exit from the parent with scripts/spaces-kwin --stop", flush=True)
         root = Path(
@@ -70,6 +75,7 @@ def main(binary, check, mode):
                 "XCURSOR_PATH",
                 "SPACES_CURSOR_PATH",
                 "QML_IMPORT_PATH",
+                "TZDIR",
                 "GI_TYPELIB_PATH",
                 "SPACES_POINTER",
                 "XKB_CONFIG_ROOT",
@@ -100,7 +106,10 @@ def main(binary, check, mode):
             XCURSOR_SIZE="24",
             SPACES_KWIN="1",
             SPACES_CANDIDATE="1"
-            if check or studio or os.environ.get("XDG_CURRENT_DESKTOP") == "Spaces"
+            if check
+            or studio
+            or endpoint
+            or os.environ.get("XDG_CURRENT_DESKTOP") == "Spaces"
             else "0",
             SPACES_STUDIO="1" if studio else "0",
             GTK_A11Y="none",
@@ -136,6 +145,8 @@ def main(binary, check, mode):
         env["SPACES_MATERIALS"] = str(
             Path(check).resolve() / "materials"
             if check
+            else root / "materials"
+            if pair or canvas or endpoint
             else host_state / "SpacesOS" / "materials-candidate"
         )
         daemon = child(
@@ -192,6 +203,25 @@ def main(binary, check, mode):
         env["WAYLAND_DISPLAY"] = str(parent)
         started = time.monotonic()
         guest = stack.enter_context(ExitStack())
+        if pair or canvas or endpoint:
+            room = endpoint or root / "room"
+            env["SPACES_OPEN_STUDIO"] = str(room)
+            env["SPACES_OPEN_STUDIO_VIEW"] = "pair" if pair else "desktop"
+            if endpoint:
+                env["SPACES_CORE_SEAT"] = endpoint.name
+                if mode == "--open-studio-client":
+                    env["SPACES_SINGLE_STUDIO"] = "1"
+            env["SPACES_REDUCED_MOTION"] = (
+                "1" if os.getenv("SPACES_REDUCED_MOTION") == "1" else "0"
+            )
+            if check and os.getenv("SPACES_RECORD_UI") == "1":
+                env["SPACES_RECORD_UI"] = "1"
+        if pair or canvas:
+            room.mkdir(mode=0o700)
+            child(guest, ["python3", "-B", BASE / "openstudio/room.py"], env)
+            wait(lambda: (room / "leo").is_socket())
+            if canvas:
+                child(guest, ["python3", "-B", BASE / "openstudio/participant.py"], env)
         kwin = child(
             guest,
             [
@@ -226,6 +256,114 @@ def main(binary, check, mode):
         path = BASE.parents[1] / "dock/session.qml"
         shell = child(guest, ["quickshell", "-p", path], env)
 
+        yield SimpleNamespace(
+            env=env,
+            outer=outer,
+            click=click,
+            path=path,
+            shell=shell,
+            kwin=kwin,
+            root=root,
+            server=server,
+            guest=guest,
+            daemon=daemon,
+            sway=sway,
+            started=started,
+        )
+
+
+def studio_process(stack, module, *args, check=False):
+    proc = child(
+        stack,
+        [sys.executable, "-B", "-m", "session.kwin.openstudio." + module, *args],
+        {k: os.environ[k] for k in ("PATH", "LANG") if k in os.environ},
+        cwd=BASE.parents[1],
+        stdin=sp.PIPE if check else sp.DEVNULL,
+        stdout=sp.PIPE,
+    )
+    if select.select([proc.stdout], [], [], 15)[0]:
+        greeting = proc.stdout.readline().split()
+        if greeting and greeting[0] == b"ready":
+            return proc, greeting[1:]
+    raise RuntimeError("Ithos study failed to start")
+
+
+def shared(binary, check, mode, single=None):
+    with ExitStack() as stack:
+        if not check:
+            server = recovery.listener(stack, os.environ["XDG_RUNTIME_DIR"])
+            print("Exit the study with scripts/spaces-kwin --stop", flush=True)
+        root = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="ithos-")))
+        role = "check" if check else "viewer" if mode.endswith("-viewer") else "editor"
+        seats = ("iris", "leo")
+        host, bridges = None, {}
+        if single or mode.endswith("-network"):
+            if single:
+                address, port, profile, seat = single
+                seats = (seat,)
+                profiles = [profile]
+            else:
+                trial = root / "trial"
+                host, (bound,) = studio_process(
+                    stack, "network_study", trial, role, check=check
+                )
+                address, port = "127.0.0.1", bound.decode()
+                profiles = [trial / "first", trial / "second"]
+            for seat, profile in zip(seats, profiles, strict=True):
+                control = bool(check and seat == "leo")
+                bridges[seat], _ = studio_process(
+                    stack,
+                    "network_client",
+                    root / seat,
+                    address,
+                    port,
+                    profile,
+                    "check" if control else "run",
+                    check=control,
+                )
+        else:
+            host, _ = studio_process(stack, "local_core", root, role, check=check)
+        clients = [
+            stack.enter_context(
+                desktop(binary, Path(check) / seat if check else "", mode, root / seat)
+            )
+            for seat in seats
+        ]
+        if check:
+            from openstudio.check_core import exercise_core
+
+            exercise_core(Path(check), host, *clients, remote=bridges.get("leo"))
+            return
+        while all(d.shell.poll() is None and d.kwin.poll() is None for d in clients):
+            if any(p.poll() is not None for p in bridges.values()) or (
+                host and host.poll() is not None
+            ):
+                raise RuntimeError("Ithos study stopped unexpectedly")
+            if select.select([server], [], [], 0.25)[0] and recovery.requested(server):
+                break
+
+
+def main(binary, check, mode):
+    if mode in (
+        "--open-studio-core",
+        "--open-studio-core-viewer",
+        "--check-open-studio-core",
+        "--open-studio-network",
+        "--check-open-studio-network",
+    ):
+        return shared(binary, check, mode)
+    studio = mode in ("--studio", "--check-opaque")
+    with desktop(binary, check, mode) as d, ExitStack() as stack:
+        kwin, shell, env, path = d.kwin, d.shell, d.env, d.path
+        root, server, guest = d.root, d.server, d.guest
+        outer, click, sway, daemon, started = (
+            d.outer,
+            d.click,
+            d.sway,
+            d.daemon,
+            d.started,
+        )
+
         def open_editor():
             if kwin.poll() is not None or shell.poll() is not None:
                 raise RuntimeError("Studio closed before the editor appeared")
@@ -243,7 +381,15 @@ def main(binary, check, mode):
         if check:
             from check import exercise
 
-            if mode == "--check-recovery":
+            if mode == "--check-open-studio-desktop":
+                from openstudio.check_desktop import exercise_desktop
+
+                exercise_desktop(Path(check), env, outer, click, path)
+            elif mode == "--check-open-studio":
+                from openstudio.check_pair import exercise_pair
+
+                exercise_pair(Path(check), env, outer, click, path)
+            elif mode == "--check-recovery":
                 server = recovery.listener(stack, outer["XDG_RUNTIME_DIR"])
                 wait(lambda: (root / "inner/quickshell/by-id").exists())
                 time.sleep(2)
@@ -311,14 +457,34 @@ if __name__ == "__main__":
 
     signal.signal(signal.SIGTERM, terminate)
     args = sys.argv[2:]
-    if args == ["--studio"]:
-        main(sys.argv[1], "", "--studio")
+    if args and args[0] == "--open-studio-client":
+        if (
+            len(args) != 5
+            or args[4] not in ("iris", "leo")
+            or not Path(args[3]).is_absolute()
+        ):
+            sys.exit("Use --open-studio-client HOST PORT ABSOLUTE_PROFILE iris|leo")
+        shared(sys.argv[1], "", args[0], args[1:])
+        sys.exit(0)
+    if len(args) == 1 and args[0] in (
+        "--studio",
+        "--open-studio",
+        "--open-studio-pair",
+        "--open-studio-core",
+        "--open-studio-core-viewer",
+        "--open-studio-network",
+    ):
+        main(sys.argv[1], "", args[0])
         sys.exit(0)
     if args and (
         args[0]
         not in (
             "--check",
             "--check-shell",
+            "--check-open-studio",
+            "--check-open-studio-desktop",
+            "--check-open-studio-core",
+            "--check-open-studio-network",
             "--check-arlo-panel",
             "--check-dock",
             "--check-corner",

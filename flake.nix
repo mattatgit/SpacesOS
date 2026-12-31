@@ -5,7 +5,22 @@
 
   inputs.moyo.url = "github:mattatgit/Moyo/7b3eef2e8a4dff322f90549d9bdfc73c16000f5a";
 
-  outputs = { self, nixpkgs, moyo, ... }: {
+  outputs = { self, nixpkgs, moyo, ... }:
+  let
+    # Only the nested study is shared. Keep the runner, simulated session
+    # and native QML plugins on the same Linux architecture.
+    study = pkgs:
+      let
+        session = import ./session/package.nix { inherit pkgs; src = self; simulated = true; };
+      in {
+        arlo-test = session;
+        kwin-runner = import ./session/kwin/package.nix { inherit pkgs session; src = self; };
+      };
+    x86Study = study nixpkgs.legacyPackages.x86_64-linux;
+  in {
+    packages.aarch64-linux = study nixpkgs.legacyPackages.aarch64-linux;
+    packages.x86_64-linux.kwin-runner = x86Study.kwin-runner;
+    packages.x86_64-linux.arlo-test = x86Study.arlo-test;
     packages.x86_64-linux.lockCheck = import ./session/lock/check.nix { pkgs = nixpkgs.legacyPackages.x86_64-linux; };
     packages.x86_64-linux.lock-preview = (import ./session/lock { pkgs = nixpkgs.legacyPackages.x86_64-linux; }).preview;
     packages.x86_64-linux.session = import ./session/package.nix {
@@ -54,13 +69,6 @@
           --prefix PATH : ${kde.libkscreen}/bin \
           --add-flags "${kde.kwin}/bin/kwin_wayland --studio"
       '';
-    packages.x86_64-linux.kwin-runner = import ./session/kwin/package.nix {
-      pkgs = nixpkgs.legacyPackages.x86_64-linux; src = self;
-      session = self.packages.x86_64-linux.arlo-test;
-    };
-    packages.x86_64-linux.arlo-test = import ./session/package.nix {
-      pkgs = nixpkgs.legacyPackages.x86_64-linux; src = self; simulated = true;
-    };
     packages.x86_64-linux.login = import ./session/launcher.nix {
       pkgs = nixpkgs.legacyPackages.x86_64-linux;
       session = self.packages.x86_64-linux.session;
@@ -120,7 +128,8 @@
         pkgs = nixpkgs.legacyPackages.x86_64-linux;
       in
       pkgs.mkShell {
-        QML_IMPORT_PATH = "${import ./session/file-transfer.nix { inherit pkgs; }}:${pkgs.qt6.qtmultimedia}/lib/qt-6/qml";
+        TZDIR = "${pkgs.tzdata}/share/zoneinfo";
+        QML_IMPORT_PATH = "${import ./session/file-transfer.nix { inherit pkgs; }}:${import ./session/world-time.nix { inherit pkgs; }}:${pkgs.qt6.qtmultimedia}/lib/qt-6/qml";
         SPACES_DOCK_DEVSHELL = "1";
         SPACES_TAPPING_CONFIG = import ./session/tapping.nix { inherit pkgs; };
         SPACES_IDLE_TIMER = "${(import ./session/lock { inherit pkgs; }).timer}/bin/swayidle";
