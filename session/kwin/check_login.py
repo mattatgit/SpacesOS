@@ -26,6 +26,7 @@ STUDIES["--writing-recovery"] = "check_writing"
 
 STUDIES["--writing"] = "check_writing"
 SAVERS = (
+    "--saver-saved",
     "--saver-frames",
     "--saver-speed",
     "--saver",
@@ -534,6 +535,12 @@ def check(downloads=False, ui=None, mode="--ui", clock_state=None):
                 directory.mkdir(mode=0o700)
                 env["XDG_" + key] = str(directory)
             env["XDG_DATA_DIRS"] = env["XDG_DATA_HOME"]
+            if mode == "--saver-saved":
+                # Simulate a selection written by the previous release,
+                # before either the shell or the supervisor reads it.
+                saved = Path(env["XDG_CONFIG_HOME"]) / "SpacesOS/screensaver"
+                saved.parent.mkdir(exist_ok=True)
+                saved.write_text("range\n")
             if clock_state is not None:
                 # Independent shell processes share only the synthetic
                 # Home's placement file, never the host's configuration.

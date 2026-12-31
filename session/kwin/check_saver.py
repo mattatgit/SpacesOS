@@ -48,7 +48,7 @@ class Study:
         if MODE == "--saver-logout":
             # Register before Session.run adds its compositor stop callback.
             view.stack.callback(self.check_exit)
-        if MODE == "--saver":
+        if MODE in ("--saver", "--saver-saved"):
             self.options["delay"] = 3000
         if MODE in ("--saver-activity", "--saver-failure"):
             self.options["delay"] = 1700
@@ -269,6 +269,31 @@ class Study:
         print("SAVER lock after %.2f seconds" % elapsed, flush=True)
         assert 114 <= start_delay <= 128 and 292 <= elapsed <= 308
         self.check_locked()
+
+    def saved_range(self):
+        v = self.v
+        path = screensaver.preference()
+        saved = path.stat()
+        assert self.command() == "range"
+        v.press(30, 23)
+        v.press(82, 100)
+        v.press(89, 178)
+        time.sleep(0.5)
+        v.capture("saved")
+        v.press(80, 72)  # Preview without selecting an artwork first.
+        for name in ("preview", "idle"):
+            pid = v.wait(self.mapped, 9)[4]
+            args = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
+            assert args[args.index(b"--study") + 1] == b"range"
+            assert b"--hold" not in args
+            time.sleep(0.5)
+            v.capture(name)
+            v.key("Escape")
+            v.wait(lambda: not self.children(), 3)
+        assert self.command() == "range"
+        assert path.stat().st_ino == saved.st_ino
+        assert path.stat().st_mtime_ns == saved.st_mtime_ns
+        print("PASS saved Range, Preview, idle and Escape without reselection", flush=True)
 
     def controls(self):
         v = self.v
@@ -647,6 +672,8 @@ class Study:
             print("PASS interruption and locked refusal", MODE, flush=True)
 
     def exercise(self):
+        if MODE == "--saver-saved":
+            return self.saved_range()
         assert self.command() == "off"
         if MODE.startswith("--lock-wake-"):
             return self.wake.exercise(MODE.removeprefix("--lock-wake-"))
