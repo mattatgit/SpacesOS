@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Ridgeline · Moyo</title>
+<style>
+:root{color-scheme:dark;--ink:#e5ff08;--text:#f1f2ef;--secondary:#999a96;--raise:#252624;--px:clamp(20px,2.6vw,48px);--py:clamp(20px,3.3vh,42px)}
+*{box-sizing:border-box}
+html,body{height:100%;width:100%;margin:0;overflow:hidden;background:#000;color:var(--text);font:14px/1.3 Inter,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+#app{position:fixed;inset:0;background:#000;isolation:isolate;user-select:none}
+#art{display:block;width:100%;height:100%;touch-action:manipulation}
+#screen{position:absolute;inset:0}
+#app.editing #screen{right:344px}
+header,footer{pointer-events:none;position:absolute;z-index:3;left:0;right:0;display:flex;align-items:center;justify-content:space-between;transition:opacity .43s;gap:12px;padding:0 var(--px)}
+header{top:max(var(--py),env(safe-area-inset-top))}
+footer{bottom:max(var(--py),env(safe-area-inset-bottom))}
+.range footer>div:not(#views){background:rgba(12,13,11,.96);box-shadow:0 0 0 4px rgba(12,13,11,.96);border-radius:12px}
+.range footer>div:first-child{border-top-left-radius:24px;border-bottom-left-radius:24px}
+.range .timer{padding-right:8px;color:#c7c9c5}
+header>*,footer>*,.group{display:flex;align-items:center;gap:6px}
+header>*,footer>*{pointer-events:auto}
+.sleep header,.sleep footer,.sleep header>*,.sleep footer>*{opacity:0;pointer-events:none}
+.sleep{cursor:none}
+button,input{font:inherit;color:inherit}
+button{display:inline-flex;align-items:center;justify-content:center;border:0;cursor:pointer;background:none;border-radius:10px;height:38px;min-width:38px;padding:0;transition:background .18s,color .18s;touch-action:manipulation}
+button:hover{background:#232421;color:white}
+:focus-visible{outline:1.5px solid var(--ink);outline-offset:3px}
+svg{display:block;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;width:20px;height:20px}
+.brand{gap:10px;pointer-events:none}
+.brand>svg{color:var(--ink);width:34px;height:30px;stroke-width:1.55}
+.brand strong{font-size:24px;font-weight:650;letter-spacing:-1.45px;line-height:30px;margin-top:-3px}
+.brand small{color:#a9aaa6;font-size:14px;border-left:1px solid #353633;padding-left:17px;margin-left:8px;letter-spacing:-.3px}
+#expand svg,#save svg{width:19px}
+#expand .out,#play .play,.paused #play .pause,.wide #expand .in{display:none}
+.paused #play .play,.wide #expand .out{display:block}
+.timer{color:#9a9b98;font:12px/1.3 "SFMono-Regular",Consolas,"Liberation Mono",monospace;letter-spacing:.03em;min-width:42px;margin-left:7px}
+#play{background:#191a18;border-radius:50%;width:41px;height:41px}
+#play:hover{background:#353633}
+#play svg{stroke-width:0;fill:currentColor;width:17px;height:17px}
+#restart svg{width:17px}
+#views{position:absolute;left:50%;transform:translateX(-50%);padding:4px;background:rgba(17,18,16,.95);border:1px solid #2c2c2b;border-radius:14px;gap:2px}
+#views button{font-size:13px;font-weight:500;padding:0 20px;height:34px;color:#a9aaa6;min-width:86px;letter-spacing:-.18px}
+#views button[aria-pressed=true]{background:var(--ink);color:#0f1105}
+#views button:not([aria-pressed=true]):hover{color:#fff}
+#tune,#shuffle{gap:9px;font-size:13px;padding:0 11px;letter-spacing:-.18px}
+#shuffle svg{width:18px}
+#tune{padding:0 13px;background:#191a18}
+#tune:hover{background:#30312f}
+#tune[aria-expanded=true]{color:var(--ink)}
+#tune svg{width:17px;height:18px}
+#panel{position:absolute;z-index:2;right:var(--px);top:50%;transform:translateY(-50%);width:290px;max-height:calc(100% - 190px);overflow:auto;padding:20px 20px 16px;border-radius:19px;background:#141513;border:1px solid #30312e;box-shadow:0 6px 45px #0006;scrollbar-width:thin}
+[hidden]{display:none!important}
+.panel-heading,.line,.pair{display:flex;align-items:center;justify-content:space-between}
+h1{font-weight:550;font-size:16px;letter-spacing:-.35px;margin:0}
+#close{min-width:29px;height:29px;margin-right:-6px;color:#bbb}
+#close svg{width:17px}
+#adjust{display:grid;gap:14px;margin:20px 0 17px}
+.pair{margin-bottom:4px;font-size:13px;line-height:18px}
+output,#seed,#hex{color:#bfc0bc;font:12px/1.45 "SFMono-Regular",Consolas,"Liberation Mono",monospace;user-select:text;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;display:block;margin:0;background:none;cursor:pointer;appearance:none;-webkit-appearance:none;height:15px;border-radius:4px}
+input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:linear-gradient(90deg,#cccfc6 var(--v),#40413f var(--v))}
+input[type=range]::-moz-range-track{height:3px;border-radius:2px;background:linear-gradient(90deg,#cccfc6 var(--v),#40413f var(--v))}
+input[type=range]::-webkit-slider-thumb{height:12px;width:12px;background:#f1f2ee;border-radius:100%;border:0;margin-top:-4.5px;appearance:none;-webkit-appearance:none}
+input[type=range]::-moz-range-thumb{height:12px;width:12px;background:#f1f2ee;border-radius:100%;border:0}
+.section{border-top:1px solid #2c2d2a;padding-top:10px}
+.line{font-size:13px;min-height:43px}
+#seed{width:94px;text-align:right;height:30px;background:#21221f;border:1px solid #383935;border-radius:6px;padding:4px 8px;appearance:textfield;-moz-appearance:textfield}
+#seed::-webkit-inner-spin-button,#seed::-webkit-outer-spin-button{-webkit-appearance:none}
+.tint{position:relative;height:28px;cursor:pointer;gap:10px}
+#swatch{width:24px;height:24px;border-radius:50%;box-shadow:inset 0 0 0 1px #ffffff25}
+#colour{position:absolute;width:100%;height:100%;inset:0;opacity:0;cursor:pointer}
+.tint:focus-within{outline:1px solid var(--ink);outline-offset:2px}
+#reset{width:100%;margin-top:12px;background:#262724;font-size:13px}
+#reset:hover{background:#32332f}
+#note{position:absolute;z-index:4;bottom:calc(var(--py) + 64px);left:50%;transform:translateX(-50%);text-align:center;background:#191a18;border:1px solid #30312e;border-radius:9px;padding:8px 14px;font-size:12px;pointer-events:none}
+#note:empty{display:none}
+@media(max-width:860px){#tune span,#shuffle span{display:none}#tune,#shuffle{padding:0}#views button{min-width:68px;padding:0 13px}#panel{width:268px}#app.editing #screen{right:286px}}
+@media(max-width:650px){
+:root{--px:16px;--py:17px}
+.brand small{padding-left:12px;margin-left:4px}.brand{gap:7px}.brand strong{font-size:22px}.brand>svg{width:28px}
+footer{align-items:flex-end;min-height:94px}#views{top:0;min-width:240px}#views button{flex:1;height:34px}
+#panel{left:var(--px);right:var(--px);top:auto;bottom:calc(126px + env(safe-area-inset-bottom));transform:none;max-height:44%;width:auto;padding:12px 18px}
+#app.editing #screen{top:48px;bottom:calc(44% + 128px + env(safe-area-inset-bottom));right:0}
+#app:not(.editing):not(.range) #screen{bottom:4%}
+#adjust{gap:9px;margin:8px 0 15px}#tune span{display:inline}#tune{padding:0 12px}
+#note{bottom:calc(var(--py) + 105px)}
+}
+@media(max-height:610px) and (min-width:651px){:root{--px:15px;--py:10px}#panel{max-height:calc(100% - 120px)}#views button{height:29px}#play{width:34px;height:34px}}
+@media(max-height:520px) and (max-width:650px){#panel{bottom:66px;max-height:calc(100% - 124px);width:250px;left:auto}#views{top:auto;bottom:0;min-width:0}#views button{min-width:55px;padding:0 7px}#app.editing #screen{inset:0 275px 0 0}#tune span,.timer{display:none}#tune{padding:0}footer{min-height:0}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+ <div id="screen"><canvas id="art" aria-label="An evolving mountain range drawn with stacked acid yellow traces on black. Tap to show or hide controls."></canvas></div>
+ <header>
+  <div class="brand">
+   <svg viewBox="0 0 36 28" aria-hidden="true"><path d="M1 13h4C10 13 10 4 15 4s5 7 9 7 4-4 7-4c2 0 3 1 4 2M1 17h4c5 0 6-9 11-9s5 7 9 7 4-4 7-4l3 1M1 21h5c5 0 6-9 11-9s5 7 9 7 4-4 7-4l2 1M1 25h6c5 0 6-9 11-9s5 7 9 7 4-4 8-4"/></svg>
+   <strong>moyo</strong><small>Ridgeline</small>
+  </div>
+  <div>
+   <button id="save" aria-label="Save artwork as PNG" title="Save artwork as PNG"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg></button>
+   <button id="expand" aria-label="Fullscreen" title="Fullscreen (F)"><svg class="in" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg><svg class="out" viewBox="0 0 24 24"><path d="M4 9h5V4m6 0v5h5M4 15h5v5m6 0v-5h5"/></svg></button>
+  </div>
+ </header>
+ <footer>
+  <div>
+   <button id="play" aria-label="Pause" title="Pause (Space)"><svg class="pause" viewBox="0 0 20 20"><rect x="4" y="2" width="4" height="16" rx="1.25"/><rect x="12" y="2" width="4" height="16" rx="1.25"/></svg><svg class="play" viewBox="0 0 20 20"><path d="M5 2.5Q5 1 6.5 2L18 9Q19.5 10 18 11L6.5 18Q5 19 5 17.5Z"/></svg></button>
+   <button id="restart" aria-label="Restart motion" title="Restart motion (R)"><svg viewBox="0 0 24 24"><path d="M3.2 9a9 9 0 1 1 .25 7M3 3v6h6"/></svg></button>
+   <span id="timer" class="timer" aria-label="Animation time">00:00</span>
+  </div>
+  <div id="views" role="group" aria-label="Composition">
+   <button data-mode="0" aria-pressed="true" title="Range (1)">Range</button>
+   <button data-mode="1" aria-pressed="false" title="Pulse (2)">Pulse</button>
+   <button data-mode="2" aria-pressed="false" title="Drift (3)">Drift</button>
+  </div>
+  <div>
+   <button id="shuffle" aria-label="New seed" title="New seed (N)"><svg viewBox="0 0 24 24"><path d="M3 6h2c6 0 7 12 13 12h3m-3-3 3 3-3 3M3 18h2c2 0 3.5-1.4 5-3.6m4-5C15 7.45 16 6 18.4 6H21m-3-3 3 3-3 3"/></svg><span>New seed</span></button>
+   <button id="tune" aria-expanded="false" aria-controls="panel" aria-label="Adjust" title="Adjust (A)"><svg viewBox="0 0 24 24"><path d="M3 6h8m5 0h5M3 18h3m5 0h10"/><circle cx="13.5" cy="6" r="2.5"/><circle cx="8.5" cy="18" r="2.5"/></svg><span>Adjust</span></button>
+  </div>
+ </footer>
+ <aside id="panel" hidden aria-labelledby="name">
+  <div class="panel-heading"><h1 id="name">Range</h1><button id="close" title="Close" aria-label="Close controls"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button></div>
+  <div id="adjust"></div>
+  <div class="section">
+   <label class="line" for="colour">Line colour<span class="group tint"><span id="hex"></span><span id="swatch"></span><input aria-label="Line colour" type="color" id="colour"></span></label>
+   <label class="line" for="seed">Seed<input type="number" min="0" max="4294967295" id="seed" step="1"></label>
+   <button id="reset">Reset to defaults</button>
+  </div>
+ </aside>
+ <div role="status" id="note"></div>
+</div>
+<script>
+'use strict';
+// MOYO / Ridgeline. Seeded height profiles, sampled in depth and time.
+// The trace at each depth occludes any terrain behind its upper edge.
+const studies=[
+  {name:'Range',seed:17,rows:62,height:100,grain:54,weight:1.38,speed:100},
+  {name:'Pulse',seed:118,rows:70,height:100,grain:76,weight:1.48,speed:100},
+  {name:'Drift',seed:32,rows:78,height:100,grain:18,weight:1.33,speed:100}
+];
+const ink='#e5ff08';
+function terrainEngine(ctx){
+  const {abs,min,max,floor,ceil,sin,cos,PI,sqrt,exp}=Math;
+  const smooth=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
+  const clamp=(x,l,h)=>min(h,max(l,x));
+  const mix=(a,b,f)=>a+(b-a)*f;
+  let oldSeed=-1,table=new Float32Array(65536);
+  function prepare(seed){
+    if(oldSeed===seed)return;
+    let a=oldSeed=seed;
+    for(let i=0;i<table.length;i++){
+      a=(a+0x6d2b79f5)|0;let r=Math.imul(a^a>>>15,1|a);
+      r=(r+Math.imul(r^r>>>7,61|r))^r;
+      table[i]=((r^r>>>14)>>>0)/2147483648-1;
+    }
+  }
+  function noise(x,y){
+    const i=floor(x),j=floor(y),k=i+241*j,u=smooth(x-i),v=smooth(y-j);
+    return mix(mix(table[k&65535],table[k+1&65535],u),mix(table[k+241&65535],table[k+242&65535],u),v);
+  }
+  function bell(x,w){const a=x/w;return exp(-a*a)}
+  function rock(h){return 0.54-sqrt(h*h+0.0008)}
+  let sky=new Float64Array(1),profile=new Float64Array(1);
+  return function draw(w,h,mode,s,t){
+    prepare(s.seed);
+    const pulse=mode===1,drift=mode===2;
+    const S=min(w/1500,h/900),n=s.rows;
+    const time=t*(pulse?.073:drift?.052:.049);
+    const artW=pulse?min(.84*w,.749*h):drift?w+6:min(.842*w,h*1.54);
+    const artH=pulse?min(.76*h,artW*1.21):drift?min(.7*h,w*.76):min(.74*h,artW*.67);
+    const left=.5*(w-artW);
+    // Move all of Range, including the soft ceiling, as a single landscape.
+    // The front trace runs through the bottom edge, with its natural grain.
+    const bottom=mode===0?h:.5*h+artH*(pulse?.49:.50);
+    const skyLimit=mode===0?h-artH*1.002:h*.5-artH*.524;
+    const span=artH*(pulse?.816:drift?.58:.60),relief=(s.height/100)*artH;
+    // Keep the study's original coordinate system. Extend that same field
+    // sideways until both ends are beyond the display, even on ultrawides.
+    const core=pulse?688:drift?828:1190;
+    const dx=artW/core;
+    const wing=drift?0:ceil((left+3)/dx);
+    const num=core+2*wing;
+    if(profile.length!==num+1){profile=new Float64Array(num+1);sky=new Float64Array(num+1)}
+    sky.fill(h*2);
+    ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);
+    ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle=s.color||ink;
+    const weight=max(.37*s.weight,s.weight*S);ctx.lineWidth=weight;
+    const grain=s.grain/100;
+    const pa=noise(5.4,5.88),pb=noise(7.12,16.38),pc=noise(19.7,4.1);
+    const phase=pa*1.6;
+    const drift1=.057*sin(.73*time+phase)+.046*sin(.511*time);
+    const drift2=.054*sin(1.039*time+pb*3)+.033*sin(.491*time);
+    const power1=.77+.237*cos(time*.96+pb)+.073*sin(.28*time+pa);
+    const power2=.78+.25*sin(time*.79+phase-.34)+.091*sin(.48*time-pc);
+    for(let i=n-1;i>=0;i--){
+      const z=i/(n-1);
+      const base=bottom-(1-z)*span;
+      const seedShift=0.2*pa;
+      const bend1=.035*sin(z*7.5+.46*time+pb*3)+seedShift*.12;
+      const bend2=.04*sin(z*6.3-.38*time+pc*4);
+      const c1=.36+drift1+bend1,c2=.65+drift2+bend2;
+      const b1=.25+.06*sin(time*1.04+1.6+pb);
+      const b2=.4+.1*sin(time*.61+2.91+pc);
+      const h1=power1*bell(z-b1,.211),h2=power2*bell(z-b2,.244);
+      const h3=bell(z-.61-.12*sin(time*.96+pa),.22);
+      const erode=1+.31*noise(z*5+.203*time,17.2)+.09*pa;
+      const a3=.4+.17*sin(time*.63);
+      const a4=.21+.067*sin(.69*time+pc);
+      const a5=.244+.119*sin(.71*time+.8);
+      const h4=bell(z-.84-.06*sin(time*.77+pb),.16);
+      const h5=bell(z-.16-.04*sin(.71*time),.26);
+      const pz=time-2.7*z;
+      const carrier=.49+.043*sin(z*5+.5*time+pb)+.021*noise(z*6,.52*time+5);
+      const gate=.57+.46*noise(z*13.2,time*.55+17)+.18*noise(z*52+11,.63*time);
+      const tail=.53+.37*noise(z*11.3,time*.54+36);
+      const grainRow=noise(z*193+40,75+.22*time);
+      const ease=smooth((1-z)*9);
+      const rim=(.53+.47*sin(z*PI))*(.99+.016*grainRow);
+      for(let j=0;j<=num;j++){
+        const x=(j-wing)/core;
+        let height;
+        if(pulse){
+          const u=x-carrier;
+          const warp=noise(x*7+.19*time,z*14+50+.48*time);
+          const core=bell(u+.047+.024*warp,.091);
+          const outer=bell(u-.085-.024*warp,.063);
+          const field=.17*bell(u,.232)+core*gate+outer*tail*.79;
+          const v=x+.023*warp;
+          const a=noise(v*28+.15*time,z*42+.37*time+11);
+          const b=noise(v*52-.19*time,z*75+.48*time+16);
+          const c=noise(v*109+.08*time,z*130+.4*time);
+          const d=noise(v*211,z*131+.60*time+35);
+          const f=noise(v*407,z*96+.52*time+189);
+          const y=.35+.055*cos(pz*2.32)+a*.206+(b*.207+c*.119+d*.062+f*.036)*grain;
+          height=.198*field*max(.015,y)+(.0025+field*.004)*(c+d*.57+f*.49)*grain;
+        }else if(!drift){
+          const dist=min(x,1-x);
+          const ramp=smooth((dist-.01)*6.4);
+          const m=noise(5*x+2.1,4*z+5.76+.33*time);
+          const u=x+.035*m+.013*noise(x*13-.13*time,7.3*z+.23*time+32);
+          const v=z+.063*noise(6.1*x+.14*time,4.7*z-.29*time+55);
+          const p1=u-c1-.08*(z-.23);
+          const p2=u-c2-.12*(z-.43);
+          const a=h1*(.46*bell(p1,.155)+.54*max(0,1-abs(p1+.017)*10*erode));
+          const b=h2*(.50*bell(p2,.171)+.50*max(0,1-abs(p2-.025)*9.73));
+          const c=a3*h3*bell(u-.47-bend2,.235);
+          const d=a4*h4*(bell(u-.26-bend1,.126)+.65*bell(u-.76-drift1,.14));
+          const e=a5*h5*bell(u-.76+bend1,.135);
+          const big=max(a,b,c,d,e)*.64+(a+b+c+d+e)*.36;
+          const r=9.5*u+2*v+.22*time;
+          const low=rock(noise(r,6.2*v+.34*time+19));
+          const mid=rock(noise(u*21-5*v-.27*time,10.3*v+.46*time+33));
+          const small=rock(noise(u*48+8*v,23*v+.48*time+79));
+          const crag=rock(noise((u*.81+x*.19)*94-6*v,41*v+.42*time+201));
+          const grit=noise((u*.67+x*.33)*215+18*v,88*v+.44*time+98);
+          const high=noise((u*.42+x*.58)*417,103*v-.61*time+45);
+          const sand=noise(x*619,185*z+3+.51*time);
+          const elev=.91+.22*m+grain*(.60*low+.40*mid+.212*small+.142*crag+.038*grit+.015*high);
+          const foot=ramp*(.024+.022*noise(x*8+2,z*8+time*.23)+.008*mid);
+          height=ease*(.455*big*ramp*elev+foot)+(.00145+.00155*ramp)*grain*(sand*.38+high+grit*.72);
+        }else{
+          const a=.083*sin(time*.65+pb*3);
+          const offset=x-.082*z+.044*sin(7*z+.5*time)+.052*noise(x*3+.2*time,z*2.8+.25*time);
+          const u=offset+.018*sin(10*offset+5*z+.47*time);
+          const zf=z+.038*noise(4*x+2.04,z*3.78+.27*time);
+          const c=sin(.82*time+pa*5);
+          const e=.097*cos(.69*time-.8+pc);
+          const m1=bell(zf-.18+.066*c,.221)*(.17+.30*bell(u-.62-a,.201)+.11*bell(u-.13,.29));
+          const m2=bell(zf-.436-e,.186)*(.07+.33*bell(u-.177-e,.247)+.125*bell(u-.89+a,.198));
+          const m3=bell(zf-.68-.069*sin(.98*time),.173)*(.08+.267*bell(u-.87+.12*c,.289));
+          const m4=bell(zf-.92+.058*c,.153)*(.025+.249*bell(u-.31-a,.31)+.167*bell(u+.069,.152));
+          const wave=noise(4.2*u-.25*time,4*z+time*.56);
+          const f=noise(u*8+time*.15,z*8+time*.32);
+          const g=noise(u*17.2+time*.17,z*14-.56*time+34);
+          const sea=.041*wave+.012*f;
+          height=(m1+m2+m3+m4)*(.94+.087*wave+grain*(f*.27+g*.184+.085*noise(u*39,z*27-.51*time)+.049*noise(u*79,z*32+.47*time)))+sea;
+        }
+        // A soft shoulder reserves some sky even at maximum height.
+        const rise=height*relief;
+        const clear=base-skyLimit;
+        const band=artH*.125;
+        const knee=clear-band;
+        profile[j]=base-(rise>knee?knee+band*(rise-knee)/(rise-knee+band):rise);
+      }
+      // Intersect each sampled profile with the foreground silhouette.
+      ctx.beginPath();
+      let x0=left-wing*dx,y0=profile[0],last=sky[0]-y0;
+      if(last>0)ctx.moveTo(x0,y0);
+      for(let j=1;j<=num;j++){
+        const x=left+(j-wing)*dx,y=profile[j],gap=sky[j]-y;
+        if(gap>0){
+          if(last<=0){const d=last/(last-gap);ctx.moveTo(x0+d*dx,y0+d*(y-y0))}
+          ctx.lineTo(x,y);
+        }else if(last>0){const d=last/(last-gap);ctx.lineTo(x0+d*dx,y0+d*(y-y0))}
+        x0=x;y0=y;last=gap;
+      }
+      ctx.globalAlpha=pulse?.925+.073*grainRow:drift?.36+.64*sqrt(z):.76+.23*rim;
+      ctx.stroke();
+      for(let j=0;j<=num;j++)sky[j]=min(sky[j],profile[j]);
+    }
+    ctx.globalAlpha=1;
+  };
+}
+
+const get=id=>document.getElementById(id),app=get('app'),art=get('art');
+const draw=terrainEngine(art.getContext('2d',{alpha:false}));
+let mode=0,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+const fresh=i=>({...studies[i],color:ink,time:0});
+const settings=studies.map((_,i)=>fresh(i));
+const current=()=>settings[mode];
+let raf=0,prev=0,deadline=0,dirty=true,hiding,toast,keyboard=false;
+const formats=[
+ ['speed','Speed',5,300,5,v=>(v/100).toFixed(2).replace(/0$/,'').replace(/\.0$/,'')+'×'],
+ ['rows','Traces',20,120,1,v=>v],
+ ['height','Relief',5,150,1,v=>v+'%'],
+ ['grain','Roughness',0,100,1,v=>v+'%'],
+ ['weight','Line weight',.52,3,.01,v=>v.toFixed(2)]
+];
+function fit(){
+ const r=art.getBoundingClientRect();
+ const ratio=Math.min(2.5,window.devicePixelRatio||1,3660/Math.max(1,r.width,r.height));
+ const w=Math.max(1,Math.round(r.width*ratio)),h=Math.max(1,Math.round(r.height*ratio));
+ if(w!==art.width||h!==art.height){art.width=w;art.height=h;invalidate()}
+}
+function schedule(){if(!raf&&!document.hidden)raf=requestAnimationFrame(tick)}
+function invalidate(){dirty=true;schedule()}
+function tick(now){
+ raf=0;
+ if(document.hidden)return;
+ if(dirty||now>=deadline-.85){
+  const s=current();
+  if(playing&&prev) s.time+=Math.max(0,Math.min(.12,(now-prev)/1000))*s.speed/100;
+  prev=now;
+  // Limit the work and let a held or hidden frame sleep.
+  const step=1000/30;
+  deadline=(!deadline||now>deadline+step||dirty)?now+step:deadline+step;
+  draw(art.width,art.height,mode,s,s.time);
+  const stamp=[Math.floor(s.time/60),Math.floor(s.time%60)].map(x=>String(x).padStart(2,'0')).join(':');
+  if(get('timer').textContent!==stamp)get('timer').textContent=stamp;
+  dirty=false
+ }
+ if(playing)schedule();
+}
+function wake(){
+ app.classList.remove('sleep');clearTimeout(hiding);
+ if(!get('panel').hidden||!playing||keyboard)return;
+ hiding=setTimeout(()=>{if(get('panel').hidden&&playing&&!keyboard)app.classList.add('sleep')},3200)
+}
+function notice(str){
+ get('note').textContent=str;clearTimeout(toast);
+ toast=setTimeout(()=>get('note').textContent='',1850)
+}
+function setPlay(){
+ app.classList.toggle('paused',!playing);
+ const title=playing?'Pause':'Play';
+ get('play').setAttribute('aria-label',title);get('play').title=title+' (Space)';
+ prev=0;wake();invalidate()
+}
+function editor(open){
+ get('panel').hidden=!open;app.classList.toggle('editing',open);
+ get('tune').setAttribute('aria-expanded',open?'true':'false');
+ wake();fit()
+}
+function displaySlider(row){
+ const [key,,a,b,,format]=row;
+ const x=get(key);
+ x.value=current()[key];
+ x.style.setProperty('--v',100*(x.value-a)/(b-a)+'%');
+ get(key+'Value').value=format(current()[key])
+}
+for(const row of formats){
+ const [key,label,min,max,step]=row;
+ const div=document.createElement('div');
+ div.innerHTML='<div class="pair"><label for="'+key+'">'+label+'</label><output for="'+key+'" id="'+key+'Value"></output></div><input type="range" id="'+key+'" min="'+min+'" max="'+max+'" step="'+step+'">';
+ get('adjust').appendChild(div);
+ get(key).oninput=e=>{current()[key]=+e.currentTarget.value;displaySlider(row);invalidate()};
+ get(key).ondblclick=()=>{current()[key]=studies[mode][key];displaySlider(row);invalidate()}
+}
+function showColor(){
+ const v=current().color;get('colour').value=v;get('swatch').style.background=v;get('hex').textContent=v.toUpperCase()
+}
+function settingsToControls(){
+ app.classList.toggle('range',mode===0);
+ for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(+b.dataset.mode===mode));
+ get('name').textContent=current().name;
+ get('seed').value=current().seed;
+ formats.forEach(displaySlider);showColor();prev=0;wake();invalidate()
+}
+function choose(i){mode=i;settingsToControls();fit()}
+for(const b of document.querySelectorAll('[data-mode]')) b.onclick=()=>choose(+b.dataset.mode);
+get('play').onclick=()=>{playing=!playing;setPlay()};
+get('restart').onclick=()=>{current().time=0;prev=0;invalidate();wake()};
+get('tune').onclick=()=>editor(get('panel').hidden);
+get('close').onclick=()=>{editor(false);if(keyboard)get('tune').focus()};
+get('colour').oninput=e=>{current().color=e.target.value;showColor();invalidate()};
+get('seed').onchange=e=>{
+ const val=e.target.valueAsNumber;
+ if(Number.isFinite(val)){current().seed=Math.min(4294967295,Math.max(0,Math.floor(val)));current().time=0}
+ settingsToControls()
+};
+get('seed').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
+get('shuffle').onclick=()=>{
+ current().seed=(current().seed+1+Math.floor(Math.random()*99998))%100000;current().time=0;
+ settingsToControls();if(get('panel').hidden)notice('Seed '+current().seed)
+};
+get('reset').onclick=()=>{settings[mode]=fresh(mode);settingsToControls()};
+get('save').onclick=()=>{
+ const s=current(),shot=document.createElement('canvas'),size=3200/Math.max(art.width,art.height);
+ shot.width=Math.max(1,Math.round(art.width*size));shot.height=Math.max(1,Math.round(art.height*size));
+ const fname='Moyo-'+s.name+'-'+s.seed+'-'+s.time.toFixed(2)+'s.png';
+ terrainEngine(shot.getContext('2d',{alpha:false}))(shot.width,shot.height,mode,s,s.time);
+ shot.toBlob(blob=>{
+   if(!blob){notice('Could not create PNG');return}
+   const a=document.createElement('a');a.download=fname;a.href=URL.createObjectURL(blob);
+   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),20000)
+ },'image/png');
+};
+function syncFull(){
+ const f=!!(document.fullscreenElement||document.webkitFullscreenElement);
+ app.classList.toggle('wide',f);
+ get('expand').setAttribute('aria-label',f?'Exit fullscreen':'Fullscreen');
+ get('expand').title=f?'Exit fullscreen (F)':'Fullscreen (F)';
+ fit();wake()
+}
+get('expand').onclick=async()=>{
+ editor(false);
+ try{
+  if(document.fullscreenElement||document.webkitFullscreenElement)await (document.exitFullscreen||document.webkitExitFullscreen).call(document);
+  else await (app.requestFullscreen||app.webkitRequestFullscreen).call(app);
+ }catch{notice('Using the full browser window');keyboard=false;app.classList.add('sleep')}
+};
+document.addEventListener('fullscreenchange',syncFull);
+document.addEventListener('webkitfullscreenchange',syncFull);
+document.addEventListener('visibilitychange',()=>{prev=0;if(!document.hidden)invalidate()});
+document.addEventListener('pointermove',e=>{if(e.pointerType!=='touch'){keyboard=false;wake()}});
+document.addEventListener('pointerdown',e=>{keyboard=false;if(e.target!==art)wake()});
+art.onclick=()=>{
+ if(!get('panel').hidden){editor(false);return}
+ if(app.classList.contains('sleep'))wake();
+ else {clearTimeout(hiding);app.classList.add('sleep')}
+};
+document.addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.metaKey||e.altKey)return;
+ if(e.key==='Tab'){keyboard=true;wake();return}
+ if(e.key==='Escape'){editor(false);return}
+ if(e.target.tagName==='INPUT')return;
+ if(e.repeat)return;
+ const k=e.key.toLowerCase();
+ if(k===' '&&keyboard&&e.target.tagName==='BUTTON')return;
+ const keymap={' ':'play',r:'restart',f:'expand',n:'shuffle',a:'tune',h:'art'};
+ if(/^[123]$/.test(k)){choose(+k-1)}
+ else if(keymap[k]){e.preventDefault();get(keymap[k]).click()}
+});
+if(window.ResizeObserver)new ResizeObserver(fit).observe(get('screen'));
+window.addEventListener('resize',fit);
+fit();settingsToControls();setPlay();
+</script>
+</body>
+</html>
