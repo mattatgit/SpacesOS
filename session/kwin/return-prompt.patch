@@ -1,0 +1,38 @@
+A replacement view can be created after the native password prompt.
+Let it check for a live masked request. Neither the previous prompt text
+nor hadPrompt proves that a worker is still waiting for an answer.
+
+--- a/greeter/pamauthenticator.h
++++ b/greeter/pamauthenticator.h
+@@ -85,4 +85,9 @@
+     QString getPrompt() const;
+     QString getPromptForSecret() const;
++    bool hasPendingSecretPrompt() const
++    {
++        return m_authenticateWatcher && m_dbusWorker && !m_busy && !m_inPasswordDelay
++            && m_pendingPrompt.member() == QStringLiteral("MaskedPrompt");
++    }
+     QString getInfoMessage() const;
+     QString getErrorMessage() const;
+--- a/greeter/pamauthenticators.h
++++ b/greeter/pamauthenticators.h
+@@ -70,4 +70,5 @@
+     Q_INVOKABLE void startAuthenticating();
+     Q_INVOKABLE void stopAuthenticating();
++    Q_INVOKABLE bool hasPendingSecretPrompt() const;
+
+     // these properties delegate to the interactive authenticator
+--- a/greeter/pamauthenticators.cpp
++++ b/greeter/pamauthenticators.cpp
+@@ -302,6 +302,11 @@
+     return d->m_activeAuthenticator ? d->m_activeAuthenticator->getPromptForSecret() : QString();
+ }
+
++bool PamAuthenticators::hasPendingSecretPrompt() const
++{
++    return d->m_activeAuthenticator && d->m_activeAuthenticator->hasPendingSecretPrompt();
++}
++
+ QString PamAuthenticators::infoMessage() const
+ {
+     return d->m_activeAuthenticator ? d->m_activeAuthenticator->getInfoMessage() : QString();
