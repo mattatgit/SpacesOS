@@ -36,7 +36,7 @@ function button(label, fn) {
 let active = null;
 function start(mode) {
     if (active) return;
-    if (!GLib.file_test('/dev/dri/renderD128', GLib.FileTest.EXISTS)) {
+    if (GLib.getenv("WLR_RENDERER") === "pixman" || !GLib.file_test('/dev/dri/renderD128', GLib.FileTest.EXISTS)) {
         info.set_text('Enable a GL display in UTM, then restart this VM.');
         return;
     }

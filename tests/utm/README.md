@@ -34,8 +34,9 @@ encryption or login challenge.
    **Shut down VM** from the launcher to return to macOS.
 
 If the launcher reports a missing GL display, shut down and check the display
-device and acceleration. A basic framebuffer can show the launcher while
-nested KWin needs a render device and DMA-BUF support. See
+device and acceleration. A basic framebuffer can show the launcher. Nested KWin needs a render device
+and DMA-BUF support. The guest checks the negotiated VirtIO VirGL feature
+even when a 2D-only device exposes a render node. See
 [UTM Linux graphics](https://docs.getutm.app/guest-support/linux/#graphics-acceleration).
 If the entire VM stops responding, use UTM's stop control. Unsaved edits
 can be lost. Re-import a fresh copy for a reset. Remove the powered-off VM in

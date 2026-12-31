@@ -34,7 +34,7 @@ let
     if test -f /etc/spaces-vm-check; then exec >"$XDG_RUNTIME_DIR/launcher.log" 2>&1; fi
     export GDK_BACKEND=wayland GSK_RENDERER=cairo
     # Avoid JIT warm-up and software GL work on a basic virtual display.
-    if ! test -c /dev/dri/renderD128; then export GJS_DISABLE_JIT=1 GDK_GL=disable; fi
+    if test "$WLR_RENDERER" = pixman; then export GJS_DISABLE_JIT=1 GDK_GL=disable; fi
     export GI_TYPELIB_PATH="${import ../../session/typelib-path.nix pkgs}"
     exec ${pkgs.gjs}/bin/gjs ${./launcher.js} ${entry}/bin/spaces ${../../dock/assets/spaces.png}
   '';
@@ -58,7 +58,14 @@ let
     export XDG_CURRENT_DESKTOP=sway
     export XCURSOR_THEME=Adwaita
     export XCURSOR_PATH=${pkgs.adwaita-icon-theme}/share/icons
-    if ! test -c /dev/dri/renderD128; then export WLR_RENDERER=pixman WLR_NO_HARDWARE_CURSORS=1; fi
+    # Even a 2D-only VirtIO GPU exposes a render node. Check the negotiated
+    # VirGL feature (bit zero) before asking the parent to use OpenGL.
+    for device in /sys/bus/virtio/devices/virtio*; do
+      if test "$(cat "$device/device")" = 0x0010 && grep -q '^0' "$device/features"; then
+        export WLR_RENDERER=pixman
+      fi
+    done
+    if ! test -c /dev/dri/renderD128; then export WLR_RENDERER=pixman; fi
     exec ${pkgs.dbus}/bin/dbus-run-session -- ${pkgs.sway}/bin/sway -c ${parent}
   '';
 in {
