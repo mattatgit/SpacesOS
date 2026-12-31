@@ -3,40 +3,55 @@
 #include <QFile>
 #include <QFileSystemWatcher>
 #include <QGuiApplication>
-#include <QProcess>
+#include "framepump.h"
 #include <QQmlExtensionPlugin>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSGSimpleTextureNode>
 #include <QStandardPaths>
-#include <QTimer>
-#include <QtEndian>
-#include <chrono>
-#include <fcntl.h>
-#include <signal.h>
-#include <sys/mman.h>
-#include <sys/prctl.h>
-#include <unistd.h>
 
 class Landscape : public QQuickItem {
     Q_OBJECT
+    Q_PROPERTY(bool carried READ carried NOTIFY liveChanged)
     Q_PROPERTY(bool live READ live NOTIFY liveChanged)
 
     const QString directory = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation);
     QFileSystemWatcher watcher;
-    QTimer timer, deadline;
-    QProcess *worker = nullptr;
+    FramePump pump;
+    QTimer opening;
     QByteArray active;
     QImage frame;
     QSize size;
-    qint64 origin = 0;
-    int fd = -1;
-    bool pending = false;
     bool failed = false;
+    bool continuing = false;
+    qint64 origin = 0;
 
-    static qint64 now() {
-        return std::chrono::duration_cast<std::chrono::milliseconds>(
-            std::chrono::steady_clock::now().time_since_epoch()).count();
+    void present(const QImage &next) {
+        const bool first = !live();
+        frame = next;
+        update();
+        if (first) Q_EMIT liveChanged();
+    }
+
+    // Only the short-lived protected renderer writes this file. Each
+    // atomic replacement is tagged with the currently leased scene.
+    void initialFrame() {
+        if (!continuing || active != permit()) return;
+        const auto path = QFile::encodeName(directory + "/spaces-opening");
+        int input = ::open(path.constData(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+        if (input < 0) return;
+        const QByteArray tag = active + '\n';
+        char header[80];
+        qint64 stamp = 0;
+        QImage next(size, QImage::Format_RGBX8888);
+        const bool complete = !next.isNull()
+            && ::read(input, header, tag.size()) == tag.size()
+            && QByteArrayView(header, tag.size()) == tag
+            && ::read(input, &stamp, sizeof(stamp)) == sizeof(stamp)
+            && stamp >= FramePump::now() - 200 && stamp <= FramePump::now()
+            && ::read(input, next.bits(), next.sizeInBytes()) == next.sizeInBytes();
+        ::close(input);
+        if (complete && active == permit()) present(next);
     }
 
     QByteArray permit() const {
@@ -59,20 +74,9 @@ class Landscape : public QQuickItem {
     }
 
     void stop() {
-        timer.stop();
-        deadline.stop();
-        pending = false;
-        if (worker) {
-            auto *p = std::exchange(worker, nullptr);
-            p->disconnect(this);
-            // Never wait for the driver, including at unlock.
-            if (p->state() == QProcess::NotRunning) p->deleteLater();
-            else {
-                connect(p, &QProcess::finished, p, &QObject::deleteLater);
-                p->kill();
-            }
-        }
-        if (fd >= 0) ::close(std::exchange(fd, -1));
+        opening.stop();
+        pump.stop();
+        continuing = false;
         active.clear();
         if (live()) {
             frame = {};
@@ -98,69 +102,41 @@ class Landscape : public QQuickItem {
         const quint32 seed = fields[1].toUInt(&valid);
         if (!valid) return;
         const auto stamp = fields[2].toLongLong(&valid);
-        const auto t = now();
+        const auto t = FramePump::now();
         if (!valid || stamp < 0 || stamp > t || (stamp && t - stamp > 86400000)) return;
         origin = stamp ? stamp : t - 4000;
-        // A single bounded slot, never mapped from another client. Copy only a
-        // complete frame, then allow another request on the next timer tick.
         size = QSize(1280, qRound(1280 * height() / width()));
         if (size.height() < 64 || size.height() > 1440) return;
-        fd = memfd_create("landscape", MFD_CLOEXEC | MFD_ALLOW_SEALING);
-        if (fd < 0 || ftruncate(fd, size.width() * size.height() * 4)
-            || fcntl(fd, F_ADD_SEALS, F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL) < 0) {
-            fail();
-            return;
-        }
         active = grant;
-        worker = new QProcess(qApp);
-        QProcessEnvironment env;
-        for (const auto &key : {"HOME", "LANG", "XDG_CACHE_HOME", "XDG_DATA_DIRS"})
-            if (qEnvironmentVariableIsSet(key)) env.insert(key, qEnvironmentVariable(key));
-        env.insert("SPACES_LOCK_FRAME_SIZE", QString("1280x%1").arg(size.height()));
-        worker->setProcessEnvironment(env);
-        worker->setStandardErrorFile(QProcess::nullDevice());
-        worker->setChildProcessModifier([slot = fd, parent = getpid()] {
-            if (prctl(PR_SET_PDEATHSIG, SIGKILL) || getppid() != parent
-                || dup2(slot, 198) < 0 || fcntl(198, F_SETFD, 0) < 0) _exit(1);
+        continuing = stamp != 0;
+        if (continuing) {
+            initialFrame();
+            opening.start(33);
+        }
+        // Defer process startup until after the initial item is ready to paint.
+        QTimer::singleShot(0, this, [this, grant, seed, fields] {
+            if (active == grant && grant == permit())
+                pump.start("@worker@", QString::fromLatin1(fields[0]), seed, origin, size);
         });
-        connect(worker, &QProcess::errorOccurred, this, &Landscape::fail);
-        connect(worker, &QProcess::finished, this, &Landscape::fail);
-        connect(worker, &QProcess::readyReadStandardOutput, this, [this] {
-            if (!pending || worker->readAllStandardOutput() != "F") return fail();
-            if (active != permit()) return refresh();
-            QImage next(size, QImage::Format_RGBX8888);
-            if (next.isNull() || pread(fd, next.bits(), next.sizeInBytes(), 0) != next.sizeInBytes())
-                return fail();
-            const bool first = !live();
-            frame = std::move(next);
-            pending = false;
-            deadline.stop();
-            update();
-            if (first) Q_EMIT liveChanged();
-        });
-        worker->start("@worker@", {"--artwork", "ridgeline", "--study",
-            QString::fromLatin1(fields[0]), "--seed", QString::number(seed)});
-        timer.start();
-    }
-
-    void request() {
-        if (active != permit()) return refresh();
-        if (!worker || pending) return;
-        const quint64 elapsed = qToLittleEndian<quint64>(now() - origin);
-        pending = true;
-        deadline.start(live() ? 1500 : 6000);
-        if (worker->write(reinterpret_cast<const char *>(&elapsed), sizeof(elapsed)) != sizeof(elapsed))
-            fail();
     }
 
 public:
     Landscape() {
         setFlag(ItemHasContents);
-        timer.setInterval(33);
-        timer.setTimerType(Qt::PreciseTimer);
-        deadline.setSingleShot(true);
-        connect(&timer, &QTimer::timeout, this, &Landscape::request);
-        connect(&deadline, &QTimer::timeout, this, &Landscape::fail);
+        pump.allowed = [this] {
+            if (active == permit()) return true;
+            refresh();
+            return false;
+        };
+        pump.failed = [this] { fail(); };
+        pump.ready = [this](const QImage &next) {
+            opening.stop();
+            present(next);
+        };
+        connect(&opening, &QTimer::timeout, this, &Landscape::initialFrame);
+        connect(this, &QQuickItem::windowChanged, this, &Landscape::refresh);
+        connect(this, &QQuickItem::widthChanged, this, &Landscape::refresh);
+        connect(this, &QQuickItem::heightChanged, this, &Landscape::refresh);
         connect(&watcher, &QFileSystemWatcher::directoryChanged, this, &Landscape::refresh);
         connect(this, &QQuickItem::visibleChanged, this, &Landscape::refresh);
         connect(qGuiApp, &QGuiApplication::screenAdded, this, &Landscape::stop);
@@ -168,9 +144,10 @@ public:
     }
     void componentComplete() override {
         QQuickItem::componentComplete();
-        if (watcher.addPath(directory)) QTimer::singleShot(0, this, &Landscape::refresh);
+        if (watcher.addPath(directory)) refresh();
     }
     ~Landscape() override { stop(); }
+    bool carried() const { return continuing; }
     bool live() const { return !frame.isNull(); }
     QSGNode *updatePaintNode(QSGNode *node, UpdatePaintNodeData *) override {
         delete node;

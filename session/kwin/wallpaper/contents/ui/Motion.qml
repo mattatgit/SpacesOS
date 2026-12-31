@@ -5,7 +5,7 @@ import SpacesLandscape 1.0
 Landscape {
     opacity: live ? 1 : 0
     Behavior on opacity {
-        enabled: live
+        enabled: live && !carried
         NumberAnimation { duration: 320; easing.type: Easing.OutCubic }
     }
 }

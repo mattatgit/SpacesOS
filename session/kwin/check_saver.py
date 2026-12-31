@@ -79,7 +79,7 @@ class Study:
         for child in Path(f"/proc/{pid}/task/{pid}/children").read_text().split():
             try:
                 args = Path(f"/proc/{child}/cmdline").read_bytes().split(b"\0")
-                if b"ridgeline" in args:
+                if b"ridgeline" in args and b"-spaces-lock-frames-" not in args[0]:
                     found.append(int(child))
             except OSError:
                 pass
@@ -215,7 +215,9 @@ class Study:
                     if blocked:
                         directory.chmod(0o500)
                         assert not os.access(directory, os.W_OK)
-                    login.run([os.environ["SPACES_KWIN_OUTPUTS"], "--dpms", "off"], s.env)
+                    login.run(
+                        [os.environ["SPACES_KWIN_OUTPUTS"], "--dpms", "off"], s.env
+                    )
                     time.sleep(0.6)
                     assert guard.locked(s.bus) and not self.children()
                     if blocked:
@@ -518,7 +520,7 @@ class Study:
         v.wait(lambda: int(proof.read_text()) > 2, 2)
         print("PASS deliberate keyboard and scroll after wake", flush=True)
 
-    def caret(self):
+    def caret(self, choice="drift"):
         # Exercise a real two-line Notes document, including the subsequent
         # edits. Observing focus alone cannot detect a leaked click.
         v = self.v
@@ -557,7 +559,12 @@ class Study:
             v.click.position(px, py)
             time.sleep(0.15)
             assert pos() == [round(px / 1.5), round(py / 1.5)]
-            self.launch("drift")
+            self.launch(choice)
+            if MODE.endswith("-fade"):
+                v.wait(
+                    lambda: 0 < query(v, "return workspace.activeWindow.opacity;") < 1,
+                    0.5,
+                )
             if order != "stationary":
                 v.click.position(px + 3, py)
                 if order == "after-exit":
@@ -739,6 +746,30 @@ class Study:
         if MODE == "--saver-saved":
             return self.saved_range()
         assert self.command() == "off"
+        if MODE.endswith("-fade"):
+            name = MODE.split("-")[-2]
+            self.caret(name)
+            self.launch(name)
+            self.v.wait(
+                lambda: 0 < query(self.v, "return workspace.activeWindow.opacity;") < 1,
+                0.5,
+            )
+            guard.lock(self.s.bus, self.s.kwin.pid)
+            self.v.wait(lambda: guard.locked(self.s.bus) and not self.children(), 5)
+            from check_landscape import find_worker
+            from check_lock_wake import observe, masks
+
+            self.v.wait(lambda: find_worker(self.s.kwin.pid), 5)
+            time.sleep(0.5)
+            self.v.key("a")
+            observe(self.v, masks(1))
+            assert guard.locked(self.s.bus)
+            print("PASS mid-fade wake, caret, lock and immediate input", flush=True)
+            return
+        if MODE.endswith("-auto"):
+            from check_landscape import automatic
+
+            return automatic(self, MODE.split("-")[-2])
         if MODE.startswith("--lock-wake-"):
             return self.wake.exercise(MODE.removeprefix("--lock-wake-"))
         if MODE == "--lock-range-sleep":
