@@ -91,6 +91,19 @@ def desktop(binary, check, mode, endpoint=None):
         ):
             (root / name).mkdir(mode=0o700)
             env[key] = str(root / name)
+        # Only the packaged VM launcher opts into private, persistent
+        # guest state. Sockets, guest samples and automated checks stay disposable.
+        scale = "1.5"
+        if not check and not endpoint and mode in ("", "--open-studio") and os.getenv("SPACES_VM") == "1":
+            profile = Path.home() / ".local/state/spaces-vm" / ("ithos" if canvas else "home")
+            for key, name in (("XDG_CONFIG_HOME", "config"), ("XDG_STATE_HOME", "state")):
+                folder = profile / name
+                folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+                (Path(env[key]) / "SpacesOS").symlink_to(folder, target_is_directory=True)
+            env["SPACES_VM"] = "1"
+            scale = os.environ.get("SPACES_VM_SCALE", "1.5")
+            if scale not in ("1", "1.25", "1.5"):
+                raise ValueError("Invalid guest scale")
         env.update(
             DBUS_SYSTEM_BUS_ADDRESS="unix:path=" + str(root / "no-system-bus"),
             SPACES_CONTROLS_FIXTURE="1",
@@ -108,6 +121,7 @@ def desktop(binary, check, mode, endpoint=None):
             SPACES_CANDIDATE="1"
             if check
             or studio
+            or "SPACES_VM" in env
             or endpoint
             or os.environ.get("XDG_CURRENT_DESKTOP") == "Spaces"
             else "0",
@@ -122,7 +136,7 @@ def desktop(binary, check, mode, endpoint=None):
             assets / "fonts/InterTight-Variable.ttf", fonts / "InterTight.ttf"
         )
         shared = root / "state/SpacesOS/files-fixture"
-        shared.mkdir(parents=True)
+        shared.mkdir(parents=True, exist_ok=True)
         (shared / ".access.json").write_text(
             json.dumps(
                 dict(
@@ -233,7 +247,7 @@ def desktop(binary, check, mode, endpoint=None):
                 "--height",
                 "800",
                 "--scale",
-                "1.5",
+                scale,
                 "--no-lockscreen",
             ],
             env,
@@ -249,7 +263,7 @@ def desktop(binary, check, mode, endpoint=None):
         env["WAYLAND_DISPLAY"] = str(display)
         time.sleep(0.9)
         sp.run(
-            ["kscreen-doctor", "output.WL-0.scale.1.5"], env=env, check=True, timeout=10
+            ["kscreen-doctor", f"output.WL-0.scale.{scale}"], env=env, check=True, timeout=10
         )
         time.sleep(0.5)
         env["SPACES_BLUR"] = "1" if blur_capability(str(display)) else "0"

@@ -1,4 +1,4 @@
-{ pkgs, src, simulated ? false, loginKwin ? null, player ? null }:
+{ pkgs, src, simulated ? false, nestedOnly ? false, loginKwin ? null, player ? null }:
 let
   # A local host flake can supply a path input without Git metadata. Its
   # bundled recovery copy still needs an identity. Finish requires an exact SHA.
@@ -15,6 +15,7 @@ let
     systemd upower wdisplays wireplumber grim slurp wlr-randr xdg-user-dirs libnotify wl-clipboard xdg-utils zenity gawk ] ++ pkgs.lib.optional realKwin pkgs.wayland-utils ++ pkgs.lib.optional (!realKwin) pkgs.mako;
 in
 assert !(realKwin && simulated);
+assert nestedOnly -> simulated;
 pkgs.runCommand (if realKwin then "spaces-kwin-login" else "spaces-wayland-session") {
   passthru.providedSessions = pkgs.lib.optional realKwin "spaces-kwin";
   nativeBuildInputs = [ pkgs.makeWrapper ];
@@ -61,6 +62,9 @@ ENTRY
     makeWrapper ${pkgs.python3}/bin/python3 $out/bin/spaces-kwin-recover \
       --add-flags "-B $out/lib/spaces/session/kwin/rescue.py"
   ''}
+  # The offline guest calls only the nested runner. Keep login binaries,
+  # desktop utilities and the live inference model out of that image.
+  ${pkgs.lib.optionalString (!nestedOnly) ''
   wrapSpacesSession() {
     makeWrapper "$@" \
     ${pkgs.lib.optionalString realKwin ''
@@ -102,4 +106,5 @@ ENTRY
   ''}
   makeWrapper $out/lib/spaces/scripts/chat $out/bin/spaces-chat \
     --prefix PATH : "${pkgs.lib.makeBinPath paths}"
+  ''}
 ''

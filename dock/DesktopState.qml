@@ -47,7 +47,8 @@ DockState {
     }
     readonly property bool loginSession: independent && Quickshell.env("SPACES_SESSION_MODE") === "login"
     readonly property bool candidate: independent && Quickshell.env("SPACES_CANDIDATE") === "1"
-    readonly property string returnLabel: candidate ? qsTr("Return to Spaces") : qsTr("Return to GNOME")
+    readonly property bool previewVM: kwin && !kwinLogin && Quickshell.env("SPACES_VM") === "1"
+    readonly property string returnLabel: previewVM ? qsTr("Exit Spaces") : candidate ? qsTr("Return to Spaces") : qsTr("Return to GNOME")
     readonly property StudioLauncher studio: StudioLauncher { desktop: desktop }
     loginWindowIds: loginFocus.windows.map(w => w.app)
     studioRunning: kwinLogin ? loginFocus.safe && oneOutput && library.editorOpen : studio.verified

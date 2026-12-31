@@ -1,0 +1,89 @@
+{ self }:
+{ lib, pkgs, ... }:
+let
+  pin = (builtins.fromJSON (builtins.readFile ../../experiments/blur/flake.lock)).nodes.nixpkgs.locked;
+  kde = (import (builtins.fetchTree pin) { inherit (pkgs.stdenv.hostPlatform) system; }).kdePackages;
+  session = import ../../session/package.nix {
+    inherit pkgs;
+    src = self;
+    simulated = true;
+    nestedOnly = true;
+  };
+  runner = import ../../session/kwin/package.nix { inherit pkgs session; src = self; };
+  entry = pkgs.writeShellApplication {
+    name = "spaces";
+    runtimeInputs = [ kde.libkscreen pkgs.sway pkgs.python3 ];
+    text = ''
+      case "$1" in
+        stop) exec python3 -B ${session}/lib/spaces/session/kwin/recovery.py ;;
+        home) set -- ;;
+        ithos) set -- --open-studio ;;
+        *) exit 2 ;;
+      esac
+      export SPACES_VM=1 SPACES_VM_SCALE=1
+      width=$(swaymsg -t get_outputs -r | python3 -c 'import json,sys; print(next(o["rect"]["width"] for o in json.load(sys.stdin) if o["active"]))')
+      if (( width >= 1800 )); then
+        export SPACES_VM_SCALE=1.5
+      elif (( width >= 1480 )); then
+        export SPACES_VM_SCALE=1.25
+      fi
+      exec ${runner}/bin/spaces-kwin ${kde.kwin}/bin/kwin_wayland "$@"
+    '';
+  };
+  launcher = pkgs.writeShellScript "spaces-launcher" ''
+    if test -f /etc/spaces-vm-check; then exec >"$XDG_RUNTIME_DIR/launcher.log" 2>&1; fi
+    export GDK_BACKEND=wayland
+    export GI_TYPELIB_PATH="${import ../../session/typelib-path.nix pkgs}"
+    exec ${pkgs.gjs}/bin/gjs ${./launcher.js} ${entry}/bin/spaces ${../../dock/assets/spaces.png}
+  '';
+  parent = pkgs.writeText "spaces-guest.conf" ''
+    output * bg #151719 solid_color
+    output * mode 1920x1200
+    xwayland disable
+    focus_follows_mouse no
+    font pango:Sans 11
+    default_border normal 2
+    client.focused #31353a #31353a #ffffff #606971 #31353a
+    for_window [app_id="spaces-guest"] floating enable, border none, move position center
+    for_window [title="^KDE Wayland Compositor"] floating enable, resize set width 92 ppt height 90 ppt, move position center, title_format "Spaces  ·  Ctrl+Alt+Enter  Full screen  ·  Ctrl+Alt+Q  Exit"
+    floating_modifier Mod1 normal
+    bindsym --inhibited Ctrl+Mod1+Return fullscreen toggle
+    bindsym --inhibited Ctrl+Mod1+q exec ${entry}/bin/spaces stop
+    exec ${launcher}
+  '';
+  start = pkgs.writeShellScript "spaces-guest" ''
+    export XDG_SESSION_TYPE=wayland
+    export XDG_CURRENT_DESKTOP=sway
+    export XCURSOR_THEME=Adwaita
+    export XCURSOR_PATH=${pkgs.adwaita-icon-theme}/share/icons
+    if ! test -c /dev/dri/renderD128; then export WLR_RENDERER=pixman; fi
+    exec ${pkgs.dbus}/bin/dbus-run-session -- ${pkgs.sway}/bin/sway -c ${parent}
+  '';
+in {
+  system.stateVersion = "26.05";
+  networking.hostName = "spaces-preview";
+  networking.useDHCP = false;
+  services.openssh.enable = false;
+  services.spice-vdagentd.enable = false;
+  hardware.graphics.enable = true;
+  security.polkit.enable = true;
+  users.mutableUsers = false;
+  users.users.preview = {
+    uid = 1000;
+    isNormalUser = true;
+    extraGroups = [ "render" "video" ];
+    hashedPassword = "!";
+  };
+  services.getty.autologinUser = "preview";
+  services.getty.autologinOnce = false;
+  programs.bash.loginShellInit = ''
+    if [ "$(tty)" = /dev/tty1 ] && [ "$USER" = preview ]; then
+      exec ${start}
+    fi
+  '';
+  fonts.packages = [ pkgs.dejavu_fonts ];
+  environment.systemPackages = [ pkgs.sway pkgs.adwaita-icon-theme entry ];
+  documentation.enable = false;
+  # The guest never runs a privileged Spaces or KWin login.
+  services.displayManager.enable = lib.mkForce false;
+}

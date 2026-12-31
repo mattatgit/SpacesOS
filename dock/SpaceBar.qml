@@ -417,7 +417,8 @@ Rectangle {
             readonly property string seat: Quickshell.env("SPACES_CORE_SEAT")
             readonly property string studyExit: Quickshell.env("SPACES_SINGLE_STUDIO") === "1"
                 ? qsTr("%1 · Exit study") : qsTr("%1 · Exit both desktops")
-            text: seat && !bar.desktop.loginSession ? studyExit.arg(seat === "iris" ? "Iris" : "Leo")
+            text: bar.desktop.previewVM ? bar.desktop.returnLabel
+                : seat && !bar.desktop.loginSession ? studyExit.arg(seat === "iris" ? "Iris" : "Leo")
                 : Quickshell.env("SPACES_STUDIO") === "1" ? qsTr("Return to Spaces") : qsTr("Candidate · Return to Spaces")
             onClicked: bar.exitSession()
         }

@@ -18,7 +18,10 @@
       };
     x86Study = study nixpkgs.legacyPackages.x86_64-linux;
   in {
-    packages.aarch64-linux = study nixpkgs.legacyPackages.aarch64-linux;
+    packages.aarch64-linux = study nixpkgs.legacyPackages.aarch64-linux // {
+      utm-home = (import ./tests/utm { inherit self nixpkgs; }).image;
+    };
+    packages.x86_64-linux.utm-home-driver = (import ./tests/utm { inherit self nixpkgs; }).test.driver;
     packages.x86_64-linux.kwin-runner = x86Study.kwin-runner;
     packages.x86_64-linux.arlo-test = x86Study.arlo-test;
     packages.x86_64-linux.lockCheck = import ./session/lock/check.nix { pkgs = nixpkgs.legacyPackages.x86_64-linux; };
