@@ -147,7 +147,11 @@ class DisplayGuard final : public Plugin {
         if (locker->lockState() == Locker::Unlocked) {
             cover = std::make_unique<LockCover>();
             cover->bind(panel);
-            locker->setProperty("_spacesDisplayFrame", QVariant::fromValue(cover->presentation()));
+            // VT handoff removes the DRM device itself. There is then no
+            // trusted scanout to wait for, and all other heads are inhibited.
+            // Keep the cover for the panel's return under native lock.
+            if (panel)
+                locker->setProperty("_spacesDisplayFrame", QVariant::fromValue(cover->presentation()));
         }
         locker->lock(ScreenLocker::EstablishLock::Immediate);
         locker->setProperty("_spacesDisplayFrame", {});
