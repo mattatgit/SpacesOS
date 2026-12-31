@@ -76,14 +76,16 @@ class Study:
     def children(self):
         pid = self.s.kwin.pid
         found = []
-        for child in Path(f"/proc/{pid}/task/{pid}/children").read_text().split():
+        for child in set(Path(f"/proc/{pid}/task/{pid}/children").read_text().split()):
             try:
                 args = Path(f"/proc/{child}/cmdline").read_bytes().split(b"\0")
-                if b"ridgeline" in args and b"-spaces-lock-frames-" not in args[0]:
+                # Only the desktop player takes --fullscreen. The prewarmer
+                # shares the artwork arguments and can start via a wrapper.
+                if b"--fullscreen" in args and b"ridgeline" in args:
                     found.append(int(child))
             except OSError:
                 pass
-        assert len(found) <= 1
+        assert len(found) <= 1, found
         return found
 
     def mapped(self):
