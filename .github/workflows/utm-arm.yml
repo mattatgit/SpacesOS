@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     env:
-      REVISION: f05354bd86fc800acdc79e6e88e2ddd6ef262067
+      REVISION: 4592ba98bef03eeb3e8db2b4b37a48e24b0a1571
       IMAGE: docker.io/nixos/nix@sha256:12459c31b68a7ee23fd5bfc5495529db296bfacbb5f4d4c224355d19199e2e15
     steps:
       - name: Verify the public review revision
@@ -20,7 +20,7 @@ jobs:
           git init -q checkout
           git -C checkout fetch --no-tags --depth=1 https://github.com/mattatgit/SpacesOS.git "$REVISION"
           test "$(git -C checkout rev-parse FETCH_HEAD)" = "$REVISION"
-          test "$(git -C checkout rev-parse 'FETCH_HEAD^{tree}')" = "69869bb1a0d6501c213a32a97d0b6d397e205a08"
+          test "$(git -C checkout rev-parse 'FETCH_HEAD^{tree}')" = "bbf9f166ea952e1c6e56e2bd53b52b0675a4cd16"
           mkdir source
           git -C checkout archive FETCH_HEAD | tar -xf - -C source
           echo "Testing $REVISION on $(uname -m)"
@@ -72,7 +72,7 @@ jobs:
           sha256sum -c SHA256SUMS
           BASH
       - name: Keep copy for review
-        if: always() && steps.build.outcome == 'success'
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: SpacesOS-Home-01-arm64-${{ env.REVISION }}
