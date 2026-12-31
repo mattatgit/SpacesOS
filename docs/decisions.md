@@ -4,6 +4,8 @@ The categories below deliberately distinguish product decisions already expresse
 
 ## Agreed product direction
 
+**Arlo · 24 December 2026.** Keep conversation records, memory and permissions in Spaces so people can change providers without losing their work. [AR-01 to AR-05](arlo-architecture.md) record the boundaries between conversation, model choice and authorised execution, including second opinions and shared knowledge.
+
 **D-001: Native NixOS direction.** Spaces OS begins as a real Linux/NixOS desktop experience, rather than a website that visually imitates an operating system.
 
 **D-002: Design precedence.** The *Spaces OS* board in *Spaces OS 2026* is the primary design reference. The *Spaces OS exploration* and *Spaces Agentic version* boards are optional explorations; *SpacesOS 2025* provides history.
