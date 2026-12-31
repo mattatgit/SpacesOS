@@ -1,17 +1,22 @@
 # Password lock in KWin Home
 
-Review for [#70](https://github.com/mattatgit/SpacesOS/issues/70), based on #99 at `230ccc1`. This is an isolated candidate. No system activation, sign-out or hardware trial is part of this review.
+Review for [#70](https://github.com/mattatgit/SpacesOS/issues/70), based on `f2d8f98`. This is an isolated candidate. No system activation, sign-out or hardware trial is part of this review.
 
 ## What to expect
 
 - Pick a study in **Spaces → Settings → Screensaver**. After two minutes without input, Moyo alone covers Home. Wake input still belongs to the [existing player](RIDGELINE.md). At five minutes from the original input, KScreenLocker takes over. Manual lock and resume go directly to the protected screen.
-- The first protected version shows a **still** from the chosen study. It uses the packaged Moyo native four-second frames, cropped proportionally. Range uses [Atmosphere 04](../../moyo/docs/ridgeline/atmosphere/) at seed 2971, matching Reduce Motion. The live player stops. A short black handover and a change of phase are possible. There is no frame transfer from the desktop, decoding service, live Vulkan player or new rendering loop inside the locker. Off keeps the Spaces image selected at login.
+- Range II fades in over Home once, over 600 ms with a sinusoidal ease in and out. Preview and idle share the same path. Any lock immediately conceals the desktop, even during entry. Reduced motion goes straight to the still.
+- At handover from a moving Range the protected renderer continues the selected landscape without an entrance animation. A fresh manual lock uses seed 2971 and starts at the four-second [reference](../../moyo/docs/ridgeline/atmosphere/). A long stall in the unlocked player can still produce a difference in phase because the player caps time steps. Off keeps the Spaces image selected at login.
 - Click or tap anywhere to reveal the editor, or type straight away. Return submits. Escape clears the entry and restores the portrait while staying locked. An incorrect password clears the field and moves the card once. The password editor makes an assertive accessibility announcement independently of the visual feedback. There is no visible error caption or red outline. The native delay blocks further edits until a fresh secret prompt. Caps Lock has a separate hint.
 - Reduce Motion holds the unlocked study at four seconds, removes the crossfade and suppresses the shake. A neutral field edge appears for 450 ms without moving the card. Reduced transparency makes the card opaque. The clock uses the shell's 12/24-hour setting. The battery appears only when an internal battery is reported.
 
 ## Boundaries
 
-The [private shell theme](lock/LockScreen.qml) runs in KScreenLocker. KWin still owns input and concealment. The password goes directly from one masked editor to the active native prompt. No password or deferred response is kept in the desktop shell. The private compositor config contains only the allowlisted study and appearance settings for this presentation. The greeter takes a snapshot on startup. It obtains the account name and portrait from its existing native account context. Missing artwork leaves a black background. The card samples only the protected wallpaper for blur.
+The [private shell theme](lock/LockScreen.qml) runs in KScreenLocker. KWin still owns input and concealment. The password goes directly from one masked editor to the active native prompt. No password or deferred response is kept in the desktop shell. A private file describes the study, seed and monotonic start time. Only an active compositor-held Linux file lock on that inode grants permission. Closing the descriptor withdraws it even when the directory cannot be written. The greeter checks before requests and again at completion. Unlock clears the handover even if the original player has already exited.
+
+The [frame pump](motion/framepump.h) uses an independent windowless Moyo process with no display or bus connection, one bounded anonymous slot 1280 pixels wide and one request outstanding. While the study is visible KWin prepares artwork at 10 fps for unexpected locks and 30 fps approaching the idle deadline. It only displays these independently generated images after locking. It never copies a desktop surface or accepts frames from the unlocked player. The initial decoration has no input and is removed at the first greeter window. For up to 1.2 seconds the compositor also publishes the latest protected frame through an asynchronous atomic replacement in the private runtime directory. The greeter requires the same live grant, matching parameters and a frame no older than 200 ms. It replaces that image with its own renderer's output as soon as ready. A missing or late image falls back to the opaque backing or packaged still. Neither authentication nor concealment depends on a worker completing.
+
+The card obtains the account name and portrait from its existing native account context. Missing artwork leaves a black background. The card samples only the protected wallpaper for blur.
 
 The Escape release exception is keyed to the Spaces card. The built-in fallback ignores the empty prompt notification sent during authenticator reset. It keeps its synchronous answer to the live request. The prompt ordering and immediate-lock patches still apply. GDM, login policy, PAM, recovery, the original idle deadline and the separate corner study are unchanged.
 
@@ -24,20 +29,29 @@ set -eu
 umask 077
 login=$(nix build --no-link --print-out-paths .#kwin-login)
 checks=$(mktemp -d)
-for mode in lock-intent lock-range lock-pulse lock-drift lock-off lock-reduced lock-missing \
+for mode in lock-intent lock-range-fade lock-range-sleep lock-range lock-pulse lock-drift lock-off lock-reduced lock-missing \
             lock-wake-click lock-wake-key lock-wake-slide \
             lock-wake-dark-click lock-wake-dark-key \
             saver-power saver-activity saver-caret saver-failure saver-deadline
 do
     "$login/libexec/check-kwin-login" "--$mode" "$checks/$mode"
 done
-for mode in saver-lock saver-sleep
+for mode in lock-range-sleep saver-lock saver-sleep
 do
-    SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" "--$mode" "$checks/$mode"
+    SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" "--$mode" "$checks/$mode-video"
 done
 ```
 
-The card checks use a 2880 × 1920 virtual panel at 150%. They compare fixed pixels, reveal, Caps Lock and dismissal, then check that each fresh edit draws one mask. Range also cycles panel power while locked. The deadline check waits the full five minutes. Review the two short recordings from the last unlocked landscape through the protected card.
+For the full automatic comparison run the following separately, with a new output directory. The harness records Preview, the two-minute idle entrance and the five-minute automatic lock. It stops before any prompt input. Never use a recording flag with a real account.
+
+```sh
+"$login/libexec/check-kwin-login" --lock-range-auto "$checks/range-auto"
+python3 tests/kwin-lock/transition.py "$checks/range-auto/automatic.mkv" "$checks/lock-range-sleep-video/preview.mkv"
+```
+
+The offline check uses FFmpeg and Pillow. At 30 fps it samples 45 frames either side of the clock. It counts missing lines, large shifts of the upper ridge and near-repeats outside the card. Compression and capture pacing limit these observations. Check the clips alongside the counts. The fade check exercises wake into Notes and a lock during partial opacity. The live card check blocks directory writes across panel off with a still-readable old grant. The automatic guest now manually relocks after its two exact edits and verifies the reset seed and clock before a second unlock.
+
+The card checks use a 2880 × 1920 virtual panel at 150%. The live checks sample worker completions, CPU and resident memory, independently of final display presentation. They compare fixed pixels, reveal, Caps Lock and dismissal, then check that each fresh edit draws one mask. Range also cycles panel power while locked. The deadline check waits the full five minutes. Review the short recordings from the last unlocked landscape through the protected card.
 
 ### Revealing the field
 
@@ -64,6 +78,8 @@ These KVM tests use a disposable guest account, synthetic editor and virtual key
 ```sh
 nix build --no-link -L --impure --expr 'import ./tests/kwin-lock { manual = true; spaces = builtins.getFlake ("path:" + toString ./.); }'
 nix build --no-link -L --impure --expr 'import ./tests/kwin-lock { resume = true; spaces = builtins.getFlake ("path:" + toString ./.); }'
+nix build --no-link -L --impure --expr 'import ./tests/kwin-lock { manual = true; landscape = "range"; spaces = builtins.getFlake ("path:" + toString ./.); }'
+nix build --no-link -L --impure --expr 'import ./tests/kwin-lock { firstEdit = "range"; spaces = builtins.getFlake ("path:" + toString ./.); }'
 nix build --no-link -L --impure --expr 'import ./tests/kwin-lock { firstEdit = "off"; spaces = builtins.getFlake ("path:" + toString ./.); }'
 ```
 

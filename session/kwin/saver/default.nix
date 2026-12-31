@@ -7,7 +7,7 @@ pkgs.stdenv.mkDerivation {
   pname = "spaces-ridgeline";
   version = kde.kwin.version;
   src = ./.;
-  postPatch = "cp ${../homebinding.h} homebinding.h";
+  postPatch = "cp ${../homebinding.h} homebinding.h; cp ${../motion/framepump.h} framepump.h";
   nativeBuildInputs = [ pkgs.cmake pkgs.pkg-config kde.extra-cmake-modules ];
   buildInputs = with pkgs; [
     kde.kwin locker kde.kidletime qt6.qtbase qt6.qtdeclarative kde.kconfig kde.kcoreaddons kde.kwindowsystem

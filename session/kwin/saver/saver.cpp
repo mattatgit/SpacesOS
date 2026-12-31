@@ -3,6 +3,12 @@
 // KWin owns idle, focus and wake input. KScreenLocker remains independent.
 #include "plugin.h"
 #include "homebinding.h"
+#include "scene/imageitem.h"
+#include "scene/workspacescene.h"
+#include "framepump.h"
+#include <QVariantAnimation>
+#include <QFutureWatcher>
+#include <QtConcurrentRun>
 #include "main.h"
 #include "workspace.h"
 #include "window.h"
@@ -26,6 +32,8 @@
 #include <QPointer>
 #include <QProcess>
 #include <QSet>
+#include <QRandomGenerator>
+#include <QSaveFile>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QSocketNotifier>
@@ -35,6 +43,7 @@
 #include <sys/prctl.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#include <utility>
 
 namespace KWin {
 using namespace std::chrono_literals;
@@ -58,6 +67,141 @@ class Saver final : public Plugin, public InputEventFilter {
     QPointer<Window> artwork;
     QList<std::pair<QPointer<Window>, qreal>> hidden;
     QProcess child;
+    quint32 seed = 2971;
+    qint64 origin = 0;
+
+    QVariantAnimation entrance;
+    bool moving = false;
+    qreal opacity = 1;
+
+    void dissolve(qreal amount) {
+        opacity = amount;
+        if (artwork && !artwork->isDeleted()) artwork->setOpacity(amount);
+        const auto &order = workspace()->stackingOrder();
+        for (auto &[w, original] : hidden) {
+            if (!w || w->isDeleted()) continue;
+            // Only fade shell layers above the player. Home stays intact below.
+            if (amount == 1 || order.indexOf(w) > order.indexOf(artwork))
+                w->setOpacity(original * (1 - amount));
+        }
+    }
+
+    QString renderer;
+    FramePump preparation;
+    QImage prepared;
+    qint64 preparedAt = 0;
+    std::unique_ptr<ImageItem> bridge;
+    QFutureWatcher<void> publishing;
+    QTimer expiry, accelerate;
+
+    QByteArray sceneData() const {
+        return study.toLatin1() + ' ' + QByteArray::number(origin ? seed : 2971)
+            + ' ' + QByteArray::number(origin);
+    }
+
+    // A separate protected renderer. Only the study, seed and clock are
+    // shared with the unlocked player. No client buffers are sampled.
+    void prepare() {
+        if (!moving || !origin || !renderer.startsWith('/')) return;
+        const auto rect = binding.output()->geometryF();
+        preparation.start(renderer, study, seed, origin,
+                          QSize(1280, qRound(1280 * rect.height() / rect.width())));
+        // Keep a recent frame for unexpected sleep. Approach the normal
+        // idle deadline at full cadence without changing either idle timer.
+        preparation.cadence(100);
+        accelerate.start(165000);
+    }
+
+    void retire() {
+        bridge.reset();
+        accelerate.stop();
+        expiry.stop();
+        preparation.stop();
+        prepared = {};
+        preparedAt = 0;
+        clearOpening();
+    }
+
+    void clearOpening() {
+        if (!expiry.isActive() && !publishing.isRunning())
+            QFile::remove(configDir + "/spaces-opening");
+    }
+
+    void offerFrame() {
+        if (lease < 0 || prepared.isNull() || publishing.isRunning()) return;
+        // Publish only synthetic protected frames, in the private runtime
+        // directory, after lock. A slow writer never blocks a KWin event.
+        const auto path = configDir + "/spaces-opening";
+        publishing.setFuture(QtConcurrent::run([path, tag = sceneData() + '\n', image = prepared, stamp = preparedAt] {
+            QSaveFile slot(path);
+            if (slot.open(QIODevice::WriteOnly) && slot.write(tag) == tag.size()
+                && slot.write(reinterpret_cast<const char *>(&stamp), sizeof(stamp)) == sizeof(stamp)
+                && slot.write(reinterpret_cast<const char *>(image.constBits()), image.sizeInBytes())
+                    == image.sizeInBytes()) slot.commit();
+        }));
+    }
+
+    void coverStartup() {
+        if (!visible || !origin || !eligible() || !moving) return;
+        preparation.cadence(33);
+        expiry.start(1200);
+        if (bridge || prepared.isNull() || FramePump::now() - preparedAt > 200) return;
+        for (auto *w : workspace()->windows())
+            if (w->isLockScreen() && !w->isDeleted()) return;
+        const auto rect = binding.output()->geometryF();
+        bridge = std::make_unique<ImageItem>(kwinApp()->scene()->overlayItem());
+        bridge->setPosition({rect.x(), rect.y()});
+        bridge->setSize(QSizeF(rect.width(), rect.height()));
+        bridge->setImage(prepared.convertToFormat(QImage::Format_RGB32));
+    }
+
+    int lease = -1;
+
+    void withdraw() {
+        if (expiry.isActive()) retire();
+        if (lease >= 0) ::close(std::exchange(lease, -1));
+    }
+
+    void resetScene() {
+        retire();
+        origin = 0;
+        seed = 2971;
+        withdraw();
+    }
+
+    bool eligible() const {
+        return configured && connected && study == "range"
+            && Locker::self()->lockState() != Locker::Unlocked && !binding.refusal(true);
+    }
+
+    // File contents alone never grant permission. The lock belongs to this
+    // open file description and disappears on close, even on a read-only FS.
+    void publishScene() {
+        if (!eligible()) {
+            withdraw();
+            if (!connected || binding.refusal(true)) retire();
+        }
+        QTimer::singleShot(0, this, [this] {
+            const auto path = configDir + "/spaces-scene";
+            if (!eligible() || QSettings(configDir + "/spaces-appearance.ini", QSettings::IniFormat)
+                    .value("reducedMotion", false).toBool()) {
+                withdraw();
+                QFile::remove(path);
+                return;
+            }
+            if (lease >= 0) return; // same scene, e.g. repeat lock notification
+            const auto data = sceneData();
+            QSaveFile scene(path);
+            if (!scene.open(QIODevice::WriteOnly) || scene.write(data) != data.size()) return withdraw();
+            struct flock lock = {};
+            lock.l_type = F_WRLCK;
+            lock.l_whence = SEEK_SET;
+            if (::fcntl(scene.handle(), F_OFD_SETLK, &lock) < 0) return withdraw();
+            lease = ::fcntl(scene.handle(), F_DUPFD_CLOEXEC, 3);
+            if (lease < 0 || !scene.commit()) withdraw();
+            else offerFrame();
+        });
+    }
     QTimer startup;
     QTimer health;
     QTimer scrollTail;
@@ -116,10 +260,12 @@ class Saver final : public Plugin, public InputEventFilter {
     void hideShell(Window *w) {
         if (w->pid() != shell || w->isLockScreen() || w->isDeleted()) return;
         hidden.append({w, w->opacity()});
-        w->setOpacity(0);
+        if (opacity == 1) w->setOpacity(0);
     }
 
     void mapped(Window *w) {
+        // Remove before painting even the first greeter frame, with no input grab.
+        if (w->isLockScreen()) bridge.reset();
         if (!playing || !child.processId()) return;
         if (w->pid() != child.processId()) {
             if (visible) hideShell(w);
@@ -135,15 +281,22 @@ class Saver final : public Plugin, public InputEventFilter {
             return;
         }
         startup.stop();
+        if (study == "range") origin = now() / 1000000;
         artwork = w;
         visible = true;
+        opacity = moving ? 0 : 1;
+        w->setOpacity(opacity);
         for (auto *win : workspace()->windows()) hideShell(win);
         workspace()->activateWindow(w, true);
+        if (moving) entrance.start();
+        prepare();
         Cursors::self()->hideCursor();
     }
 
     void finish() {
         if (!playing) return;
+        if (Locker::self()->lockState() == Locker::Unlocked) resetScene();
+        entrance.stop();
         playing = cancelling = false;
         startup.stop();
         health.stop();
@@ -168,6 +321,7 @@ class Saver final : public Plugin, public InputEventFilter {
 
     void stop() {
         if (!playing || cancelling) return;
+        entrance.stop();
         cancelling = true;
         child.kill(); // asynchronous, never wait on the greeter or input path
     }
@@ -184,8 +338,14 @@ class Saver final : public Plugin, public InputEventFilter {
         playing = true;
         QStringList args = {"--fullscreen", "--artwork", "ridgeline", "--study", study, "--fps", "30"};
         QSettings appearance(configDir + "/spaces-appearance.ini", QSettings::IniFormat);
-        if (comparison == "hold" || appearance.value("reducedMotion", false).toBool())
+        const bool held = comparison == "hold" || appearance.value("reducedMotion", false).toBool();
+        moving = !held && comparison.isEmpty() && study == "range";
+        if (held)
             args << "--hold" << "4";
+        else if (study == "range") {
+            seed = QRandomGenerator::global()->generate();
+            args << "--seed" << QString::number(seed);
+        }
         if (comparison == "benchmark") args << "--benchmark" << "94";
         startup.start(6000);
         health.start(120);
@@ -193,6 +353,7 @@ class Saver final : public Plugin, public InputEventFilter {
     }
 
     void interrupt() {
+        publishScene();
         lastInterrupt = now();
         slide = {};
         pendingHold = Time(-1);
@@ -205,9 +366,11 @@ class Saver final : public Plugin, public InputEventFilter {
 
     void configure(const QJsonObject &cfg) {
         if (!binding.bind(cfg, "Ridgeline", [this] {
+            publishScene();
             lastInterrupt = now();
             stop();
         })) return;
+        renderer = cfg["worker"].toString();
         program = cfg["player"].toString();
         const auto display = cfg["display"].toString();
         shell = cfg["shell"].toInt();
@@ -232,7 +395,36 @@ class Saver final : public Plugin, public InputEventFilter {
         child.setChildProcessModifier([parent] {
             if (::prctl(PR_SET_PDEATHSIG, SIGKILL) || ::getppid() != parent) ::_exit(1);
         });
-        connect(waylandServer(), &WaylandServer::lockStateChanged, this, &Saver::interrupt);
+        // The player normally exits while locked. Its finish callback cannot
+        // clear the handover for the next independent manual lock.
+        connect(Locker::self(), &Locker::unlocked, this, &Saver::resetScene);
+        entrance.setDuration(600);
+        entrance.setStartValue(0.0);
+        entrance.setEndValue(1.0);
+        entrance.setEasingCurve(QEasingCurve::InOutSine);
+        connect(&entrance, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
+            if (visible && !cancelling && unlocked()) dissolve(value.toReal());
+        });
+        accelerate.setSingleShot(true);
+        connect(&accelerate, &QTimer::timeout, this, [this] { preparation.cadence(33); });
+        expiry.setSingleShot(true);
+        connect(&expiry, &QTimer::timeout, this, &Saver::retire);
+        connect(&publishing, &QFutureWatcher<void>::finished, this, &Saver::clearOpening);
+        preparation.allowed = [this] {
+            return connected && !binding.refusal(true)
+                && ((visible && !cancelling && unlocked()) || (expiry.isActive() && eligible()));
+        };
+        preparation.failed = [this] { retire(); };
+        preparation.ready = [this](const QImage &next) {
+            prepared = next;
+            preparedAt = FramePump::now();
+            if (bridge) bridge->setImage(next.convertToFormat(QImage::Format_RGB32));
+            offerFrame();
+        };
+        connect(waylandServer(), &WaylandServer::lockStateChanged, this, [this] {
+            interrupt();
+            coverStartup();
+        });
         connect(kwinApp()->session(), &Session::activeChanged, this, &Saver::interrupt);
         connect(workspace(), &Workspace::windowAdded, this, &Saver::mapped);
         connect(workspace(), &Workspace::windowRemoved, this, [this](Window *w) {
@@ -262,8 +454,9 @@ class Saver final : public Plugin, public InputEventFilter {
 
     void select(const QString &value) {
         if (value != "range" && value != "pulse" && value != "drift" && value != "off") return;
-        if (study != value) stop();
+        if (study != value) { resetScene(); stop(); }
         study = value;
+        publishScene();
         QSettings(configDir + "/spaces-study.ini", QSettings::IniFormat).setValue("study", study);
     }
 
@@ -305,6 +498,7 @@ public:
             if (n <= 0 || n >= sizeof(packet)) {
                 gate->setEnabled(false);
                 connected = false;
+                publishScene();
                 stop();
                 return;
             }
@@ -324,6 +518,7 @@ public:
         });
     }
     ~Saver() override {
+        withdraw();
         stop();
         if (fd >= 0) ::close(fd);
     }

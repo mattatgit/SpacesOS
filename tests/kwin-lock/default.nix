@@ -1,7 +1,8 @@
 # Run inside an isolated NixOS VM. No host user, display, PAM service or bus.
-{ spaces, resume ? false, firstEdit ? null, manual ? false }:
+{ spaces, resume ? false, firstEdit ? null, manual ? false, landscape ? null }:
+assert landscape == null || (manual && landscape == "range");
 assert !manual || (!resume && firstEdit == null);
-assert firstEdit == null || (!resume && builtins.elem firstEdit [ "drift-off" "off" ]);
+assert firstEdit == null || (!resume && builtins.elem firstEdit [ "drift-off" "off" "range" ]);
 let
   system = "x86_64-linux";
   pkgs = spaces.inputs.nixpkgs.legacyPackages.${system};
@@ -57,7 +58,9 @@ let
         dbus-run-session --config-file=${../../session/kwin/bus.conf} -- "$2" "$3" ${./editor.js} >"$3.log" 2>&1
       touch "$3.done"
     }
-    ${if firstEdit != null then ''
+    ${if landscape != null then ''
+      exercise ${trial} ${driver trial} primary-live-${landscape}
+    '' else if firstEdit != null then ''
       exercise ${trial} ${driver trial} primary-edit-${firstEdit}
     '' else if resume then ''
       exercise ${trial} ${driver trial} primary-resume
@@ -98,7 +101,9 @@ in pkgs.testers.runNixOSTest {
       fi
     '';
   };
-  testScript = if firstEdit != null then
+  testScript = if landscape != null then
+    builtins.replaceStrings [ "@study@" ] [ landscape ] (builtins.readFile ./test_landscape.py)
+  else if firstEdit != null then
     builtins.replaceStrings [ "@sequence@" ] [ firstEdit ] (builtins.readFile ./test_edit.py)
   else builtins.readFile (if resume then ./test_resume.py else ./test.py);
 }
