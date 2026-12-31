@@ -36,3 +36,25 @@ Read `at_notice`, `at_raw_or_apply`, `at_secure` and `at_guard` separately. A fr
 | `completed` | The kernel’s flip timestamp already passed. KWin may still be waiting to dispatch feedback. |
 
 The result describes observed ownership only. It does not add a cancellation policy or relax any privacy assertion.
+
+## Queue experiment
+
+The control above still uses the trace alone. This optional VM patch adds a submission barrier and per-plane origin tracking to the same build. It has no effect on the normal login or any other test. Build the two runs separately, after other builds finish.
+
+```sh
+run_display_test() {
+    nix build --no-link --print-out-paths -L --impure --expr "import ./tests/kwin-lock { monitors = true; drmTrace = true; $1 spaces = builtins.getFlake (\"path:\" + toString ./.); }"
+}
+control=$(run_display_test "")
+natural=$(run_display_test "intervention = true;")
+forced=$(run_display_test "intervention = true; forceQueue = true;")
+python3 -B tests/kwin-lock/drm/compare.py "$control" "$natural" "$forced"
+```
+
+The plugin takes a serial cutoff just before creating the cover. The submission mutex covers the final check and the real ioctl. The test logs guard entry, mutex request and acquisition separately. A call that began first can finish before acquisition, so the time spent waiting must be counted. The mutex does not recall a flip the kernel already owns.
+
+Each buffered plane carries its frame origin through queue merges. A deferred modeset gets its origin from the pipeline's pending map even when KWin omits the frame from the plane. Disabled planes have no buffer. An unknown or stale origin rejects the whole final transaction before page-flip registration. The commit thread releases superseded work on the compositor thread through KWin's normal dropped-frame path. A cancelled modeset releases the pending frames and leaves a new modeset required. Neither path fabricates presentation feedback.
+
+The forced run pauses one queued frame on connection and one selected frame on reconnection. Both must straddle cover creation. A 1.5 second watchdog fails the test if coordination stalls. A queued buffer may be completely replaced by a newer merge. In either case the old frame must have no kernel attempt and no presentation. The other changes exercise the natural schedule. Both runs keep the existing cover, authentication, panel-return and exact edit checks.
+
+The comparison reports milliseconds from cover creation, with return timing relative to the return request. Outstanding rows give queue, selection, kernel entry, acceptance, completion and callback times, in order. A marker interval wholly after zero proves a new sampled image after guard start. An interval crossing zero leaves timing unresolved. Continuous identical pixels on a disabled head are retention. A clean sample series cannot exclude a shorter presentation between samples. These results apply only to the guest's atomic DRM path.

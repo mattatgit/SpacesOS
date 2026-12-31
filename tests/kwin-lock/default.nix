@@ -1,5 +1,7 @@
 # Run inside an isolated NixOS VM. No host user, display, PAM service or bus.
-{ spaces, resume ? false, firstEdit ? null, manual ? false, monitors ? false, drmTrace ? false }:
+{ spaces, resume ? false, firstEdit ? null, manual ? false, monitors ? false, drmTrace ? false, intervention ? false, forceQueue ? false }:
+assert !forceQueue || intervention;
+assert !intervention || drmTrace;
 assert !drmTrace || monitors;
 assert !monitors || (!manual && !resume && firstEdit == null);
 assert !manual || (!resume && firstEdit == null);
@@ -14,7 +16,7 @@ let
   # Trace only the explicit VM variant. Use the same private locker as
   # the uninstrumented test and never replace the login package.
   traceKwin = compositorPkgs.replaceDirectDependencies {
-    drv = import ./drm/kwin.nix { inherit kde; };
+    drv = import ./drm/kwin.nix { inherit kde intervention; };
     replacements = [{ oldDependency = kde.kscreenlocker; newDependency = loginKwin.kscreenlocker; }];
   };
   # Only this VM's build treats the first virtio connector as internal.
@@ -26,6 +28,20 @@ let
         rememberFocus();' \
         --replace-fail '        locker->setProperty("_spacesDisplayFrame", {});' '        locker->setProperty("_spacesDisplayFrame", {});
         qWarning() << "TEST secure entry" << std::chrono::duration_cast<std::chrono::nanoseconds>(notified.time_since_epoch()).count();'
+      ''}
+      ${pkgs.lib.optionalString intervention ''
+      substituteInPlace displays.cpp \
+        --replace-fail '#include <QTimer>' '#include <QTimer>
+#include <dlfcn.h>
+static void fence(bool visible)
+{
+    static auto call = reinterpret_cast<void (*)(bool)>(dlsym(RTLD_DEFAULT, "spacesTestFence"));
+    if (!call) qFatal("Missing VM queue experiment");
+    call(visible);
+}' \
+        --replace-fail '            cover = std::make_unique<LockCover>();' '            fence(false);
+            cover = std::make_unique<LockCover>();
+            fence(true);'
       ''}
       ${pkgs.lib.optionalString monitors ''
       cp ${./panelprobe.h} panelprobe.h
@@ -163,6 +179,7 @@ in pkgs.testers.runNixOSTest {
     users.users.locktest = { isNormalUser = true; extraGroups = [ "render" ]; };
     services.getty = { autologinUser = "locktest"; autologinOnce = true; };
     security.pam.services.kde = { fprintAuth = false; p11Auth = false; };
+    environment.etc."spaces-force-queue" = pkgs.lib.mkIf forceQueue { text = "test"; };
     environment.etc."spaces-lock-test".text = "disposable guest";
     environment.etc."spaces-drm-trace.py" = pkgs.lib.mkIf drmTrace { source = ./drm/trace.py; };
     environment.etc."spaces-manual-test" = pkgs.lib.mkIf manual { text = "manual"; };

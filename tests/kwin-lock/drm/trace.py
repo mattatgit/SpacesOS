@@ -365,6 +365,82 @@ def analyse(name, request_us, returned_us, armed, kernel):
                 else describe(attempt, require_event=False)
             )
             report["other_commits"].append(tx)
+    # Prove that the parked frame crossed the barrier and did not
+    # merely lose its presentation callback. Keep the actual ioctl and
+    # feedback checks above independent of these test-only events.
+    assert not events["expired"], "Worker hold timed out"
+    report["park"] = []
+    for at, _, frame, selected, *_ in events["park"]:
+        (resume,) = [t for t, _, f, *_ in events["resume"] if f == frame]
+        report["park"].append(
+            dict(
+                frame=frame,
+                stage="selected" if selected else "queued",
+                at=relative(at),
+                resume=relative(resume),
+            )
+        )
+    report["barriers"] = [
+        dict(at=relative(t), request=relative(start), cutoff=cutoff)
+        for t, _, cutoff, start, *_ in events["barrier"]
+    ]
+    report["retired"] = [
+        dict(
+            at=relative(t),
+            frame=f,
+            cutoff=c,
+            modeset=bool(flags & ALLOW_MODESET),
+            plane=p,
+        )
+        for t, _, f, c, flags, p in events["retire"]
+    ]
+    report["origins"] = [
+        dict(at=relative(t), frame=f, cutoff=c, plane=p, buffer=b)
+        for t, _, f, c, p, b in events["origin"]
+        if t >= trigger
+    ]
+    if report["barriers"]:
+        (barrier,) = report["barriers"]
+        assert barrier["at"] <= 1
+        for item in report["unpresented"]:
+            for tx in item["attempts"]:
+                if "error" not in tx:
+                    assert tx["accepted"] <= barrier["at"] + 1
+        for row in report["frames"][:-1]:
+            assert row["accepted"] <= barrier["at"] + 1
+        assert all(r["frame"] <= r["cutoff"] for r in report["retired"])
+        # Match each actual buffered plane to the last origin logged by
+        # its submitter for that plane + FB. A null-frame mode commit
+        # cannot borrow provenance from an earlier attempt.
+        checked = {}
+        for t, tid, attempt, *_ in events["ioctl"]:
+            if relative(t) <= barrier["at"] or t > callback:
+                continue
+            final = []
+            for frame, plane, fb in planes[attempt]:
+                if not fb:
+                    continue
+                source = max(
+                    (
+                        e
+                        for e in events["origin"]
+                        if e[1] == tid and e[4:] == (plane, fb) and e[0] <= t
+                    ),
+                    default=None,
+                )
+                assert source and source[2] > source[3] == barrier["cutoff"], (
+                    "Stale or unattributed scanout",
+                    attempt,
+                    plane,
+                    fb,
+                    source,
+                )
+                assert not frame or source[2] == frame
+                final.append(source[2])
+            checked[attempt] = final
+        cover = report["frames"][-1]
+        assert cover["frame"] in checked[cover["attempt"]], "Wrong modeset origin"
+        report["checked"] = checked
     return report
 
 

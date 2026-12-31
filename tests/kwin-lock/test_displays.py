@@ -16,6 +16,8 @@ home = "/home/locktest"
 machine.wait_for_unit("multi-user.target")
 trace_tool = "/etc/spaces-drm-trace.py"
 trace_drm = machine.execute(f"test -f {trace_tool}")[0] == 0
+force_queue = trace_drm and machine.execute("test -f /etc/spaces-force-queue")[0] == 0
+park_at = {"connect": "queued", "again": "selected"} if force_queue else {}
 # A one-use password, never passed on a command line or logged by send_key.
 secret = machine.succeed(
     """set -e
@@ -417,6 +419,27 @@ def check_transition(
                     for ns in notifications[instant]
                 ]
         report["confirmed"] = confirmed - begin
+        report["retained"] = obs.retained
+        report["max_gap_ms"] = ceil(obs.before_clear_gap * 1000)
+        if name in park_at:
+            (parked,) = report["park"]
+            assert parked["stage"] == park_at[name]
+            assert parked["at"] < 0 <= parked["resume"]
+            (item,) = [
+                r for r in report["unpresented"] if r["frame"] == parked["frame"]
+            ]
+            assert item["queue"] < 0 and not item["attempts"]
+            assert item["flip"] is None
+            if item["dequeue"] is None:
+                # Merging may replace the entire queued plane before any
+                # selection. No attempt or feedback is allowed in that case.
+                assert park_at[name] == "queued"
+                parked["outcome"] = "superseded"
+            else:
+                assert (item["dequeue"] < 0) == (park_at[name] == "selected")
+                assert parked["frame"] in [r["frame"] for r in report["retired"]]
+                parked["outcome"] = "retired"
+            print("PASS forced", parked, flush=True)
         report["clear"] = [obs.clear_after + low, ceil(obs.cleared * 1e6) + high]
         report["marker"] = [
             [stamp - begin, prior + low, ceil(now * 1e6) + high]
@@ -484,6 +507,16 @@ def exercise(pool: ThreadPoolExecutor) -> None:
         wait_observer(obs.armed, panel)
         before = clock_offset(pool)
         returned = 0
+        if name in park_at:
+            # Pause exactly one real editor frame. The worker reports the
+            # parked handoff before we issue the hotplug on this same VT.
+            stage = park_at[name]
+            bit = int(stage == "selected")
+            machine.succeed(
+                f"touch {home}/force-{stage}; "
+                f'timeout 3 sh -c \'until grep -aq " park [0-9]* {bit} 0 0$" '
+                f"{guest_log}; do sleep 0.002; done'"
+            )
         obs.trigger = time.monotonic()
         if name == "substitute":
             machine.succeed(f"touch {home}/substitute")
