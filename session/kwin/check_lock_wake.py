@@ -240,3 +240,71 @@ class Probe:
         detail("row")
         assert guard.locked(s.bus) and not self.study.children()
         print("PASS Drift, first input, Escape, fresh mask and row", mode, flush=True)
+
+
+def intent(study):
+    """Only synthetic edits on the disposable 150% output. No submission."""
+    s, v = study.s, study.v
+    guard.lock(s.bus, s.kwin.pid)
+    v.wait(lambda: guard.locked(s.bus), 5)
+    observe(v, hint)
+    time.sleep(0.3)
+
+    def hide():
+        v.key("Escape", 0, 0.03)
+        observe(v, hint)
+
+    def travel(start):
+        for delta in (0, 4, 9, 16, 25, 33):
+            v.click.position(start + delta, 470)
+            time.sleep(0.018)
+
+    def bar(green):
+        # The 1 × 17 logical caret has a bright, uninterrupted vertical run
+        # just before the placeholder. Check painted pixels, not focus flags.
+        return any(
+            min(green[y * 324 + x] for y in range(23, 38)) > 150 for x in range(22, 28)
+        )
+
+    v.key("Shift", 0, 0.03)
+    observe(v, lambda pixels: empty(pixels) and bar(pixels))
+    started = time.monotonic()
+    observe(v, lambda pixels: empty(pixels) and not bar(pixels))
+    hidden = time.monotonic()
+    observe(v, lambda pixels: empty(pixels) and bar(pixels))
+    print(
+        "PASS empty focus and blink, half periods (ms)",
+        round((hidden - started) * 1000),
+        round((time.monotonic() - hidden) * 1000),
+        flush=True,
+    )
+    hide()
+    v.key("Space", 0, 0.85)
+    observe(v, empty)
+    v.key("Space", 0, 0.03)
+    observe(v, masks(1))
+    v.key("Shift+a", 0, 0.03)
+    observe(v, masks(2))
+    v.key("Left", 0, 0.03)
+    travel(360)
+    v.key("BackSpace", 0, 0.03)
+    observe(v, masks(1))
+    hide()
+    travel(405)
+    time.sleep(0.22)
+    observe(v, hint)
+    for x in (270, 271, 269, 272, 270, 910):
+        v.click.position(x, 470)
+        time.sleep(0.025)
+    time.sleep(0.2)
+    observe(v, hint)
+    travel(920)
+    observe(v, empty)
+    hide()
+    v.key("a", 0, 0.03)
+    observe(v, masks(1))
+    assert guard.locked(s.bus)
+    print(
+        "PASS concealed hold, leading space, movement, jitter, dismissal and direct edit",
+        flush=True,
+    )

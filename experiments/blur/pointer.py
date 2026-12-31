@@ -118,14 +118,14 @@ def virtual_keyboard(folder, display):
     for start, row in [(16, "qwertyuiop"), (30, "asdfghjkl"), (44, "zxcvbnm")]:
         codes.update((c, start + i) for i, c in enumerate(row))
     codes.update((str(i % 10), i + 1) for i in range(1, 11))
-    codes.update({"Space": 57, "BackSpace": 14})
+    codes.update({"Space": 57, "BackSpace": 14, "Shift": 42})
 
     def key(name, delay=0.15, hold=0.09):
         time.sleep(delay)
         prefix, _, key = name.rpartition("+")
         code = codes[key]
         if prefix:
-            modifier, mask = {"Ctrl": (29, 4), "Super": (125, 64)}[prefix]
+            modifier, mask = {"Ctrl": (29, 4), "Super": (125, 64), "Shift": (42, 1)}[prefix]
             packet(6, 1, pack(int(time.monotonic() * 1000) % 2**32, modifier, 1))
             packet(6, 2, pack(mask, 0, 0, 0))
         for down in (1, 0):
