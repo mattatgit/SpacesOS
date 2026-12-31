@@ -6,11 +6,17 @@
 #include "workspace.h"
 #include "window.h"
 #include "core/backendoutput.h"
+#include "core/output.h"
 #include "core/outputbackend.h"
 #include "core/outputconfiguration.h"
+#include "core/renderbackend.h"
 #include "core/renderloop.h"
+#include "scene/imageitem.h"
+#include "scene/workspacescene.h"
 #include <KScreenLocker/ksldapp.h>
+#include <QFuture>
 #include <QPointer>
+#include <QPromise>
 #include <QTimer>
 
 namespace KWin {
@@ -21,11 +27,73 @@ static bool builtIn(BackendOutput *output)
     return output->isInternal() && !output->isPlaceholder() && !output->isNonDesktop();
 }
 
+// Locking input does not retire the last desktop buffer. Put an opaque
+// item above the scene immediately. Only presentation of a frame containing
+// this particular cover can acknowledge the display lock. An older flip,
+// a discarded frame or a repaint on another output cannot satisfy it.
+class LockCover final : public ImageItem {
+    QPromise<void> shown;
+    QPointer<LogicalOutput> target;
+    quint64 binding = 0;
+    bool pending = true;
+
+    struct Feedback final : PresentationFeedback {
+        QPointer<LockCover> cover;
+        const quint64 binding;
+        explicit Feedback(LockCover *item) : cover(item), binding(item->binding) {}
+
+        void presented(OutputFrame *, std::chrono::nanoseconds, PresentationMode,
+                       PresentationFeedbackFlags) override
+        {
+            if (!cover || !cover->pending || !cover->target || binding != cover->binding
+                || Locker::self()->lockState() != Locker::Locked) return;
+            cover->pending = false;
+            cover->shown.finish();
+            cover->setVisible(false); // reveal only KWin's native locked scene
+        }
+    };
+
+    void handleFramePainted(SceneView *, LogicalOutput *output, OutputFrame *frame,
+                            std::chrono::milliseconds) override
+    {
+        if (pending && frame && target && output == target && Locker::self()->lockState() == Locker::Locked)
+            frame->addFeedback(std::make_shared<Feedback>(this), {});
+    }
+
+public:
+    LockCover() : ImageItem(kwinApp()->scene()->overlayItem())
+    {
+        shown.start();
+        QImage black(1, 1, QImage::Format_ARGB32_Premultiplied);
+        black.fill(Qt::black);
+        setImage(black);
+    }
+
+    QFuture<void> presentation() { return shown.future(); }
+
+    void bind(BackendOutput *panel)
+    {
+        if (!pending) return;
+        ++binding; // ignore a late presentation from the previous layout
+        target = panel && panel->isEnabled() && panel->replicationSource().isEmpty()
+            ? workspace()->findOutput(panel) : nullptr;
+        if (!target || target->backendOutput() != panel) {
+            target = nullptr;
+            return;
+        }
+        const auto rect = target->geometryF();
+        setPosition({rect.x(), rect.y()});
+        setSize({rect.width(), rect.height()});
+        kwinApp()->scene()->addRepaintFull();
+    }
+};
+
 class DisplayGuard final : public Plugin {
     OutputBackend *const backend = kwinApp()->outputBackend();
     const QString connector;
     QPointer<BackendOutput> panel;
     QPointer<Window> displaced;
+    std::unique_ptr<LockCover> cover;
     QTimer settle;
     int attempts = 0;
     bool applying = false;
@@ -34,7 +102,9 @@ class DisplayGuard final : public Plugin {
     {
         panel = output;
         connect(output, &BackendOutput::aboutToChange, this, [this, output](OutputChangeSet *change) {
-            if (output == panel && change->enabled == false) rememberFocus();
+            // Acquire the native lock before KWin can move the editor away
+            // or another observer can lock in response to the new layout.
+            if (output == panel && change->enabled == false && !applying) secure();
         });
     }
 
@@ -73,7 +143,14 @@ class DisplayGuard final : public Plugin {
     void secure()
     {
         rememberFocus();
-        Locker::self()->lock(ScreenLocker::EstablishLock::Immediate);
+        auto *locker = Locker::self();
+        if (locker->lockState() == Locker::Unlocked) {
+            cover = std::make_unique<LockCover>();
+            cover->bind(panel);
+            locker->setProperty("_spacesDisplayFrame", QVariant::fromValue(cover->presentation()));
+        }
+        locker->lock(ScreenLocker::EstablishLock::Immediate);
+        locker->setProperty("_spacesDisplayFrame", {});
         attempts = 0;
         settle.start(0);
     }
@@ -122,6 +199,7 @@ public:
         : connector(approved->name())
     {
         trackPanel(approved);
+        connect(Locker::self(), &Locker::unlocked, this, [this] { cover.reset(); });
         connect(Locker::self(), &Locker::unlocked, this, &DisplayGuard::resumeFocus, Qt::QueuedConnection);
         settle.setSingleShot(true);
         connect(&settle, &QTimer::timeout, this, &DisplayGuard::restore);
@@ -138,6 +216,7 @@ public:
             secure();
         });
         connect(workspace(), &Workspace::outputsChanged, this, [this] {
+            if (cover) cover->bind(panel);
             if (!applying && needsRepair()) secure();
         });
         // Startup can have a second monitor already attached. No clients

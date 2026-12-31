@@ -181,9 +181,21 @@ def exercise(pool: ThreadPoolExecutor) -> None:
             if panel.done():
                 panel.result()
         wait_stage(name + "-prompt", 22)
+        covered = int(
+            machine.succeed(
+                f"grep -a 'TEST protected panel presented' {guest_log} | tail -1 | awk '{{print $NF}}'"
+            )
+        )
         first = int(machine.succeed(f"cat {home}/{mode}.{name}-ms"))
-        print("SAMPLE", name, "first capture acknowledged within ms", first)
-        assert first < 1000
+        print(
+            "SAMPLE",
+            name,
+            "cover presented ms",
+            covered,
+            "first capture round trip ms",
+            first,
+        )
+        assert covered < 1000 and first < 1000
         time.sleep(2)
         photo(name + "-lock")
         if name == "again":
@@ -245,5 +257,6 @@ try:
         print("PASS external samples", count, "max gap ms", ceil(gap * 1000))
         assert count > 40 and gap < 1
 except BaseException:
+    print(machine.succeed(f"grep -aE '^TEST |^LOCK |^UNLOCK ' {guest_log} || true"))
     print(machine.succeed(f"tail -50 {guest_log} || true"))
     raise

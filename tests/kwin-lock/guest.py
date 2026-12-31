@@ -202,7 +202,7 @@ def displays(s):
     assert panel() == [("Virtual-1", 1.5)]
     requests = s.stack.enter_context(ThreadPoolExecutor(max_workers=1))
     mark("ready")
-    for step in ("connect", "substitute", "disconnect", "again"):
+    for cycle, step in enumerate(("connect", "substitute", "disconnect", "again"), 1):
         request = None
         if step == "substitute":
             # Observe lock even while the external-only request is in flight.
@@ -225,6 +225,12 @@ def displays(s):
             time.sleep(0.005)
         confirmed = time.monotonic()
         mark(step + "-locked")
+        # Require actual compositor presentation for each new lock, even
+        # when a slow screendump would have missed the previous desktop.
+        assert (
+            Path(f"{mode}.log").read_bytes().count(b"TEST protected panel presented")
+            == cycle
+        )
         while not Path(f"{mode}.{step}-sampled").exists():
             assert time.monotonic() - confirmed < 5, "No locked panel sample"
             time.sleep(0.005)

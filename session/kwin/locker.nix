@@ -6,7 +6,7 @@ let
   locker = kde.kscreenlocker.overrideAttrs (old: {
     patches = (old.patches or []) ++ [
       ./prompt-before-notify.patch ./immediate-lock.patch
-      ./escape-card.patch ./fallback-prompt.patch
+      ./escape-card.patch ./fallback-prompt.patch ./lock-presentation.patch
     ];
   });
 in

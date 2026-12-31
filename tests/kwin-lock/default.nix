@@ -15,6 +15,11 @@ let
     postPatch = ''
       substituteInPlace displays.cpp \
         --replace-fail 'output->isInternal()' 'output->name() == QStringLiteral("Virtual-1")' \
+        --replace-fail 'QPromise<void> shown;' 'QPromise<void> shown;
+    const std::chrono::steady_clock::time_point began = std::chrono::steady_clock::now();' \
+        --replace-fail 'cover->shown.finish();' 'qWarning() << "TEST protected panel presented"
+                << std::chrono::ceil<std::chrono::milliseconds>(std::chrono::steady_clock::now() - cover->began).count();
+            cover->shown.finish();' \
         --replace-fail 'output->renderLoop()->inhibit();' 'output->renderLoop()->inhibit();
             qWarning() << "TEST quarantined";
             connect(output->renderLoop(), &RenderLoop::frameRequested, this, [] {
