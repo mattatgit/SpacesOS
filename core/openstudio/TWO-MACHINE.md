@@ -4,25 +4,21 @@
 
 ## Packaging decision for Architecture & Design
 
-Please route a small ARM study-packaging change to Build. Preserve both lock files and the current x86 launcher. The normal launcher resolves three package names for the local Linux system. At the baseline, all three are exported only for `x86_64-linux`. The nested runner also needs the simulated session, which copies Core into the package and substitutes the simulated Arlo controller.
+The nested preview uses the same [runner](../../session/kwin/package.nix) and simulated session on `x86_64-linux` and `aarch64-linux`. The [root flake](../../flake.nix) exports `kwin-runner` and `arlo-test` on both. The [blur flake](../../experiments/blur/flake.nix) supplies `kwin` and `kscreen` from the existing KDE pin. ARM support is limited to the study. The login, display manager and Moyo player stay outside it.
 
-| Launcher dependency | Requested ARM output |
-| --- | --- |
-| Root flake · `kwin-runner` | Instantiate [the existing runner](../../session/kwin/package.nix) with ARM nixpkgs and the ARM simulated session (`arlo-test`, or the equivalent internal derivation). Preserve its Python, Quickshell and native QML plugin inputs. |
-| Blur flake · `kwin^out` | Export the same locked KDE KWin for ARM, retaining the existing version assertion. |
-| Blur flake · `kscreen` | Export the same locked `kdePackages.libkscreen` for ARM. The runner uses its `kscreen-doctor` to set the nested output scale. |
-
-**Evidence.** Core evaluated the existing package expressions down to their derivation paths with `system = "aarch64-linux"`, using cached sources for the exact root (`f684076`) and blur (`23bf328`) nixpkgs pins. The runner, simulated session, KWin 6.8.4, libkscreen 6.8.4, Quickshell 0.3.0 and the Spaces.Transfer and Spaces.Time native plugins all evaluated for ARM Linux. The same expressions also evaluated for x86 Linux as a control. Native builds, cache coverage, plugin loading and guest rendering still need verification. The packaged simulated session also references the Arlo model wrapper, so allow for a larger first download than the study alone suggests. The login package, display manager and Moyo player are outside the requested change. [Root outputs](../../flake.nix) · [Blur outputs](../../experiments/blur/flake.nix) · [Launcher](../../scripts/spaces-kwin)
-
-**Build handback.** Supply one immutable client revision for both participants. On an ARM Linux builder, build the three outputs below. Check that the runner starts its simulated shell, the Core bridge loads, and nested KWin can display the board. Check the existing x86 launcher as a regression. A Mac running Nix directly resolves Darwin packages. These commands belong **inside Linux**, at the repository root.
+Use the same reviewed commit on both machines. Run these commands at the repository root **inside Linux**. On the Mac, use the ARM64 Linux guest. Nix on macOS selects Darwin packages. The first build can be large because the simulated session still references the Arlo model wrapper.
 
 ```sh
 export NIX_CONFIG="${NIX_CONFIG:-}
 experimental-features = nix-command flakes"
+git rev-parse HEAD
 nix eval --raw --impure --expr builtins.currentSystem
 nix build --no-link --print-out-paths 'path:.#kwin-runner'
 nix build --no-link --print-out-paths 'path:./experiments/blur#kwin^out' 'path:./experiments/blur#kscreen'
+nix build --no-link -L 'path:.#kwin-runner.tests.open-studio'
 ```
+
+Record the build and runtime results separately. The last command checks the packaged simulated Arlo controller, imports the Core network bridge and runs camera and native Spaces.Time and Spaces.Transfer tests offscreen. Nix can reuse a previous result. To repeat an already built check locally on the target, add `--rebuild`. Only a Wayland launch can confirm nested graphics in the guest. See [isolated loopback verification](../../session/kwin/openstudio/NETWORK.md#isolated-verification) for the automated desktop check on a suitable render device.
 
 ## Guest and private route
 
