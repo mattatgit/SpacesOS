@@ -49,3 +49,5 @@ Questions to resolve separately: app-level versus OS-level shared control; viewp
 ## Relationship to Centaur
 
 Centaur is an important native app and development test case, but Spaces OS should stay in a separate repository, with independent release and lifecycle. Cross-project protocols or UI conventions should be explicit rather than hidden implementation couplings.
+
+[Making tools in Spaces](making-tools-in-spaces.md) explores a possible role for a lightweight Centaur editor. People could move between an Arlo preview and a visual canvas, then use the resulting app or widget independently of the editor. The choice of editor and runtime remains open.
