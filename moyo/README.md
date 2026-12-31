@@ -4,7 +4,7 @@ Moyo lives in the SpacesOS repository. Run the commands below from this director
 
 Moyo is a native Linux player for generative ambient artwork. Its first artwork, **Contour**, uses slowly changing elevations to draw softly lit bands in Stratified and fine isolines in Cartographic. [Stratified review](docs/stratified-refinement.md) · [Cartographic review](docs/cartographic.md)
 
-**[Ridgeline](docs/ridgeline/native/README.md)** adds three studies in acid yellow on black. Range draws a mountain landscape from the bottom edge, Pulse follows a narrow signal and Drift traces broad folds. Contour remains the default.
+**[Ridgeline](docs/ridgeline/native/README.md)** adds three studies in acid yellow on black. Range now plays [Range II · Atmosphere 04](docs/ridgeline/atmosphere/) with six evolving landforms, sharp foreground contours and more distant ridges in soft focus. Pulse follows a narrow signal and Drift traces broad folds. Contour remains the default.
 
 ## Run on NixOS
 
@@ -15,10 +15,13 @@ nix run .
 nix run . -- --fullscreen --fps 30
 nix run . -- --fullscreen --treatment cartographic
 nix run . -- --fullscreen --artwork ridgeline --study range --fps 30
+nix run . -- --fullscreen --artwork ridgeline --study range --seed 2971 --hold 61
 nix run . -- --fullscreen --artwork ridgeline --study pulse --fps 30
 nix run . -- --fullscreen --artwork ridgeline --study drift --fps 30
 nix run . -- --help
 ```
+
+Range starts with a fresh seed each time. Add `--seed` to replay a run. `--hold` without a seed selects 2971 for Range, including the four-second reduced-motion frame.
 
 Press **F11** to toggle borderless fullscreen and **Esc** to quit. Fullscreen hides the cursor and exits on other key presses, mouse motion, clicks, or scrolling. The frame cap defaults to 30 fps and accepts 15, 30, or 60.
 

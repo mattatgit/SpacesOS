@@ -2,6 +2,8 @@
 
 Open **Spaces → Settings → Screensaver**. Choose **Range**, **Pulse** or **Drift**. The check mark follows the choice. Select **Preview** to start immediately. Select **Off** to disable both preview and automatic playback. The initial choice is Off. A saved choice survives signing out.
 
+Range plays [Range II · Atmosphere 04](../../moyo/docs/ridgeline/atmosphere/). Existing `range` selections take effect on launch without migration. Each live run chooses a fresh seed. Reduce Motion and the protected Range still use seed 2971 at four seconds.
+
 Move the pointer, click, scroll or press a key to return to the previous app. The first F11 dismisses the artwork. A second, separate F11 takes a Home screenshot. At lock, the [protected password screen](LOCK.md) shows a still from the selected study. With Reduce Motion enabled the player also holds that frame.
 
 ## Ownership and timing
@@ -31,7 +33,7 @@ set -eu
 umask 077
 login=$(nix build --no-link --print-out-paths .#kwin-login)
 checks=$(mktemp -d)
-for mode in saver saver-activity saver-caret saver-frames saver-speed saver-power \
+for mode in saver saver-saved saver-activity saver-caret saver-frames saver-speed saver-power \
             saver-output saver-geometry saver-home saver-refresh saver-sleep \
             saver-failure saver-lock saver-deadline saver-logout capture-refresh
 do
@@ -39,7 +41,7 @@ do
 done
 ```
 
-The guest alone can shorten idle for repeated input tests, hold the four-second reference frames or request a 94-second benchmark. The deadline check uses the production timers. To inspect the lock transition, set `SPACES_RECORD_UI=1` on the isolated `--saver-lock` check and use a fresh evidence directory.
+`saver-saved` starts with a saved Range preference and checks Preview, idle playback and Escape without reselecting the artwork. The guest alone can shorten idle for repeated input tests, hold the four-second reference frames or request a 94-second benchmark. The deadline check uses the production timers. To inspect the lock transition, set `SPACES_RECORD_UI=1` on the isolated `--saver-lock` check and use a fresh evidence directory.
 
 The headless sleep check simulates sleep notifications and repeats the unchanged output configuration four times behind the native lock. Check the guest trace for both plugins reporting the same panel and Home. The caret check parks over line one of a temporary Notes document with the caret on line two. Check for stationary, before-exit and after-exit presses. For each, the first edit must stay on line two and the next deliberate click must allow an edit on line one. The [F11 checks](SCREENSHOTS.md) interrupt an actual pending encode.
 
@@ -62,7 +64,9 @@ nix build --no-link -L --impure --expr 'import ./tests/kwin-lock { resume = true
 
 The VM has its own one-use account, graphics device and keyboard. Two VM-only plugin builds recognise its virtual connector in place of the internal panel. The installed login has no such exception. The test uses simulated sleep notifications, the packaged KWin and KScreenLocker, guest password authentication and the normal two-minute delay. It also changes the scale to 125% and back to 150% while locked. Both Preview and F11 must still refuse after a second unlock. This does not suspend the Framework or verify its physical panel or trackpad.
 
-## Review measurements
+## Original review measurements
+
+These figures cover the original Range artwork. See [Atmosphere 04](../../moyo/docs/ridgeline/atmosphere/) for current Range results.
 
 Framework GPU, Mesa RADV, private KWin at 2880 × 1920 and 150%. The three four-second captures matched the [packaged native frames](../../moyo/docs/ridgeline/native/) with zero mean absolute pixel error. Compare with `magick compare -metric MAE` using the full-size images.
 

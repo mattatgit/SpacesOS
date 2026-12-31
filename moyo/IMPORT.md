@@ -13,7 +13,7 @@ SpacesOS Build imported the six commits on [Moyo’s Ridgeline branch](https://g
 
 The root flake resolves Moyo from this checkout. The player retains its own flake and Nixpkgs revision for x86-64 and ARM64 Linux. The ARM Open Studio preview has no player dependency. The lock wallpaper uses checked-in native frames. No old checkout or repository access is required for a new build.
 
-From the repository root on a Wayland workstation with Vulkan, build or preview the player independently.
+To reproduce the original import, run the following from the repository root at [368d684](https://github.com/mattatgit/SpacesOS/commit/368d68457f6f054b5be93e76cbc09af4dfe1c7a9) on a Wayland workstation with Vulkan. Later builds use [Atmosphere 04](docs/ridgeline/atmosphere/) for Range.
 
 ```sh
 nix build --no-link ./moyo
