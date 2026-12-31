@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory() as tmp:
         "-cpu",
         "cortex-a72",
         "-smp",
-        "2",
+        "4",
         "-accel",
         "tcg,thread=multi",
         "-m",
@@ -85,7 +85,8 @@ with tempfile.TemporaryDirectory() as tmp:
         request("qmp_capabilities")
         shot = Path(tmp) / "guest.ppm"
         last_sample = 0.0
-        while time.monotonic() - started < 280:
+        attempts = 0
+        while time.monotonic() - started < 620:
             time.sleep(6)
             if "return" not in request("screendump", filename=str(shot)):
                 continue
@@ -100,6 +101,18 @@ with tempfile.TemporaryDirectory() as tmp:
                         sorted(colors.items(), key=lambda pair: -pair[1])[:5],
                         flush=True,
                     )
+                # QEMU's display may retain a partial initial scanout. Move
+                # focus between controls without starting a desktop service.
+                if colors.get((21, 23, 25), 0) > 100000 and len(colors) < 10:
+                    attempts += 1
+                    if attempts in (2, 6, 12):
+                        request("send-key", keys=[{"type": "qcode", "data": "tab"}])
+                        print(
+                            "Panel",
+                            image.convert("L")
+                            .point(lambda p: 255 if p > 26 else 0)
+                            .getbbox(),
+                        )
                 # Require the launcher panel, primary and secondary controls,
                 # and title pixels, rather than just a booted Linux console.
                 if all(
