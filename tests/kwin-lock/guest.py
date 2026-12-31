@@ -177,6 +177,31 @@ def connected(s):
     return sorted(o["name"] for o in json.loads(data)["outputs"] if o["connected"])
 
 
+def watch_hotplug(s):
+    # Subscribe before the driver can inject anything. This independent
+    # listener sees the raw kernel multicast before udev processing. Its
+    # receive time includes scheduling and need not precede KWin's slot.
+    import socket
+
+    listener = socket.socket(socket.AF_NETLINK, socket.SOCK_DGRAM, 15)
+    listener.bind((0, 1))  # NETLINK_KOBJECT_UEVENT, kernel group only
+
+    def listen():
+        while True:
+            message, address = listener.recvfrom(16384)
+            received = time.monotonic_ns()
+            fields = message.split(b"\0")
+            if (
+                address[0] == 0
+                and b"DEVNAME=dri/card0" in fields
+                and b"ACTION=change" in fields
+            ):
+                print("TEST raw change", received, flush=True)
+
+    threading.Thread(target=listen, daemon=True).start()
+    Path(f"{mode}.kwin-pid").write_text(str(s.kwin.pid))
+
+
 def displays(s):
     from concurrent.futures import ThreadPoolExecutor
     from check_windows import query
@@ -207,6 +232,8 @@ def displays(s):
         return Path(f"{mode}.log").read_bytes().count(b"TEST protected panel presented")
 
     requests = s.stack.enter_context(ThreadPoolExecutor(max_workers=1))
+    if Path("/etc/spaces-drm-trace.py").exists():
+        watch_hotplug(s)
     mark("ready")
     steps = ("connect", "substitute", "loss", "disconnect", "again")
     for cycle, step in enumerate(steps, 1):

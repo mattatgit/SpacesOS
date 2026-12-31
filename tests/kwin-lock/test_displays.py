@@ -3,6 +3,7 @@
 # ruff: noqa: F821
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
+import json
 from math import ceil
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -13,6 +14,8 @@ from PIL import Image
 
 home = "/home/locktest"
 machine.wait_for_unit("multi-user.target")
+trace_tool = "/etc/spaces-drm-trace.py"
+trace_drm = machine.execute(f"test -f {trace_tool}")[0] == 0
 # A one-use password, never passed on a command line or logged by send_key.
 secret = machine.succeed(
     """set -e
@@ -153,6 +156,8 @@ class Observation:
     before_clear_gap: float = 0
     changed_after: int = 0
     clear_after: int = 0
+    trace_start: int = 0
+    prior_samples: list[int] = field(default_factory=list)
 
 
 def wait_observer(event: Event, panel: Future[int]) -> None:
@@ -197,6 +202,7 @@ def watch_panel(name: str, index: int, obs: Observation) -> int:
                     )
                     obs.frames.append((now, stamp))
                     obs.changed_after = prior_start
+                    obs.prior_samples.append(prior_start)
                 previous = pixels
                 if len(obs.frames) >= 4:
                     obs.armed.set()
@@ -242,20 +248,26 @@ def check_edit(number: int) -> None:
     )
 
 
+notifications: dict[int, tuple[int, int]] = {}
+
+
 def plug(state: str, head: int = 2) -> int:
     # Timestamp the guest write itself. GTK and KWin both stamp frames
     # with this same monotonic clock, independent of host scheduling.
-    return int(
-        machine.succeed(
-            f"""python3 -c 'import time
+    response = machine.succeed(
+        f"""python3 -c 'import time
 with open("/sys/class/drm/card0-Virtual-{head}/status", "w") as status:
     start = time.monotonic_ns() // 1000
     status.write("{state}\\n")
 with open("/sys/class/drm/card0/uevent", "w") as notify:
+    before = time.monotonic_ns()
     notify.write("change\\n")
-print(start)'"""
-        )
+print(start, before, time.monotonic_ns())'"""
     )
+    start, before, after = map(int, response.split())
+    if trace_drm:
+        notifications[start] = (before, after)
+    return start
 
 
 def photo(name: str) -> None:
@@ -385,6 +397,76 @@ def check_transition(
         first,
     )
     assert 0 <= covered < 1000 and first < 1000
+    if trace_drm:
+        # Collect after the protected presentation and before input.
+        # Pixel observation continues on both heads throughout.
+        report = json.loads(
+            machine.succeed(
+                f"python3 {trace_tool} {name} {trigger} {returned} {obs.trace_start}"
+            )
+        )
+        assert [row["flip"] for row in report["frames"]] == [
+            round((t - begin * 1000) / 1000, 3) for t in pending
+        ]
+        # Bound the explicit card change notification separately from
+        # the preceding connector write and independent netlink receipt.
+        for instant, key in ((trigger, "notice"), (returned, "restore")):
+            if instant in notifications:
+                report[key]["emit"] = [
+                    round((ns - begin * 1000) / 1000, 3)
+                    for ns in notifications[instant]
+                ]
+        report["confirmed"] = confirmed - begin
+        report["clear"] = [obs.clear_after + low, ceil(obs.cleared * 1e6) + high]
+        report["marker"] = [
+            [stamp - begin, prior + low, ceil(now * 1e6) + high]
+            for prior, (now, stamp) in zip(obs.prior_samples, obs.frames)
+            if prior and ceil(now * 1e6) + high >= trigger - begin
+        ]
+        # Match by interval, never by nearest timestamp. Preserve multiple
+        # or zero candidates. A flip event may precede the virtual flush.
+        transactions = (
+            report["before_guard"]
+            + report["frames"]
+            + report["other_commits"]
+            + [tx for retired in report["unpresented"] for tx in retired["attempts"]]
+        )
+        for tx in transactions:
+            if "error" in tx:
+                continue
+            intervals = [
+                (start, end)
+                for start, kind, _, end, status in tx["gpu"]
+                if kind == 0x104 and end is not None and status == 0x1100
+            ]
+            tx["marker_candidates"] = [
+                i
+                for i, (_, lo, hi) in enumerate(report["marker"])
+                if any(start <= hi and end >= lo for start, end in intervals)
+            ]
+            lo, hi = report["clear"]
+            tx["clear_candidate"] = any(
+                start <= hi and end >= lo for start, end in intervals
+            )
+        (machine.out_dir / (name + "-drm.json")).write_text(
+            json.dumps(report, indent=2)
+        )
+        for row in report["frames"]:
+            print(
+                "DRM",
+                name,
+                row["role"],
+                row["frame"],
+                row["at_notice"],
+                row["at_guard"],
+                row["queue"],
+                row["entry"],
+                row["accepted"],
+                row["done"],
+                row["flip"],
+                row["callback"],
+                flush=True,
+            )
 
 
 def exercise(pool: ThreadPoolExecutor) -> None:
@@ -396,6 +478,8 @@ def exercise(pool: ThreadPoolExecutor) -> None:
     steps = ("connect", "substitute", "loss", "disconnect", "again")
     for index, name in enumerate(steps, 1):
         obs = Observation()
+        if trace_drm:
+            obs.trace_start = int(machine.succeed(f"python3 {trace_tool} start"))
         panel = pool.submit(watch_panel, name, index, obs)
         wait_observer(obs.armed, panel)
         before = clock_offset(pool)

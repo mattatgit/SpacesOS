@@ -1,5 +1,6 @@
 # Run inside an isolated NixOS VM. No host user, display, PAM service or bus.
-{ spaces, resume ? false, firstEdit ? null, manual ? false, monitors ? false }:
+{ spaces, resume ? false, firstEdit ? null, manual ? false, monitors ? false, drmTrace ? false }:
+assert !drmTrace || monitors;
 assert !monitors || (!manual && !resume && firstEdit == null);
 assert !manual || (!resume && firstEdit == null);
 assert firstEdit == null || (!resume && builtins.elem firstEdit [ "drift-off" "off" ]);
@@ -10,9 +11,22 @@ let
   compositorPkgs = import (builtins.fetchTree lock.nodes.nixpkgs.locked) { inherit system; };
   kde = compositorPkgs.kdePackages;
   loginKwin = import ../../session/kwin/locker.nix { pkgs = compositorPkgs; };
+  # Trace only the explicit VM variant. Use the same private locker as
+  # the uninstrumented test and never replace the login package.
+  traceKwin = compositorPkgs.replaceDirectDependencies {
+    drv = import ./drm/kwin.nix { inherit kde; };
+    replacements = [{ oldDependency = kde.kscreenlocker; newDependency = loginKwin.kscreenlocker; }];
+  };
   # Only this VM's build treats the first virtio connector as internal.
   virtualDisplays = plugin: plugin.overrideAttrs (_: {
     postPatch = ''
+      ${pkgs.lib.optionalString drmTrace ''
+      substituteInPlace displays.cpp \
+        --replace-fail '        rememberFocus();' '        const auto notified = std::chrono::steady_clock::now();
+        rememberFocus();' \
+        --replace-fail '        locker->setProperty("_spacesDisplayFrame", {});' '        locker->setProperty("_spacesDisplayFrame", {});
+        qWarning() << "TEST secure entry" << std::chrono::duration_cast<std::chrono::nanoseconds>(notified.time_since_epoch()).count();'
+      ''}
       ${pkgs.lib.optionalString monitors ''
       cp ${./panelprobe.h} panelprobe.h
       substituteInPlace displays.cpp \
@@ -73,6 +87,8 @@ let
       inherit displays;
       saver = virtualPanel loginKwin.saver;
       capture = virtualPanel loginKwin.capture;
+    } // pkgs.lib.optionalAttrs drmTrace {
+      kwin = traceKwin;
     };
   };
   stock = import ../../session/package.nix {
@@ -148,6 +164,7 @@ in pkgs.testers.runNixOSTest {
     services.getty = { autologinUser = "locktest"; autologinOnce = true; };
     security.pam.services.kde = { fprintAuth = false; p11Auth = false; };
     environment.etc."spaces-lock-test".text = "disposable guest";
+    environment.etc."spaces-drm-trace.py" = pkgs.lib.mkIf drmTrace { source = ./drm/trace.py; };
     environment.etc."spaces-manual-test" = pkgs.lib.mkIf manual { text = "manual"; };
     environment.systemPackages = with pkgs; [ dbus kbd shadow python3 procps ];
     programs.bash.loginShellInit = ''
