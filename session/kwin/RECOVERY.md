@@ -1,6 +1,6 @@
 # KWin recovery | console card for #62
 
-**Physical trials paused.** After a stalled fallback locker on `4bddc1a`, a supervised check on #63 at `61d0ea1` passed console login, observed concealment, graphical unlock and return to the same session. Immediate typing, caret and desktop controls remain unverified on hardware. Do not deploy, repeat the console switch, test physical lock or sleep, or promote this candidate until Architecture reviews the result and Matt agrees with Install.
+**Physical trials paused.** After a stalled fallback locker on `4bddc1a`, a supervised check on #63 at `61d0ea1` passed console login, observed concealment, graphical unlock and return to the same session. Immediate typing, caret and desktop controls remain unverified on hardware. Do not deploy, repeat the console switch, test physical lock or sleep, or promote this candidate until SpacesOS Architect reviews the result and Matt agrees with Install.
 
 ## Isolated graphical unlock check
 

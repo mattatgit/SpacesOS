@@ -54,7 +54,7 @@ Send one JSON object per line with an integer `seq`. Space operations also requi
 
 The service serializes decisions and commits in one process, with an exclusive host lock. SQLite stores grants, device revocations, invitation receipts, final print geometry and stacking, and committed sleeve values. A database error stops service before it acknowledges the failed write. Pending, declined or withdrawn invitations confer no access. Accepted invitations remain historical receipts after removal. The secure-session check runs on every request. Membership changes invalidate active subscriptions before broadcasting abandoned moves.
 
-**Deferred decision · last-device recovery.** Architecture & Design still needs to decide how a person can prove their identity and authorize a replacement after losing or revoking their last device. The proof has no recovery flow.
+**Deferred decision · last-device recovery.** SpacesOS Architect still needs to decide how a person can prove their identity and authorize a replacement after losing or revoking their last device. The proof has no recovery flow.
 
 ## Smallest next trial for review
 
