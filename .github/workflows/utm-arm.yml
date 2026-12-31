@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     env:
-      REVISION: cbea0379989288a2c4cef51e4265c28e0026569b
+      REVISION: f05354bd86fc800acdc79e6e88e2ddd6ef262067
       IMAGE: docker.io/nixos/nix@sha256:12459c31b68a7ee23fd5bfc5495529db296bfacbb5f4d4c224355d19199e2e15
     steps:
       - name: Verify the public review revision
@@ -20,7 +20,7 @@ jobs:
           git init -q checkout
           git -C checkout fetch --no-tags --depth=1 https://github.com/mattatgit/SpacesOS.git "$REVISION"
           test "$(git -C checkout rev-parse FETCH_HEAD)" = "$REVISION"
-          test "$(git -C checkout rev-parse 'FETCH_HEAD^{tree}')" = "43bfff96c66770b6c8741846f023ee8e1baca936"
+          test "$(git -C checkout rev-parse 'FETCH_HEAD^{tree}')" = "69869bb1a0d6501c213a32a97d0b6d397e205a08"
           mkdir source
           git -C checkout archive FETCH_HEAD | tar -xf - -C source
           echo "Testing $REVISION on $(uname -m)"
