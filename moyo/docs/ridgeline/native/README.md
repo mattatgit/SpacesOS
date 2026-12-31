@@ -1,10 +1,11 @@
 # Ridgeline native preview
 
-The native player runs one continuous study at a time. These fullscreen captures use the [Cloud handoff](../README.md) defaults at four seconds. Open the 2880 × 1920 images at full size to judge the fine strokes.
+The native player runs one continuous study at a time. The fullscreen captures below show four seconds of [Atmosphere 04](../atmosphere/) for Range (seed 2971) and the [original studies](../README.md) for Pulse and Drift. Open the 2880 × 1920 images at full size to judge the fine strokes.
 
 | Study | Framework fullscreen | Native at reference size | Browser reference |
 | --- | --- | --- | --- |
-| Range | [2880 × 1920](range.png) | [1350 × 900](range-1350.png) | [1350 × 900](../frames/Range.png) |
+| Range | [2880 × 1920](range.png) | [1350 × 900](range-1350.png) | [Atmosphere 04](../../../../docs/moyo/range-ii-atmosphere/) |
+| Original Range (archive) | [2880 × 1920](original/range.png) | [1350 × 900](original/range-1350.png) | [1350 × 900](../frames/Range.png) |
 | Pulse | [2880 × 1920](pulse.png) | [1350 × 900](pulse-1350.png) | [1350 × 900](../frames/Pulse.png) |
 | Drift | [2880 × 1920](drift.png) | [1350 × 900](drift-1350.png) | [1350 × 900](../frames/Drift.png) |
 
@@ -22,7 +23,7 @@ Add `--hold 4` for the comparison frame at normal speed. The player stops reques
 
 | Study | Seed | Rows | Roughness | Line weight | Time units per second |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Range | 17 | 62 | 54 | 1.38 | 0.049 |
+| Range | Fresh on playback, 2971 held | 61 | 54 | 1.38 | 0.049 |
 | Pulse | 118 | 70 | 76 | 1.48 | 0.073 |
 | Drift | 32 | 78 | 18 | 1.33 | 0.052 |
 
@@ -32,11 +33,13 @@ Each launch accepts `--seed` (0–4294967295), `--rows` (20–120), `--roughness
 
 Rust builds the prototype's 65,536-entry seeded noise table once. The GPU evaluates the same elevation equations at the supplied row depths and horizontal sample positions. A second pass walks each column from the foreground into the distance, recording the gap to the nearest silhouette. The renderer interpolates the zero crossing of that gap to clip partially hidden segments. It draws round, antialiased strokes in one draw call. Profile storage stays on the GPU and is reused across frames.
 
-Range carries the foreground and its height limit down to the bottom. Pulse and Range extend the sampled field beyond the sides. Drift retains the six extra pixels of width. The physical output size determines the spacing, stroke width and aspect ratio. Ridgeline caps each time advance at 120 ms, matching the prototype after an interruption.
+Range omits the final depth sample to leave one moving contour interval above the bottom edge. Its [separate stroke profiles](../atmosphere/) preserve the depth of overlapping slopes. Pulse and Range extend the sampled field beyond the sides. Drift retains the six extra pixels of width. The physical output size determines the spacing, stroke width and aspect ratio. Ridgeline caps each time advance at 120 ms, matching the prototype after an interruption.
 
-The native renderer uses single-precision GPU arithmetic and analytic stroke coverage. Where strokes overlap, it keeps the strongest coverage so segment joins stay smooth. Canvas composites separate rows over one another, so a few close intersections can look slightly brighter in the browser. The native player uses the full physical resolution, including on displays beyond the prototype's 3660-pixel canvas limit. It has no browser control overlay or review-movie fades.
+The native renderer uses single-precision GPU arithmetic and analytic stroke coverage. Where Pulse or Drift strokes overlap, it keeps the strongest coverage so segment joins stay smooth. Canvas composites separate rows over one another, so a few close intersections can look slightly brighter in the browser. The native player uses the full physical resolution, including on displays beyond the prototype's 3660-pixel canvas limit. It has no browser control overlay or review-movie fades.
 
-## Visual checks
+## Original visual checks
+
+The following measurements and reproduction notes predate the replacement of Range. See [the current comparisons and timings](../atmosphere/) for Atmosphere 04.
 
 All three studies reached both horizontal edges during live resizing at 1350 × 900, 2880 × 1920, 1920 × 1080, 2520 × 1080 and 2160 × 1440 at 150% scaling. Range reached both bottom corners in the four-second captures. Pulse and Drift retained black space above and below.
 
@@ -48,7 +51,7 @@ The table compares the supplied PNGs with the native 1350 × 900 frames. The gre
 | Pulse | 152–787 | 152–787 | 2.04 |
 | Drift | 164–731 | 163–731 | 1.44 |
 
-## Performance on the Framework 13
+## Original performance on the Framework 13
 
 Each study ran fullscreen for 94 seconds at 2880 × 1920 on a private 120 Hz Sway Wayland output using the laptop’s Radeon 860M, Vulkan and Mesa RADV 26.1.8. The player was built in release mode. Each run presented 2,820 frames. The 95th percentile shown is the highest reported across the five-second reporting windows. Intervals measure application presentations, which can differ from physical panel scanout.
 

@@ -1,11 +1,18 @@
 // Profile equations follow terrainEngine in docs/ridgeline/Moyo-Ridgeline.html.
 // Screen coordinates are physical pixels measured down from the upper left.
+struct Form {
+    kind: u32, mirror: f32, tilt: f32, shift: f32,
+    a: f32, b: f32, c: f32, d: f32,
+    e: f32, p: f32, q: f32, accent: f32,
+    gain: f32, span: f32, lag: f32, phase: f32,
+}
 struct Params {
     width: f32, height: f32, dx: f32, amplitude: f32,
     bottom: f32, span: f32, ceiling: f32, radius: f32,
     time: f32, relief: f32, grain: f32, left: f32,
     core: u32, wing: u32, columns: u32, rows: u32,
     ink: vec4f,
+    old: Form, next: Form,
 }
 @group(0) @binding(0) var<uniform> p: Params;
 @group(0) @binding(1) var<storage, read_write> points: array<vec4f>;
@@ -46,56 +53,7 @@ fn generate(@builtin(global_invocation_id) id: vec3u) {
     let grainRow = noise(z*193.0+40.0, 75.0+0.22*time);
     var height: f32;
     var opacity: f32;
-    if study == 0u { // Range
-        let phase = pa*1.6;
-        let drift1 = 0.057*sin(0.73*time + phase) + 0.046*sin(0.511*time);
-        let drift2 = 0.054*sin(1.039*time + pb*3.0) + 0.033*sin(0.491*time);
-        let power1 = 0.77 + 0.237*cos(time*0.96 + pb) + 0.073*sin(0.28*time + pa);
-        let power2 = 0.78 + 0.25*sin(time*0.79 + phase - 0.34) + 0.091*sin(0.48*time - pc);
-        let seedShift = 0.2*pa;
-        let bend1 = 0.035*sin(z*7.5 + 0.46*time + pb*3.0) + seedShift*0.12;
-        let bend2 = 0.04*sin(z*6.3 - 0.38*time + pc*4.0);
-        let c1 = 0.36 + drift1 + bend1;
-        let c2 = 0.65 + drift2 + bend2;
-        let b1 = 0.25 + 0.06*sin(time*1.04 + 1.6 + pb);
-        let b2 = 0.4 + 0.1*sin(time*0.61 + 2.91 + pc);
-        let h1 = power1*bell(z - b1, 0.211);
-        let h2 = power2*bell(z - b2, 0.244);
-        let h3 = bell(z - 0.61 - 0.12*sin(time*0.96 + pa), 0.22);
-        let erode = 1.0 + 0.31*noise(z*5.0 + 0.203*time, 17.2) + 0.09*pa;
-        let a3 = 0.4 + 0.17*sin(time*0.63);
-        let a4 = 0.21 + 0.067*sin(0.69*time + pc);
-        let a5 = 0.244 + 0.119*sin(0.71*time + 0.8);
-        let h4 = bell(z - 0.84 - 0.06*sin(time*0.77 + pb), 0.16);
-        let h5 = bell(z - 0.16 - 0.04*sin(0.71*time), 0.26);
-        let ease = smoothstep(0.0, 1.0, (1.0 - z)*9.0);
-        let rim = (0.53 + 0.47*sin(z*3.14159265))*(0.99 + 0.016*grainRow);
-        let dist = min(x, 1.0 - x);
-        let ramp = smoothstep(0.0, 1.0, (dist - 0.01)*6.4);
-        let m = noise(5.0*x + 2.1, 4.0*z + 5.76 + 0.33*time);
-        let u = x + 0.035*m + 0.013*noise(x*13.0 - 0.13*time, 7.3*z + 0.23*time + 32.0);
-        let v = z + 0.063*noise(6.1*x + 0.14*time, 4.7*z - 0.29*time + 55.0);
-        let p1 = u - c1 - 0.08*(z - 0.23);
-        let p2 = u - c2 - 0.12*(z - 0.43);
-        let a = h1*(0.46*bell(p1, 0.155) + 0.54*max(0.0, 1.0 - abs(p1 + 0.017)*10.0*erode));
-        let b = h2*(0.50*bell(p2, 0.171) + 0.50*max(0.0, 1.0 - abs(p2 - 0.025)*9.73));
-        let c = a3*h3*bell(u - 0.47 - bend2, 0.235);
-        let d = a4*h4*(bell(u - 0.26 - bend1, 0.126) + 0.65*bell(u - 0.76 - drift1, 0.14));
-        let e = a5*h5*bell(u - 0.76 + bend1, 0.135);
-        let big = max(max(max(a, b), max(c, d)), e)*0.64 + (a + b + c + d + e)*0.36;
-        let r = 9.5*u + 2.0*v + 0.22*time;
-        let low = rock(noise(r, 6.2*v + 0.34*time + 19.0));
-        let mid = rock(noise(u*21.0 - 5.0*v - 0.27*time, 10.3*v + 0.46*time + 33.0));
-        let small = rock(noise(u*48.0 + 8.0*v, 23.0*v + 0.48*time + 79.0));
-        let crag = rock(noise((u*0.81 + x*0.19)*94.0 - 6.0*v, 41.0*v + 0.42*time + 201.0));
-        let grit = noise((u*0.67 + x*0.33)*215.0 + 18.0*v, 88.0*v + 0.44*time + 98.0);
-        let high = noise((u*0.42 + x*0.58)*417.0, 103.0*v - 0.61*time + 45.0);
-        let sand = noise(x*619.0, 185.0*z + 3.0 + 0.51*time);
-        let elev = 0.91 + 0.22*m + grain*(0.60*low + 0.40*mid + 0.212*small + 0.142*crag + 0.038*grit + 0.015*high);
-        let foot = ramp*(0.024 + 0.022*noise(x*8.0 + 2.0, z*8.0 + time*0.23) + 0.008*mid);
-        height = ease*(0.455*big*ramp*elev + foot) + (0.00145 + 0.00155*ramp)*grain*(sand*0.38 + high + grit*0.72);
-        opacity = 0.76 + 0.23*rim;
-    } else if study == 1u { // Pulse
+    if study == 1u { // Pulse
         let pz = time - 2.7*z;
         let carrier = 0.49 + 0.043*sin(z*5.0 + 0.5*time + pb) + 0.021*noise(z*6.0, 0.52*time + 5.0);
         let gate = 0.57 + 0.46*noise(z*13.2, time*0.55 + 17.0) + 0.18*noise(z*52.0 + 11.0, 0.63*time);
