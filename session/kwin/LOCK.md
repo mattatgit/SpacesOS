@@ -24,7 +24,7 @@ set -eu
 umask 077
 login=$(nix build --no-link --print-out-paths .#kwin-login)
 checks=$(mktemp -d)
-for mode in lock-range lock-pulse lock-drift lock-off lock-reduced lock-missing \
+for mode in lock-intent lock-range lock-pulse lock-drift lock-off lock-reduced lock-missing \
             lock-wake-click lock-wake-key lock-wake-slide \
             lock-wake-dark-click lock-wake-dark-key \
             saver-power saver-activity saver-caret saver-failure saver-deadline
@@ -38,6 +38,16 @@ done
 ```
 
 The card checks use a 2880 × 1920 virtual panel at 150%. They compare fixed pixels, reveal, Caps Lock and dismissal, then check that each fresh edit draws one mask. Range also cycles panel power while locked. The deadline check waits the full five minutes. Review the two short recordings from the last unlocked landscape through the protected card.
+
+### Revealing the field
+
+Shift alone reveals the focused field. A bare Space reveals it and consumes repeats until release. A subsequent Space is literal, even at the start. Direct typing and composed edits stay in the same masked editor. Escape clears and conceals. After a short settling interval, two moves covering 10 logical pixels from an origin reveal the field. Stationary clicks work immediately. A jump over 96 logical pixels starts a new origin.
+
+The isolated intent check samples only synthetic field pixels, including the empty caret on both halves of a blink. The guest authentication checks exercise a capital first character and the automatic return check uses a literal leading space. To exercise preedit, commit, masking and Escape without a display or account, run this from the checkout:
+
+```sh
+nix build --no-link --impure --expr 'import ./tests/kwin-lock/compose.nix { pkgs = (builtins.getFlake ("path:" + toString ./.)).inputs.nixpkgs.legacyPackages.x86_64-linux; }'
+```
 
 ### First action after panel return
 

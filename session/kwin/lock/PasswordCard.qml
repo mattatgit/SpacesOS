@@ -16,6 +16,7 @@ Item {
     signal accepted()
     signal dismissed()
     signal edited()
+    signal revealRequested()
     width: 246; height: 208
 
     function focusField(): void { field.forceActiveFocus(); }
@@ -134,7 +135,7 @@ Item {
             NumberAnimation { duration: 120; easing.type: Easing.OutQuad }
         }
         Text {
-            x: 16; anchors.verticalCenter: parent.verticalCenter
+            x: 21; anchors.verticalCenter: parent.verticalCenter
             visible: !card.hasText && !field.preeditText
             text: qsTr("Enter password")
             font.family: card.family; font.pixelSize: 12; font.weight: Font.Medium
@@ -187,6 +188,30 @@ Item {
             inputMethodHints: Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
             Accessible.name: qsTr("Password")
             Accessible.description: card.caps ? feedback.text : ""
+            // The initiating press owns only its own repeats. A later Space
+            // (including the very first password character) goes to Qt.
+            property bool revealSpace: false
+            Keys.priority: Keys.BeforeItem
+            Keys.onPressed: event => {
+                if (event.key === Qt.Key_Space) {
+                    if (!event.isAutoRepeat)
+                        revealSpace = !card.revealed && event.modifiers === Qt.NoModifier
+                            && !field.inputMethodComposing && !card.blocked;
+                    if (revealSpace || (event.isAutoRepeat && !card.revealed)) {
+                        event.accepted = true;
+                        if (!event.isAutoRepeat) card.revealRequested();
+                    }
+                } else if (event.key === Qt.Key_Shift && !event.isAutoRepeat
+                           && !card.revealed && !card.blocked) {
+                    card.revealRequested();
+                }
+            }
+            Keys.onReleased: event => {
+                if (event.key === Qt.Key_Space && !event.isAutoRepeat)
+                    revealSpace = false;
+            }
+            onInputMethodComposingChanged: if (inputMethodComposing && !card.revealed)
+                card.revealRequested()
             onTextEdited: card.edited()
             onAccepted: card.accepted()
             Keys.onEscapePressed: card.dismissed()

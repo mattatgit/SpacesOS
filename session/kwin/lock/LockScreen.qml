@@ -31,12 +31,15 @@ Item {
     SessionManagement { onAboutToSuspend: screen.dismiss() }
 
     function dismiss(): void {
+        travel.reset();
+        settle.restart();
         card.clear();
         rejected = false;
         revealed = false;
         card.focusField();
     }
     function reveal(): void {
+        if (revealed || submitted || !viewVisible) return;
         revealed = true;
         card.focusField();
     }
@@ -146,6 +149,7 @@ Item {
             screen.rejected = false;
             screen.revealed = true;
         }
+        onRevealRequested: screen.reveal()
         onDismissed: screen.dismiss()
         onAccepted: screen.submit()
     }
@@ -153,5 +157,45 @@ Item {
         acceptedButtons: Qt.AllButtons
         onTapped: screen.reveal()
     }
-    onViewVisibleChanged: if (viewVisible) card.focusField()
+    // Never take a grab or move the native editor's insertion point.
+    // A new burst needs an origin and sustained displacement. A solitary
+    // enter, compositor warp, or jitter about that origin cannot reveal.
+    Timer { id: settle; interval: 180 }
+    MouseArea {
+        id: travel
+        anchors.fill: parent
+        acceptedButtons: Qt.NoButton
+        hoverEnabled: true
+        enabled: screen.viewVisible && !screen.revealed && !screen.submitted
+        property point origin
+        property point previous
+        property double last: 0
+        property int moves: 0
+        function reset(): void { last = 0; moves = 0; }
+        onExited: reset()
+        onEnabledChanged: reset()
+        onPositionChanged: event => {
+            if (event.source !== Qt.MouseEventNotSynthesized || settle.running) {
+                reset();
+                return;
+            }
+            const now = Date.now();
+            const p = Qt.point(event.x, event.y);
+            const step = Math.hypot(p.x - previous.x, p.y - previous.y);
+            if (!last || now - last > 200 || now < last || step > 96) {
+                origin = p;
+                moves = 0;
+            } else if (step >= 0.5 && ++moves >= 2
+                       && Math.hypot(p.x - origin.x, p.y - origin.y) >= 10) {
+                screen.reveal();
+            }
+            previous = p;
+            last = now;
+        }
+    }
+    onViewVisibleChanged: {
+        travel.reset();
+        settle.restart();
+        if (viewVisible) card.focusField();
+    }
 }

@@ -11,7 +11,7 @@ root = "/home/locktest/primary-edit-" + sequence
 secret = machine.succeed(
     """set -e
     token=$(python3 -c 'import secrets, string; print("".join(secrets.choice(string.ascii_lowercase) for _ in range(12)))')
-    printf 'locktest:%s\\n' "$token" | chpasswd
+    printf 'locktest: %s\\n' "$token" | chpasswd
     printf %s "$token" """
 )
 assert len(secret) == 12
@@ -53,6 +53,10 @@ try:
         # the guest password, just as in the separate resume check.
         time.sleep(4)
         machine.send_key("f11", delay=0.5, log=False)
+        # A bare Space uncovers the prompt. Only the next Space is part
+        # of the disposable password. Test both through actual guest PAM.
+        machine.send_key("spc", delay=0.2, log=False)
+        machine.send_key("spc", delay=0.2, log=False)
         for char in secret:
             machine.send_key(char, delay=0.16, log=False)
         machine.send_key("ret", delay=None, log=False)

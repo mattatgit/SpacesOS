@@ -16,7 +16,7 @@ manual = machine.execute("test -f /etc/spaces-manual-test")[0] == 0
 # A one-use password, never passed on a command line or logged by send_key.
 secret = machine.succeed(
     """set -e
-    token=$(python3 -c 'import secrets, string; print("".join(secrets.choice(string.ascii_lowercase) for _ in range(12)))')
+    token=$(python3 -c 'import secrets, string; print(secrets.choice(string.ascii_uppercase) + "".join(secrets.choice(string.ascii_lowercase) for _ in range(11)))')
     printf 'locktest:%s\\n' "$token" | chpasswd
     printf %s "$token" """
 )
@@ -281,7 +281,7 @@ for mode in (
                         key("ctrl-a")
                 for char in secret:
                     assert not watcher.done(), "Sampling ended early"
-                    key(char)
+                    key("shift-" + char.lower() if char.isupper() else char)
                 submitted.set()
                 key("ret")
                 if mode == "reproduce":

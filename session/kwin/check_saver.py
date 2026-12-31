@@ -677,6 +677,10 @@ class Study:
         assert self.command() == "off"
         if MODE.startswith("--lock-wake-"):
             return self.wake.exercise(MODE.removeprefix("--lock-wake-"))
+        if MODE == "--lock-intent":
+            from check_lock_wake import intent
+
+            return intent(self)
         if MODE.startswith("--lock-"):
             return self.lock_card()
         if MODE == "--saver":
