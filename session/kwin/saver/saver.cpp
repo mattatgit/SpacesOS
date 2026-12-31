@@ -37,6 +37,7 @@
 #include <sys/prctl.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#include <utility>
 
 namespace KWin {
 using namespace std::chrono_literals;
@@ -63,20 +64,46 @@ class Saver final : public Plugin, public InputEventFilter {
     quint32 seed = 2971;
     qint64 origin = 0;
 
-    // No dependency from authentication to painting. Publish only bounded
-    // scene parameters, after the current compositor event has returned.
+    int lease = -1;
+
+    void withdraw() {
+        if (lease >= 0) ::close(std::exchange(lease, -1));
+    }
+
+    void resetScene() {
+        origin = 0;
+        seed = 2971;
+        withdraw();
+    }
+
+    bool eligible() const {
+        return configured && connected && study == "range"
+            && Locker::self()->lockState() != Locker::Unlocked && !binding.refusal(true);
+    }
+
+    // File contents alone never grant permission. The lock belongs to this
+    // open file description and disappears on close, even on a read-only FS.
     void publishScene() {
+        if (!eligible()) withdraw();
         QTimer::singleShot(0, this, [this] {
-            QSaveFile scene(configDir + "/spaces-scene");
-            if (!scene.open(QIODevice::WriteOnly)) return;
-            if (configured && connected && study == "range"
-                && !binding.refusal(true) && !unlocked()
-                && !QSettings(configDir + "/spaces-appearance.ini", QSettings::IniFormat)
-                        .value("reducedMotion", false).toBool()) {
-                scene.write(study.toLatin1() + ' ' + QByteArray::number(seed)
-                            + ' ' + QByteArray::number(origin));
+            const auto path = configDir + "/spaces-scene";
+            if (!eligible() || QSettings(configDir + "/spaces-appearance.ini", QSettings::IniFormat)
+                    .value("reducedMotion", false).toBool()) {
+                withdraw();
+                QFile::remove(path);
+                return;
             }
-            scene.commit();
+            if (lease >= 0) return; // same scene, e.g. repeat lock notification
+            const auto data = study.toLatin1() + ' ' + QByteArray::number(origin ? seed : 2971)
+                + ' ' + QByteArray::number(origin);
+            QSaveFile scene(path);
+            if (!scene.open(QIODevice::WriteOnly) || scene.write(data) != data.size()) return;
+            struct flock lock = {};
+            lock.l_type = F_WRLCK;
+            lock.l_whence = SEEK_SET;
+            if (::fcntl(scene.handle(), F_OFD_SETLK, &lock) < 0) return;
+            lease = ::fcntl(scene.handle(), F_DUPFD_CLOEXEC, 3);
+            if (lease < 0 || !scene.commit()) withdraw();
         });
     }
     QTimer startup;
@@ -166,7 +193,7 @@ class Saver final : public Plugin, public InputEventFilter {
 
     void finish() {
         if (!playing) return;
-        if (unlocked()) origin = 0;
+        if (Locker::self()->lockState() == Locker::Unlocked) resetScene();
         playing = cancelling = false;
         startup.stop();
         health.stop();
@@ -261,6 +288,9 @@ class Saver final : public Plugin, public InputEventFilter {
         child.setChildProcessModifier([parent] {
             if (::prctl(PR_SET_PDEATHSIG, SIGKILL) || ::getppid() != parent) ::_exit(1);
         });
+        // The player normally exits while locked. Its finish callback cannot
+        // clear the handover for the next independent manual lock.
+        connect(Locker::self(), &Locker::unlocked, this, &Saver::resetScene);
         connect(waylandServer(), &WaylandServer::lockStateChanged, this, &Saver::interrupt);
         connect(kwinApp()->session(), &Session::activeChanged, this, &Saver::interrupt);
         connect(workspace(), &Workspace::windowAdded, this, &Saver::mapped);
@@ -291,7 +321,7 @@ class Saver final : public Plugin, public InputEventFilter {
 
     void select(const QString &value) {
         if (value != "range" && value != "pulse" && value != "drift" && value != "off") return;
-        if (study != value) { origin = 0; seed = 2971; stop(); }
+        if (study != value) { resetScene(); stop(); }
         study = value;
         publishScene();
         QSettings(configDir + "/spaces-study.ini", QSettings::IniFormat).setValue("study", study);
@@ -355,6 +385,7 @@ public:
         });
     }
     ~Saver() override {
+        withdraw();
         stop();
         if (fd >= 0) ::close(fd);
     }

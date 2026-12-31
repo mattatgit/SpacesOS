@@ -172,6 +172,15 @@ def automatic_edits(s):
         print("AUTO", choice, "original window", current == original, flush=True)
         wait(lambda: Path(f"{mode}.{choice}-typed").exists(), 15)
         assert current == original and editor.poll() is None
+        if choice == "range" and mode.endswith(choice):
+            # No new preview or selection between automatic unlock and relock.
+            guard.lock(s.bus, s.kwin.pid)
+            wait(lambda: guard.locked(s.bus) and find_worker(s.kwin.pid), 12)
+            scene = (s.root / "compositor/spaces-scene").read_text().split()
+            assert scene == [choice, "2971", "0"], "stale manual scene"
+            print("AUTO manual relock restored default seed and clock", flush=True)
+            mark("relocked")
+            wait(lambda: not guard.locked(s.bus), 45)
     assert s.health() == s.env["SPACES_KWIN_HOME"]
 
 

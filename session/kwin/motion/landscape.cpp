@@ -46,8 +46,15 @@ class Landscape : public QQuickItem {
         if (input < 0) return {};
         char data[64];
         const auto length = ::read(input, data, sizeof(data));
+        // Recheck on every request and completion. Failed replacement or
+        // unlink can leave readable bytes, but cannot keep a closed lease.
+        struct flock lock = {};
+        lock.l_type = F_RDLCK;
+        lock.l_whence = SEEK_SET;
+        const bool leased = ::fcntl(input, F_OFD_GETLK, &lock) == 0
+            && lock.l_type == F_WRLCK && lock.l_pid == -1;
         ::close(input);
-        if (length <= 0 || length == sizeof(data)) return {};
+        if (!leased || length <= 0 || length == sizeof(data)) return {};
         return QByteArray(data, length);
     }
 

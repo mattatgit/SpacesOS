@@ -204,13 +204,29 @@ class Study:
         if live:
             assert find_worker(s.kwin.pid) == pid
             v.key("Escape")
-            for state in ("off", "on"):
-                login.run([os.environ["SPACES_KWIN_OUTPUTS"], "--dpms", state], s.env)
-                time.sleep(0.6)
+            # Deny replacement AND unlink while leaving the old grant readable.
+            # This is the disposable compositor's own private config directory.
+            scene = directory / "spaces-scene"
+            for blocked in (False, True):
+                grant = scene.read_bytes()
+                assert grant
+                permissions = directory.stat().st_mode & 0o777
+                try:
+                    if blocked:
+                        directory.chmod(0o500)
+                        assert not os.access(directory, os.W_OK)
+                    login.run([os.environ["SPACES_KWIN_OUTPUTS"], "--dpms", "off"], s.env)
+                    time.sleep(0.6)
+                    assert guard.locked(s.bus) and not self.children()
+                    if blocked:
+                        assert scene.read_bytes() == grant
+                    assert not find_worker(s.kwin.pid), "worker survived withdrawal"
+                finally:
+                    directory.chmod(permissions)
+                login.run([os.environ["SPACES_KWIN_OUTPUTS"], "--dpms", "on"], s.env)
+                active = v.wait(lambda: find_worker(s.kwin.pid), 4)
                 assert guard.locked(s.bus) and not self.children()
-                if state == "off":
-                    assert not find_worker(s.kwin.pid)
-            active = v.wait(lambda: find_worker(s.kwin.pid), 4)
+            print("PASS withdrawal with stale readable grant and no writes", flush=True)
             assert active != pid
             v.capture("after-blank")
             os.kill(active, 9)
