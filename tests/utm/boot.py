@@ -22,15 +22,15 @@ with tempfile.TemporaryDirectory() as tmp:
     command = [
         "qemu-system-aarch64",
         "-M",
-        "virt",
+        "virt,gic-version=3",
         "-cpu",
-        "max",
+        "cortex-a72",
         "-smp",
-        "4",
+        "2",
         "-accel",
         "tcg,thread=multi",
         "-m",
-        "4096",
+        "3072",
         "-display",
         "none",
         "-nic",
@@ -43,13 +43,19 @@ with tempfile.TemporaryDirectory() as tmp:
         "-drive",
         "if=pflash,format=raw,file=vars.fd",
         "-drive",
-        f"if=virtio,format=qcow2,snapshot=on,file={disk}",
+        f"if=none,id=guest,format=qcow2,snapshot=on,file={disk}",
+        "-device",
+        "virtio-blk-pci,drive=guest,bootindex=1",
+        "-device",
+        "virtio-rng-pci",
         "-device",
         "virtio-gpu-pci,xres=1920,yres=1200",
         "-device",
-        "virtio-keyboard-pci",
+        "qemu-xhci",
         "-device",
-        "virtio-tablet-pci",
+        "usb-kbd",
+        "-device",
+        "usb-tablet",
         "-qmp",
         "unix:qmp,server=on,wait=off",
     ]
@@ -78,14 +84,22 @@ with tempfile.TemporaryDirectory() as tmp:
 
         request("qmp_capabilities")
         shot = Path(tmp) / "guest.ppm"
-        while time.monotonic() - started < 480:
+        last_sample = 0.0
+        while time.monotonic() - started < 280:
             time.sleep(6)
             if "return" not in request("screendump", filename=str(shot)):
                 continue
             with Image.open(shot) as image:
-                colors = dict(
-                    (c, n) for n, c in image.convert("RGB").getcolors(1 << 24)
-                )
+                colors = {c: n for n, c in image.convert("RGB").getcolors(100000) or []}
+                if time.monotonic() - last_sample > 30:
+                    last_sample = time.monotonic()
+                    print(
+                        "Display",
+                        round(last_sample - started),
+                        image.size,
+                        sorted(colors.items(), key=lambda pair: -pair[1])[:5],
+                        flush=True,
+                    )
                 # Require the launcher panel, primary and secondary controls,
                 # and title pixels, rather than just a booted Linux console.
                 if all(
@@ -109,7 +123,12 @@ with tempfile.TemporaryDirectory() as tmp:
     except Exception:
         console = Path(tmp) / "console"
         if console.exists():
-            print(console.read_text(errors="replace")[-1800:])
+            print(console.read_text(errors="replace")[-3400:])
+        print(
+            request("human-monitor-command", **{"command-line": "info registers"}).get(
+                "return", ""
+            )[:360]
+        )
         raise
     finally:
         vm.terminate()
