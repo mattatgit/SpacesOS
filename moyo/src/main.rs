@@ -36,7 +36,7 @@ struct Options {
     #[arg(long, value_enum, default_value = "contour")]
     artwork: Artwork,
 
-    /// Repeatable landscape. Defaults to the selected study's seed.
+    /// Reproduce a landscape. Live Range chooses a fresh seed at launch.
     #[arg(long)]
     seed: Option<u32>,
 
@@ -60,6 +60,29 @@ struct Options {
 }
 
 impl Options {
+    // Resolve once, before creating a window. A new surface or an output
+    // resize must not restart the sequence. A held view uses the review seed.
+    fn resolve_seed(&mut self) -> Result<()> {
+        if self.artwork != Artwork::Ridgeline || self.ridgeline.study != ridgeline::Study::Range {
+            return Ok(());
+        }
+        // Replaying the weighted stream visits every prior cycle. Reject
+        // unbounded seeks before walking it or creating a Wayland window.
+        if self
+            .hold
+            .is_some_and(|t| t.as_secs_f64() * self.ridgeline.speed > f64::from(u32::MAX))
+        {
+            anyhow::bail!("Range replay exceeds the 32-bit seconds timeline");
+        }
+        if self.seed.is_none() && self.hold.is_none() {
+            use std::io::Read;
+            let mut bytes = [0; 4];
+            std::fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+            self.seed = Some(u32::from_ne_bytes(bytes));
+        }
+        Ok(())
+    }
+
     fn seed(&self) -> u32 {
         self.seed.unwrap_or_else(|| match self.artwork {
             Artwork::Contour => 17,
@@ -93,7 +116,7 @@ fn parse_fps(value: &str) -> Result<u32, &'static str> {
 }
 
 fn main() -> Result<()> {
-    let options = Options::parse();
+    let mut options = Options::parse();
     let validation = match options.artwork {
         Artwork::Contour => options.contour.validate(),
         Artwork::Ridgeline => options.ridgeline.validate(options.line_weight),
@@ -103,6 +126,7 @@ fn main() -> Result<()> {
             .error(ErrorKind::ArgumentConflict, message)
             .exit();
     }
+    options.resolve_seed()?;
     let event_loop = EventLoop::new().context("start Moyo from a Wayland session")?;
     let mut app = player::App::new(options);
     event_loop.run_app(&mut app)?;

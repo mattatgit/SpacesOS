@@ -1,5 +1,9 @@
+mod focus;
+mod sequence;
 use bytemuck::{Pod, Zeroable};
 use clap::{Args, ValueEnum};
+use focus::Focus;
+use sequence::{Form, Sequence};
 use std::time::Duration;
 use wgpu::util::DeviceExt;
 use winit::dpi::PhysicalSize;
@@ -24,12 +28,12 @@ impl Study {
     pub fn defaults(self) -> Defaults {
         match self {
             Self::Range => Defaults {
-                seed: 17,
-                rows: 62,
+                seed: 2971,
+                rows: 61,
                 roughness: 54,
                 weight: 1.38,
                 rate: 0.049,
-                intervals: 1190,
+                intervals: 1392,
             },
             Self::Pulse => Defaults {
                 seed: 118,
@@ -60,7 +64,7 @@ pub struct Options {
     pub study: Study,
     /// Playback multiplier (0.05 to 3).
     #[arg(long, default_value_t = 1.0)]
-    speed: f64,
+    pub(super) speed: f64,
     /// Number of depth traces (20 to 120).
     #[arg(long, value_parser = clap::value_parser!(u32).range(20..=120))]
     rows: Option<u32>,
@@ -85,15 +89,9 @@ impl Options {
 }
 
 // Match Math.imul and the prototype's Float32Array, including unsigned seeds.
-fn noise_table(mut seed: u32) -> Vec<f32> {
-    (0..65536)
-        .map(|_| {
-            seed = seed.wrapping_add(0x6d2b79f5);
-            let r = (seed ^ (seed >> 15)).wrapping_mul(1 | seed);
-            let r = r.wrapping_add((r ^ (r >> 7)).wrapping_mul(61 | r)) ^ r;
-            (f64::from(r ^ (r >> 14)) / 2147483648.0 - 1.0) as f32
-        })
-        .collect()
+fn noise_table(seed: u32) -> Vec<f32> {
+    let mut rand = sequence::generator(seed);
+    (0..65536).map(|_| (2.0 * rand() - 1.0) as f32).collect()
 }
 
 #[repr(C)]
@@ -116,17 +114,27 @@ struct Params {
     columns: u32,
     rows: u32,
     ink: [f32; 4],
+    forms: [Form; 2],
 }
 
 impl Params {
+    fn stroke_scale(&self) -> f32 {
+        (self.width / 1500.0)
+            .min(self.height / 900.0)
+            .max((self.width / 975.0).min(self.height / 1400.0))
+            .max(0.37)
+    }
     fn resize(&mut self, study: Study, weight: f32, size: PhysicalSize<u32>) {
         let w = f64::from(size.width.max(1));
         let h = f64::from(size.height.max(1));
         let (width, amplitude, bottom, span) = match study {
             Study::Range => {
-                let c = (0.842 * w).min(1.54 * h);
-                let a = (0.74 * h).min(0.67 * c);
-                (c, a, h, 0.60 * a)
+                let wide = (w / (1.86 * h)).max(1.0);
+                let units = h.min((w / 1.18).max(0.65 * h));
+                self.core = (f64::from(study.defaults().intervals) * wide)
+                    .ceil()
+                    .min(32768.0) as u32;
+                (w, units, h, 0.399 * units)
             }
             Study::Pulse => {
                 let c = (0.84 * w).min(0.749 * h);
@@ -146,22 +154,23 @@ impl Params {
         self.amplitude = amplitude as f32;
         self.bottom = bottom as f32;
         self.span = span as f32;
-        self.ceiling = if study == Study::Range {
-            h - 1.002 * amplitude
-        } else {
-            0.5 * h - 0.524 * amplitude
-        } as f32;
-        self.radius = 0.5 * weight * (w / 1500.0).min(h / 900.0).max(0.37) as f32;
+        self.ceiling = (0.5 * h - 0.524 * amplitude) as f32;
         self.left = left as f32;
         self.dx = dx as f32;
-        self.wing = ((left + 3.0) / dx).ceil().min(16384.0) as u32;
+        if study == Study::Range {
+            self.radius = 0.5 * weight * self.stroke_scale();
+            self.wing = 1;
+        } else {
+            self.radius = 0.5 * weight * (w / 1500.0).min(h / 900.0).max(0.37) as f32;
+            self.wing = ((left + 3.0) / dx).ceil().min(16384.0) as u32;
+        }
         self.columns = 1 + self.core + 2 * self.wing;
     }
 }
 
 pub struct Ridgeline {
     study: Study,
-    rate: f64,
+    speed: f64,
     weight: f32,
     params: Params,
     uniform: wgpu::Buffer,
@@ -169,8 +178,17 @@ pub struct Ridgeline {
     generate: wgpu::ComputePipeline,
     silhouette: wgpu::ComputePipeline,
     strokes: wgpu::RenderPipeline,
-    paint: wgpu::BindGroup,
+    paint: Paint,
     profiles: Profiles,
+}
+
+enum Paint {
+    Lines(wgpu::BindGroup),
+    Range {
+        sequence: Box<Sequence>,
+        mark: wgpu::ComputePipeline,
+        focus: Focus,
+    },
 }
 
 struct Profiles {
@@ -184,13 +202,12 @@ const STRIDE: u64 = 16; // One vec4 per point, shared by compute and vertex stag
 fn bind(
     device: &wgpu::Device,
     layout: wgpu::BindGroupLayout,
-    buffers: &[&wgpu::Buffer],
+    buffers: &[(u32, &wgpu::Buffer)],
 ) -> wgpu::BindGroup {
     let entries: Vec<_> = buffers
         .iter()
-        .enumerate()
-        .map(|(i, b)| wgpu::BindGroupEntry {
-            binding: i as u32,
+        .map(|&(binding, b)| wgpu::BindGroupEntry {
+            binding,
             resource: b.as_entire_binding(),
         })
         .collect();
@@ -219,12 +236,12 @@ impl Profiles {
         let write = bind(
             device,
             generate.get_bind_group_layout(0),
-            &[uniform, &vertices, table],
+            &[(0, uniform), (1, &vertices), (2, table)],
         );
         let clip = bind(
             device,
             silhouette.get_bind_group_layout(0),
-            &[uniform, &vertices],
+            &[(0, uniform), (1, &vertices)],
         );
         Self {
             vertices,
@@ -266,7 +283,20 @@ impl Ridgeline {
             contents: bytemuck::cast_slice(&noise_table(app.seed())),
             usage: wgpu::BufferUsages::STORAGE,
         });
-        let shader = device.create_shader_module(wgpu::include_wgsl!("ridgeline.wgsl"));
+        let range = study == Study::Range;
+        let source = if range {
+            concat!(
+                include_str!("ridgeline.wgsl"),
+                include_str!("atmosphere.wgsl"),
+                include_str!("focus.wgsl")
+            )
+        } else {
+            include_str!("ridgeline.wgsl")
+        };
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("Ridgeline"),
+            source: wgpu::ShaderSource::Wgsl(source.into()),
+        });
         let compute = |entry, constants| {
             device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
                 label: Some(entry),
@@ -281,7 +311,11 @@ impl Ridgeline {
             })
         };
         let constants = [("study", study as u32 as f64)];
-        let generate = compute("generate", &constants);
+        let generate = if range {
+            compute("terrain", &[])
+        } else {
+            compute("generate", &constants)
+        };
         let silhouette = compute("silhouette", &[]);
         let profiles = Profiles::new(device, &params, &uniform, &table, &generate, &silhouette);
         let instance = |attributes| wgpu::VertexBufferLayout {
@@ -295,24 +329,25 @@ impl Ridgeline {
             dst_factor: wgpu::BlendFactor::One,
             operation: wgpu::BlendOperation::Max,
         };
+        let segments = [
+            instance(&wgpu::vertex_attr_array![0=>Float32x4]),
+            instance(&wgpu::vertex_attr_array![1=>Float32x4]),
+        ];
         let strokes = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("Ridgeline round strokes"),
             layout: None,
             vertex: wgpu::VertexState {
                 module: &shader,
-                entry_point: Some("segment"),
-                buffers: &[
-                    instance(&wgpu::vertex_attr_array![0=>Float32x4]),
-                    instance(&wgpu::vertex_attr_array![1=>Float32x4]),
-                ],
+                entry_point: Some(if range { "canvas" } else { "segment" }),
+                buffers: if range { &[] } else { &segments },
                 compilation_options: Default::default(),
             },
             fragment: Some(wgpu::FragmentState {
                 module: &shader,
-                entry_point: Some("stroke"),
+                entry_point: Some(if range { "compose" } else { "stroke" }),
                 targets: &[Some(wgpu::ColorTargetState {
                     format,
-                    blend: Some(wgpu::BlendState {
+                    blend: (!range).then_some(wgpu::BlendState {
                         color: blend,
                         alpha: wgpu::BlendComponent::REPLACE,
                     }),
@@ -332,10 +367,24 @@ impl Ridgeline {
             multiview: None,
             cache: None,
         });
-        let paint = bind(device, strokes.get_bind_group_layout(0), &[&uniform]);
+        let paint = if range {
+            let mark = compute("mark", &[]);
+            let focus = Focus::new(device, &params, &uniform, &profiles, &mark, &strokes);
+            Paint::Range {
+                sequence: Box::new(Sequence::new(app.seed())),
+                mark,
+                focus,
+            }
+        } else {
+            Paint::Lines(bind(
+                device,
+                strokes.get_bind_group_layout(0),
+                &[(0, &uniform)],
+            ))
+        };
         Self {
             study,
-            rate: defaults.rate * options.speed,
+            speed: options.speed,
             weight,
             params,
             uniform,
@@ -361,6 +410,16 @@ impl Ridgeline {
                 &self.silhouette,
             );
         }
+        if let Paint::Range { mark, focus, .. } = &mut self.paint {
+            *focus = Focus::new(
+                device,
+                &self.params,
+                &self.uniform,
+                &self.profiles,
+                mark,
+                &self.strokes,
+            );
+        }
     }
 
     pub fn encode(
@@ -370,7 +429,15 @@ impl Ridgeline {
         view: &wgpu::TextureView,
         elapsed: Duration,
     ) {
-        self.params.time = (elapsed.as_secs_f64() * self.rate) as f32;
+        let seconds = elapsed.as_secs_f64() * self.speed;
+        self.params.time = (seconds * self.study.defaults().rate) as f32;
+        if let Paint::Range {
+            sequence, focus, ..
+        } = &mut self.paint
+        {
+            self.params.forms = sequence.at(seconds);
+            encoder.clear_buffer(&focus.tiles, 0, None);
+        }
         queue.write_buffer(&self.uniform, 0, bytemuck::bytes_of(&self.params));
         let columns = self.params.columns;
         {
@@ -381,6 +448,11 @@ impl Ridgeline {
             pass.set_pipeline(&self.silhouette);
             pass.set_bind_group(0, &self.profiles.clip, &[]);
             pass.dispatch_workgroups(columns.div_ceil(64), 1, 1);
+            if let Paint::Range { mark, focus, .. } = &self.paint {
+                pass.set_pipeline(mark);
+                pass.set_bind_group(0, &focus.mark, &[]);
+                pass.dispatch_workgroups(columns.div_ceil(64), self.params.rows, 1);
+            }
         }
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -395,10 +467,18 @@ impl Ridgeline {
             ..Default::default()
         });
         pass.set_pipeline(&self.strokes);
-        pass.set_bind_group(0, &self.paint, &[]);
-        pass.set_vertex_buffer(0, self.profiles.vertices.slice(..));
-        pass.set_vertex_buffer(1, self.profiles.vertices.slice(STRIDE..));
-        pass.draw(0..4, 0..columns * self.params.rows - 1);
+        match &self.paint {
+            Paint::Range { focus, .. } => {
+                pass.set_bind_group(0, &focus.paint, &[]);
+                pass.draw(0..3, 0..1);
+            }
+            Paint::Lines(bindings) => {
+                pass.set_bind_group(0, bindings, &[]);
+                pass.set_vertex_buffer(0, self.profiles.vertices.slice(..));
+                pass.set_vertex_buffer(1, self.profiles.vertices.slice(STRIDE..));
+                pass.draw(0..4, 0..columns * self.params.rows - 1);
+            }
+        }
     }
 }
 
@@ -423,7 +503,7 @@ mod tests {
 
     #[test]
     fn each_study_can_be_launched_with_its_own_seed_or_an_override() {
-        for (study, seed) in [("range", 17), ("pulse", 118), ("drift", 32)] {
+        for (study, seed) in [("range", 2971), ("pulse", 118), ("drift", 32)] {
             let mut args = vec![
                 "still",
                 "--fullscreen",
@@ -446,7 +526,34 @@ mod tests {
     }
 
     #[test]
-    fn traces_extend_past_edges_and_only_range_meets_the_bottom() {
+    fn range_resolves_once_and_replays_the_full_unsigned_seed() {
+        let parse = |extra: &[&str]| {
+            crate::Options::try_parse_from(
+                ["still", "--artwork", "ridgeline", "--study", "range"]
+                    .into_iter()
+                    .chain(extra.iter().copied()),
+            )
+            .unwrap()
+        };
+        let mut live = parse(&[]);
+        live.resolve_seed().unwrap();
+        let selected = live.seed.unwrap();
+        live.resolve_seed().unwrap();
+        assert_eq!(live.seed(), selected);
+        assert!(parse(&["--hold", "1e16"]).resolve_seed().is_err());
+        for (args, want) in [
+            (vec!["--hold", "4"], 2971),
+            (vec!["--seed", "0"], 0),
+            (vec!["--seed", "4294967295", "--hold", "93"], u32::MAX),
+        ] {
+            let mut replay = parse(&args);
+            replay.resolve_seed().unwrap();
+            assert_eq!(replay.seed(), want);
+        }
+    }
+
+    #[test]
+    fn traces_extend_past_edges_and_range_omits_the_bottom_sample() {
         for study in [Study::Range, Study::Pulse, Study::Drift] {
             let defaults = study.defaults();
             let mut p = Params {
@@ -463,10 +570,17 @@ mod tests {
                 p.resize(study, defaults.weight, PhysicalSize::new(w, h));
                 let first = p.left - p.wing as f32 * p.dx;
                 let last = p.left + (p.core + p.wing) as f32 * p.dx;
-                assert!(first <= -2.99 && last >= p.width + 2.99);
+                assert!(first < 0.0 && last > p.width);
+                if study == Study::Range {
+                    assert_eq!(defaults.rows, 61);
+                    assert_eq!(p.wing, 1);
+                    assert!(p.bottom - p.span / defaults.rows as f32 + p.radius < p.height - 1.0);
+                } else {
+                    assert!(first <= -2.99 && last >= p.width + 2.99);
+                }
                 assert_eq!(p.bottom == p.height, study == Study::Range);
                 if study == Study::Range && w == 1350 {
-                    assert!((p.bottom - p.span - 500.4).abs() < 0.001);
+                    assert!((p.bottom - p.span - 540.9).abs() < 0.001);
                     assert!((p.radius * 2.0 - 1.242).abs() < 0.001);
                 }
             }
