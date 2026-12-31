@@ -1,5 +1,7 @@
 # Moyo
 
+Development is moving to SpacesOS. See the [source inventory and outstanding work](docs/spacesos-handoff.md) for the migration and the [Range II browser study](docs/ridgeline/range-ii/index.html) for the latest artwork under review.
+
 Moyo is a native Linux player for generative ambient artwork. Its first artwork, **Contour**, uses slowly changing elevations to draw softly lit bands in Stratified and fine isolines in Cartographic. [Stratified review](docs/stratified-refinement.md) · [Cartographic review](docs/cartographic.md)
 
 **[Ridgeline](docs/ridgeline/native/README.md)** adds three studies in acid yellow on black. Range draws a mountain landscape from the bottom edge, Pulse follows a narrow signal and Drift traces broad folds. Contour remains the default.
