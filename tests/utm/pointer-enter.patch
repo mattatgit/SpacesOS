@@ -1,0 +1,16 @@
+--- a/src/client/pointer.cpp
++++ b/src/client/pointer.cpp
+@@ -5,2 +5,3 @@
+ */
++#include <chrono>
+ #include "pointer.h"
+@@ -111,2 +112,9 @@
+     Q_EMIT q->entered(serial, relativeToSurface);
++    // The nested KWin backend sets its cursor surface on entry, but updates
++    // the seat only on motion. An absolute tablet can enter and click without
++    // another motion. Reuse KWin's normal transform for this first position.
++    // wl_pointer.enter has no time field. Sway uses monotonic milliseconds.
++    using namespace std::chrono;
++    const auto now = duration_cast<milliseconds>(steady_clock::now().time_since_epoch());
++    Q_EMIT q->motion(relativeToSurface, static_cast<quint32>(now.count()));
+ }
