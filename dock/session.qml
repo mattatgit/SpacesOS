@@ -583,5 +583,11 @@ ShellRoot {
             }
         }
     }
+    SettingsWindow {
+        id: settingsWindow
+        desktop: desktop
+        saver: bar.saver
+        online: layers.online
+    }
     ManagerWindow { screen: wallpaper.screen; desktop: desktop; online: layers.online }
 }

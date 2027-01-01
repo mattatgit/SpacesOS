@@ -96,6 +96,24 @@ Item {
             readonly property var motion: player.item
             readonly property bool isBin: modelData.id === "bin"
 
+            DropArea {
+                anchors.fill: parent
+                enabled: button.isBin && !dock.dockState.subDockOpen && !!dock.dockState.overviewDrag
+                onEntered: event => event.accepted = event.formats.includes("application/x-spaces-overview")
+                onDropped: event => {
+                    if (!enabled || !event.formats.includes("application/x-spaces-overview")) return;
+                    event.acceptProposedAction();
+                    const section = dock.dockState.overviewDrag;
+                    Qt.callLater(() => dock.dockState.removePlacement(section));
+                }
+                Rectangle {
+                    anchors.fill: parent
+                    radius: 12
+                    color: "#38f56450"
+                    visible: parent.containsDrag
+                }
+            }
+
             readonly property var bounds: Profiles.bounds(dock.profile, index)
             x: bounds[0]
             width: bounds[1] - x
