@@ -6,7 +6,7 @@ let
     storeContents = [ config.system.build.toplevel ];
     comp = "zstd -Xcompression-level 8";
   };
-  name = "SpacesOS-Home-01-arm64.qcow2";
+  name = "SpacesOS-Home-02-arm64.qcow2";
 in pkgs.runCommand "spaces-home-arm64" {
   nativeBuildInputs = with pkgs; [ dosfstools mtools e2fsprogs util-linux qemu-utils ];
   passthru.toplevel = config.system.build.toplevel;

@@ -21,7 +21,10 @@ button:focus { outline:2px solid #92bfff; outline-offset:3px; }
 Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), style, 600);
 const box = new Gtk.Box({orientation:Gtk.Orientation.VERTICAL, spacing:18, margin:36});
 window.add(box);
-box.add(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(mark, 96, 96, true)));
+// GTK 3 uses an integer buffer scale even on a fractional Wayland output.
+const scale = window.get_scale_factor();
+const icon = GdkPixbuf.Pixbuf.new_from_file_at_scale(mark, 96 * scale, 96 * scale, true);
+box.add(Gtk.Image.new_from_surface(Gdk.cairo_surface_create_from_pixbuf(icon, scale, null)));
 box.add(new Gtk.Label({label:'Spaces', name:'title'}));
 const info = new Gtk.Label({label:'Open a local desktop or explore the shared canvas.', name:'hint'});
 box.add(info);

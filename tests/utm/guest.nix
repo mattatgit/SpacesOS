@@ -1,8 +1,17 @@
-{ self }:
+{ self, mode ? "1920x1200" }:
 { lib, pkgs, ... }:
 let
   pin = (builtins.fromJSON (builtins.readFile ../../experiments/blur/flake.lock)).nodes.nixpkgs.locked;
   kde = (import (builtins.fetchTree pin) { inherit (pkgs.stdenv.hostPlatform) system; }).kdePackages;
+  # Only the VM's nested KWin gets this client library. Revisit the patch
+  # when the Wayland backend consumes pointer coordinates on enter itself.
+  pointerClient = kde.kwayland.overrideAttrs (old: {
+    patches = (old.patches or []) ++ [ ./pointer-enter.patch ];
+  });
+  guestKwin = assert kde.kwin.version == "6.8.4"; pkgs.replaceDirectDependencies {
+    drv = kde.kwin;
+    replacements = [{ oldDependency = kde.kwayland; newDependency = pointerClient; }];
+  };
   session = import ../../session/package.nix {
     inherit pkgs;
     src = self;
@@ -21,7 +30,7 @@ let
         *) exit 2 ;;
       esac
       export SPACES_VM=1
-      exec ${runner}/bin/spaces-kwin ${kde.kwin}/bin/kwin_wayland "$@"
+      exec ${runner}/bin/spaces-kwin ${guestKwin}/bin/kwin_wayland "$@"
     '';
   };
   launcher = pkgs.writeShellScript "spaces-launcher" ''
@@ -43,7 +52,8 @@ let
   '';
   parent = pkgs.writeText "spaces-guest.conf" ''
     output * bg #151719 solid_color
-    output * mode 1920x1200
+    output * mode ${mode}
+    seat seat0 xcursor_theme Adwaita 24
     xwayland disable
     focus_follows_mouse no
     font pango:Sans 11
@@ -59,6 +69,10 @@ let
   start = pkgs.writeShellScript "spaces-guest" ''
     export XDG_SESSION_TYPE=wayland
     export XDG_CURRENT_DESKTOP=sway
+    # Keep the pointer in the guest frame instead of exporting a separate
+    # VirtIO cursor plane to the Mac. The desktop still uses accelerated GL.
+    export WLR_NO_HARDWARE_CURSORS=1
+    export XCURSOR_SIZE=24
     export XCURSOR_THEME=Adwaita
     export XCURSOR_PATH=${pkgs.adwaita-icon-theme}/share/icons
     # Even a 2D-only VirtIO GPU exposes a render node. Check the negotiated
