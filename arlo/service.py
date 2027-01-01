@@ -14,7 +14,7 @@ import intent
 from native import LEVELS, PAGES, for_login
 from provider import local_operation, propose
 from settings import Settings
-from store import SCOPE, Store, TOOLS
+from store import CLOCK, MOTION, SCOPE, Store, TOOLS
 from tools import Catalogue
 
 
@@ -247,6 +247,23 @@ class Service:
             return
         if not self.home or msg.get("epoch") != self.epoch:
             raise ValueError("Arlo is available in Home.")
+        if op == "preference":
+            value = msg.get("value")
+            if msg.get("name") == "clock" and type(value) is int and value in (12, 24):
+                key, default = CLOCK, 12
+            elif (
+                msg.get("name") == "motion"
+                and type(value) is bool
+                and "SPACES_REDUCED_MOTION" not in os.environ
+            ):
+                key, default = MOTION, False
+            else:
+                raise ValueError("Unavailable preference.")
+            with self.store.transaction():
+                previous = self.store.control(key, default)[0]
+                if previous != value:
+                    self.store.change(key, value, previous)
+            return
         if op == "dismiss":
             self.interrupt()
             return

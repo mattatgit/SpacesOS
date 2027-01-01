@@ -34,6 +34,18 @@ class ActivityTests(unittest.TestCase):
             dict(action=action, epoch=self.service.epoch, thread=self.thread, **kwargs)
         )
 
+    def test_direct_preferences_are_typed_and_home_only(self):
+        self.send("preference", name="clock", value=24)
+        self.send("preference", name="motion", value=True)
+        self.assertEqual(self.store.control("personal-shell/clock", 12)[0], 24)
+        self.assertTrue(self.store.control("personal-shell/reduce-motion", False)[0])
+        for key, val in [("clock", 23), ("motion", 1), ("other", True)]:
+            with self.assertRaises(ValueError):
+                self.send("preference", name=key, value=val)
+        self.context("ithos", 2)
+        with self.assertRaises(ValueError):
+            self.send("preference", name="clock", value=12)
+
     def test_undo_after_read_but_never_over_a_newer_direct_resize(self):
         first = self.ask("Set the dock to 80")
         self.service.finish(first, {"op": "set", "height": 80}, "")
