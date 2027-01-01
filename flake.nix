@@ -22,6 +22,7 @@
       utm-home = (import ./tests/utm { inherit self nixpkgs; }).image;
     };
     packages.x86_64-linux.utm-home-driver = (import ./tests/utm { inherit self nixpkgs; }).test.driver;
+    packages.x86_64-linux.utm-home-driver-100 = (import ./tests/utm { inherit self nixpkgs; lowResolution = true; }).test.driver;
     packages.x86_64-linux.kwin-runner = x86Study.kwin-runner;
     packages.x86_64-linux.arlo-test = x86Study.arlo-test;
     packages.x86_64-linux.lockCheck = import ./session/lock/check.nix { pkgs = nixpkgs.legacyPackages.x86_64-linux; };

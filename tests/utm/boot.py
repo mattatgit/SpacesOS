@@ -82,6 +82,57 @@ with tempfile.TemporaryDirectory() as tmp:
                 if "event" not in r:
                     return r
 
+        def check_pointer(width, height):
+            # QEMU sees the presented scanout, without a separate cursor plane.
+            # Both positions have plain dark wallpaper behind the arrow.
+            tablet = next(
+                m
+                for m in request("query-mice")["return"]
+                if m["absolute"] and "Tablet" in m["name"]
+            )
+            request(
+                "human-monitor-command",
+                **{"command-line": f"mouse_set {tablet['index']}"},
+            )
+            for x, y in ((80, 80), (width - 100, height - 100)):
+                events = [
+                    dict(
+                        type="abs",
+                        data=dict(axis=axis, value=round(pos * 32767 / span)),
+                    )
+                    for axis, pos, span in (("x", x, width), ("y", y, height))
+                ]
+                assert "return" in request("input-send-event", events=events)
+                for _ in range(15):
+                    time.sleep(1)
+                    assert "return" in request("screendump", filename=str(shot))
+                    with Image.open(shot) as screen:
+                        tile = screen.crop((x - 8, y - 8, x + 40, y + 44))
+                        arrow = tile.convert("L").point(
+                            lambda pixel: 255 if pixel > 90 else 0
+                        )
+                    bounds = arrow.getbbox()
+                    if bounds:
+                        break
+                assert bounds, (x, y, "no composited cursor")
+                lft, top, right, bottom = bounds
+                tip = arrow.crop((lft, top, right, top + 3)).getbbox()
+                print(
+                    "ARM tablet",
+                    x,
+                    y,
+                    "tip delta",
+                    lft - 8,
+                    top - 8,
+                    "extent",
+                    right - lft,
+                    bottom - top,
+                    flush=True,
+                )
+                assert abs(lft - 8) <= 3 and abs(top - 8) <= 3, bounds
+                assert 15 <= right - lft <= 22 and 26 <= bottom - top <= 36, bounds
+                assert tip and tip[2] < 10, tip
+
         request("qmp_capabilities")
         shot = Path(tmp) / "guest.ppm"
         last_sample = 0.0
@@ -124,8 +175,9 @@ with tempfile.TemporaryDirectory() as tmp:
                         ((252, 252, 253), 40),
                     ]
                 ):
+                    check_pointer(*image.size)
                     print(
-                        "PASS ARM64 UEFI, Linux, Wayland and launcher",
+                        "PASS ARM64 UEFI, Linux, Wayland, launcher and absolute pointer",
                         image.size,
                         round(time.monotonic() - started, 1),
                         "s",
