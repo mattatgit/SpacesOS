@@ -26,6 +26,12 @@ class Study:
         self.s = view.s
         self.options = {}
         self.logout_fd = None
+        if MODE == "--saver-corners-menu":
+            from check_downloads import instrument
+
+            instrument(
+                "function inspectStudy(): string { return JSON.stringify(bar.showingMenu); }"
+            )
         if MODE.startswith("--lock-wake-"):
             import check_lock_wake
 
@@ -759,6 +765,10 @@ class Study:
             print("PASS interruption and locked refusal", MODE, flush=True)
 
     def exercise(self):
+        if MODE.startswith("--saver-corners"):
+            from check_hot_corners import exercise
+
+            return exercise(self, MODE)
         if MODE == "--saver-saved":
             return self.saved_range()
         assert self.command() == "off"

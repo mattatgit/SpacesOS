@@ -9,6 +9,8 @@ import tempfile
 import time
 
 CHOICES = ("off", "range", "pulse", "drift")
+CORNERS = ("top-left", "top-right", "bottom-left", "bottom-right")
+CORNER_MESSAGES = tuple(f"corners:{mask}".encode() for mask in range(16))
 
 
 def preference():
@@ -29,26 +31,64 @@ def read():
     return "off"
 
 
-def change(choice):
-    if choice not in (*CHOICES, "preview"):
-        raise ValueError("Unknown screensaver")
-    message = f"preview:{time.monotonic_ns()}" if choice == "preview" else choice
+def corner_file():
+    return preference().with_name("screensaver-corners")
+
+
+def corner_mask(names):
+    if names == ["none"]:
+        return 0
+    if not names or len(set(names)) != len(names) or set(names).difference(CORNERS):
+        raise ValueError("Expected unique corner names")
+    return sum(1 << CORNERS.index(name) for name in names)
+
+
+def read_corners():
+    try:
+        path = corner_file()
+        if path.is_file() and path.stat().st_size <= 64:
+            return corner_mask(path.read_text().split())
+    except (OSError, ValueError):
+        pass
+    return 0
+
+
+def describe(mask):
+    return " ".join(name for i, name in enumerate(CORNERS) if mask & (1 << i)) or "none"
+
+
+def send(message, path=None, value=None):
     destination = Path(os.environ["SPACES_LOGIN_RUNTIME"]) / "screensaver"
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as client:
         client.settimeout(0.5)
         client.connect(str(destination))
-        if choice != "preview":
-            path = preference()
+        if path is not None:
             path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
                 temp = Path(out.name)
                 try:
-                    out.write((choice + "\n").encode())
+                    out.write((value + "\n").encode())
                     out.flush()
                     temp.replace(path)
                 finally:
                     temp.unlink(missing_ok=True)
-        client.send(message.encode())
+        client.send(message)
+
+
+def change(choice):
+    if choice == "preview":
+        send(f"preview:{time.monotonic_ns()}".encode())
+    elif choice in CHOICES:
+        send(choice.encode(), preference(), choice)
+    else:
+        raise ValueError("Unknown screensaver")
+
+
+def change_corners(names):
+    if read() == "off":
+        raise ValueError("Choose a screensaver before changing Hot Corners")
+    mask = corner_mask(names)
+    send(CORNER_MESSAGES[mask], corner_file(), describe(mask))
 
 
 class Channel:
@@ -78,6 +118,7 @@ class Channel:
             player=os.environ.get("SPACES_SAVER_PLAYER", ""),
             guest=session.backend[0] == "--wayland-display",
             study=read(),
+            corners=read_corners(),
         )
 
     def start(self, session, home):
@@ -91,7 +132,7 @@ class Channel:
             return
         try:
             message = self.requests.recv(32)
-            if message in (b"off", b"range", b"pulse", b"drift") or (
+            if message in (b"off", b"range", b"pulse", b"drift", *CORNER_MESSAGES) or (
                 message.startswith(b"preview:") and message[8:].isdigit()
             ):
                 self.parent.send(message)
@@ -102,6 +143,16 @@ class Channel:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 2:
-        change(sys.argv[1])
-    print(read())
+    try:
+        if sys.argv[1:2] == ["corners"]:
+            if len(sys.argv) > 2:
+                change_corners(sys.argv[2:])
+            print(describe(read_corners()))
+        else:
+            if len(sys.argv) > 2:
+                raise ValueError("Expected a single screensaver choice")
+            if len(sys.argv) == 2:
+                change(sys.argv[1])
+            print(read())
+    except ValueError as error:
+        sys.exit(str(error))

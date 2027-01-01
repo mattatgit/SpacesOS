@@ -27,6 +27,11 @@ STUDIES["--writing-recovery"] = "check_writing"
 STUDIES["--writing"] = "check_writing"
 SAVERS = (
     "--saver-saved",
+    "--saver-corners-auto",
+    "--saver-corners",
+    "--saver-corners-saved",
+    "--saver-corners-menu",
+    "--saver-corners-guards",
     "--saver-frames",
     "--saver-speed",
     "--saver",
@@ -491,7 +496,7 @@ def guest(action):
     print("PASS virtual login", action, "→ simulated greeter", flush=True)
 
 
-def check(downloads=False, ui=None, mode="--ui", clock_state=None):
+def check(downloads=False, ui=None, mode="--ui", clock_state=None, saver_state=None):
     for action in (
         ("notes-switch",)
         if mode == "--notes-switch"
@@ -551,6 +556,11 @@ def check(downloads=False, ui=None, mode="--ui", clock_state=None):
                 directory.mkdir(mode=0o700)
                 env["XDG_" + key] = str(directory)
             env["XDG_DATA_DIRS"] = env["XDG_DATA_HOME"]
+            if saver_state is not None:
+                config = Path(env["XDG_CONFIG_HOME"]) / "SpacesOS"
+                config.mkdir(exist_ok=True)
+                for name, contents in saver_state.items():
+                    (config / name).write_bytes(contents)
             if mode == "--saver-saved":
                 # Simulate a selection written by the previous release,
                 # before either the shell or the supervisor reads it.
@@ -606,6 +616,9 @@ def check(downloads=False, ui=None, mode="--ui", clock_state=None):
                 if ui
                 else 55,
             )
+            if saver_state is not None:
+                for name in ("screensaver", "screensaver-corners"):
+                    saver_state[name] = (config / name).read_bytes()
             if clock_state is not None:
                 clock_state.write_bytes(preferences.read_bytes())
 
@@ -613,6 +626,10 @@ def check(downloads=False, ui=None, mode="--ui", clock_state=None):
 if __name__ == "__main__":
     if len(sys.argv) == 1:
         check()
+    elif len(sys.argv) == 3 and sys.argv[1] == "--saver-corners":
+        saved = {}
+        for mode in ("--saver-corners", "--saver-corners-saved"):
+            check(ui=Path(sys.argv[2]) / mode[2:], mode=mode, saver_state=saved)
     elif len(sys.argv) == 3 and sys.argv[1] == "--world":
         with tempfile.TemporaryDirectory() as tmp:
             prefs = Path(tmp) / "placement"

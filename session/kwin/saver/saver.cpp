@@ -4,6 +4,7 @@
 #include "plugin.h"
 #include "homebinding.h"
 #include "lockedpanel.h"
+#include "hotcorners.h"
 #include "scene/imageitem.h"
 #include "scene/workspacescene.h"
 #include "framepump.h"
@@ -65,6 +66,9 @@ class Saver final : public Plugin, public InputEventFilter {
     pid_t shell = 0;
     HomeBinding binding;
     std::unique_ptr<LockedPanel> lockedPanel;
+    HotCorners corners{binding, [this] {
+        if (!playing && unlocked()) launch();
+    }};
     QPointer<Window> previous;
     QPointer<Window> artwork;
     QList<std::pair<QPointer<Window>, qreal>> hidden;
@@ -337,6 +341,7 @@ class Saver final : public Plugin, public InputEventFilter {
             return;
         }
         if (playing || study == "off" || !QFileInfo(program).isExecutable()) return;
+        corners.cancel();
         previous = workspace()->activeWindow();
         restingPointer = Cursors::self()->mouse()->pos();
         slide = {};
@@ -359,6 +364,7 @@ class Saver final : public Plugin, public InputEventFilter {
     }
 
     void interrupt() {
+        corners.sync();
         publishScene();
         lastInterrupt = now();
         slide = {};
@@ -372,6 +378,7 @@ class Saver final : public Plugin, public InputEventFilter {
 
     void configure(const QJsonObject &cfg) {
         if (!binding.bind(cfg, "Ridgeline", [this] {
+            corners.cancel();
             if (lockedPanel) lockedPanel->invalidate();
             publishScene();
             lastInterrupt = now();
@@ -458,11 +465,12 @@ class Saver final : public Plugin, public InputEventFilter {
         configured = true;
         lockedPanel = std::make_unique<LockedPanel>(binding, 60s);
         select(cfg["study"].toString());
+        corners.setMask(cfg["corners"].toInt());
     }
 
     void select(const QString &value) {
         if (value != "range" && value != "pulse" && value != "drift" && value != "off") return;
-        if (study != value) { resetScene(); stop(); }
+        if (study != value) { corners.sync(); resetScene(); stop(); }
         study = value;
         publishScene();
         QSettings(configDir + "/spaces-study.ini", QSettings::IniFormat).setValue("study", study);
@@ -506,6 +514,7 @@ public:
             if (n <= 0 || n >= sizeof(packet)) {
                 gate->setEnabled(false);
                 connected = false;
+                corners.setMask(0);
                 lockedPanel.reset();
                 publishScene();
                 stop();
@@ -515,6 +524,10 @@ public:
             if (!configured) {
                 configure(QJsonDocument::fromJson(value).object());
                 if (!configured) gate->setEnabled(false);
+            } else if (value.startsWith("corners:")) {
+                bool valid;
+                const int mask = value.sliced(8).toInt(&valid);
+                corners.setMask(valid ? mask : 0);
             } else if (value.startsWith("preview:")) {
                 // CLOCK_MONOTONIC at the original click, before either socket
                 // queue. A delayed packet must not become a post-unlock launch.
@@ -533,6 +546,7 @@ public:
     }
 
     bool keyboardKey(KeyboardKeyEvent *e) override {
+        corners.cancel();
         if (!unlocked()) return false;
         slide = {};
         if (e->state == KeyboardKeyState::Released && keys.remove(e->nativeScanCode)) return true;
@@ -545,6 +559,7 @@ public:
         return true;
     }
     bool pointerMotion(PointerMotionEvent *e) override {
+        corners.motion(e, !playing && study != "off" && unlocked() && buttons.isEmpty());
         if (e->warp || !unlocked()) return false;
         if (!buttons.isEmpty()) return true;
         if (playing && !cancelling) {
@@ -557,6 +572,7 @@ public:
         return wake();
     }
     bool pointerButton(PointerButtonEvent *e) override {
+        corners.cancel();
         if (!unlocked()) return false;
         if (e->state == PointerButtonState::Released && buttons.remove(e->nativeButton)) return true;
         const bool continuation = slide.complete(e->device, e->timestamp);
@@ -569,6 +585,7 @@ public:
         return true;
     }
     bool pointerAxis(PointerAxisEvent *e) override {
+        corners.cancel();
         if (!unlocked()) return false;
         const bool continuation = slide.complete(e->device, e->timestamp);
         if (!wake() && !continuation && !scrollTail.isActive()) return false;
@@ -576,6 +593,7 @@ public:
         return true;
     }
     bool touchDown(TouchDownEvent *e) override {
+        corners.cancel();
         if (!wake() && touches.isEmpty()) return false;
         touches.insert(e->id);
         return true;

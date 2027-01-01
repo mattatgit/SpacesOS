@@ -36,9 +36,40 @@ CASES = {
 }
 
 
+def corner_motion(study):
+    v = study.v
+    assert study.command("pulse") == "pulse"
+    assert study.command("corners", "top-left") == "top-left"
+    v.click.position(30, 30)
+    time.sleep(0.3)
+    study.s.saver.parent.send(b"corner-warp")
+    v.wait(
+        lambda: query(
+            v, "return workspace.cursorPos.x === 1 && workspace.cursorPos.y === 1;"
+        ),
+        2,
+    )
+    time.sleep(0.45)
+    assert not study.children()
+    v.click.position(3, 3)
+    time.sleep(0.45)
+    assert not study.children()
+    v.click.position(30, 30)
+    time.sleep(0.15)
+    study.s.saver.parent.send(b"corner-motion")
+    v.wait(study.mapped, 5)
+    v.key("Escape")
+    v.wait(lambda: not study.children(), 3)
+    assert study.command("corners", "none") == "none"
+    print(
+        "PASS warp and in-corner jitter ignored, relative entry activated", flush=True
+    )
+
+
 def exercise(study):
     v = study.v
     assert Path.home().name.startswith("spaces-login-check-")
+    corner_motion(study)
     notes = sp.Popen(
         ["gjs", login.BASE / "session/kwin/notes.js", "--home"], env=study.s.env
     )
