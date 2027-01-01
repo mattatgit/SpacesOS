@@ -52,6 +52,65 @@ class Preferences(unittest.TestCase):
                 self.assertEqual(config["study"], name)
                 self.assertFalse(config["guest"])
 
+    def test_all_corner_combinations_round_trip_and_leave_artwork_alone(self):
+        self.assertEqual(saver.read_corners(), 0)
+        self.assertEqual(self.channel.configure(self.session, "home")["corners"], 0)
+        saver.change("drift")
+        self.channel.poll()
+        self.assertEqual(self.channel.child.recv(32), b"drift")
+        artwork = saver.preference().stat()
+        for mask in range(15, -1, -1):
+            names = [name for i, name in enumerate(saver.CORNERS) if mask & (1 << i)]
+            saver.change_corners(names[::-1] or ["none"])
+            self.channel.poll()
+            self.assertEqual(self.channel.child.recv(32), f"corners:{mask}".encode())
+            self.assertEqual(saver.read_corners(), mask)
+            self.assertEqual(saver.describe(mask), " ".join(names) or "none")
+            self.assertEqual(saver.corner_file().stat().st_mode & 0o777, 0o600)
+            config = self.channel.configure(self.session, "home")
+            self.assertEqual((config["study"], config["corners"]), ("drift", mask))
+        self.assertEqual(artwork.st_ino, saver.preference().stat().st_ino)
+
+    def test_corners_are_local_and_retained_while_off(self):
+        saver.change("pulse")
+        saver.change_corners(["top-right", "bottom-left"])
+        saver.change("off")
+        with self.assertRaises(ValueError):
+            saver.change_corners(["none"])
+        self.assertEqual(saver.read_corners(), 6)
+        with patch.dict(os.environ, XDG_CONFIG_HOME=str(self.root / "another-user")):
+            self.assertEqual(saver.read_corners(), 0)
+        saver.change("range")
+        self.assertEqual(saver.read_corners(), 6)
+
+    def test_unsupported_corner_input_defaults_off_and_cannot_be_forwarded(self):
+        saver.change("range")
+        self.channel.poll()
+        self.assertEqual(self.channel.child.recv(32), b"range")
+        for names in ([], ["top-left"] * 2, ["none", "top-left"], ["preview"]):
+            with self.assertRaises(ValueError):
+                saver.change_corners(names)
+        for bad in (
+            b"top-right invalid",
+            b"top-left top-left",
+            b"top-left" + b" " * 65,
+            b"\xff",
+        ):
+            saver.corner_file().write_bytes(bad)
+            self.assertEqual(saver.read_corners(), 0)
+        with patch.object(self.channel, "requests") as requests:
+            for packet in (
+                b"corners:",
+                b"corners:16",
+                b"corners:-1",
+                b"corners:1 preview",
+            ):
+                requests.recv.return_value = packet
+                self.channel.poll()
+        self.channel.child.setblocking(False)
+        with self.assertRaises(BlockingIOError):
+            self.channel.child.recv(32)
+
     def test_unsupported_values_are_off_and_never_become_commands(self):
         saver.change("pulse")
         with self.assertRaises(ValueError):
