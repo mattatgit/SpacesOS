@@ -1,6 +1,11 @@
 // Only compiled by tests/kwin-wake. Use the private parent pointer and
 // KWin's normal spies, filters, dispatch and focus. No keyboard input.
-if (binding.guest && value.startsWith("slide:") && unlocked() && playing) {
+if (binding.guest && value == "corner-warp" && unlocked() && !playing) {
+    input()->pointer()->warp({1, 1});
+    return;
+}
+if (binding.guest && unlocked() && ((playing && value.startsWith("slide:"))
+                                  || (!playing && value == "corner-motion"))) {
     QPointer<InputDevice> pointer;
     for (auto device : input()->devices()) {
         if (device->isPointer() && device->inherits("KWin::Wayland::WaylandInputDevice")) {
@@ -11,6 +16,12 @@ if (binding.guest && value.startsWith("slide:") && unlocked() && playing) {
     if (!pointer) return;
     const auto start = std::chrono::duration_cast<std::chrono::microseconds>(
         std::chrono::steady_clock::now().time_since_epoch());
+    if (value == "corner-motion") {
+        const QPointF delta(-24, -24);
+        pointer->pointerMotion(delta, delta, start, pointer);
+        pointer->pointerFrame(pointer);
+        return;
+    }
     for (const auto &part : value.sliced(6).split(',')) {
         const auto pair = part.split('/');
         if (pair.size() != 2) return;

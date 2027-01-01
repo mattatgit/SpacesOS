@@ -4,7 +4,23 @@ Open **Spaces → Settings → Screensaver**. Choose **Range**, **Pulse** or **D
 
 Range plays [Range II · Atmosphere 04](../../moyo/docs/ridgeline/atmosphere/). Existing `range` selections take effect on launch without migration. Each live run chooses a fresh seed. Reduce Motion and the protected Range still use seed 2971 at four seconds.
 
-Move the pointer, click, scroll or press a key to return to the previous app. The first F11 dismisses the artwork. A second, separate F11 takes a Home screenshot. At lock, the [protected password screen](LOCK.md) shows a still from the selected study. With Reduce Motion enabled the player also holds that frame.
+Move the pointer, click, scroll or press a key to return to the previous app. The first F11 dismisses the artwork. A second, separate F11 takes a Home screenshot. At lock, the [protected password screen](LOCK.md) takes over with its own Range II or Drift renderer, or a still for Pulse. With Reduce Motion enabled the player also holds that frame.
+
+## Hot Corners
+
+All four corners start disabled. With a study selected, move the pointer into an enabled corner and stay there for 300 ms to start the same playback as Preview. The target is the outermost 4 × 4 logical pixels. Leaving early, clicking, dragging or opening a menu cancels the visit. After dismissal, leave the corner and return to start again. Off suspends all corners and keeps the saved selection. The two-minute artwork, five-minute lock and one-minute locked display deadlines are unchanged.
+
+### Interface for the upcoming Settings control
+
+Use the existing [Screensaver helper](screensaver.py) from the same Home session as Preview. The current menu stays unchanged. Pass separate arguments and read one line of canonical names in display order. The four names are `top-left`, `top-right`, `bottom-left` and `bottom-right`.
+
+| Arguments | Result |
+| --- | --- |
+| `corners` | Read the saved set, including while Off. An empty set prints `none`. |
+| `corners top-left bottom-right` | Replace the set with these two corners and apply it to this login. |
+| `corners none` | Clear the set. |
+
+Disable editing while the study is Off. The helper rejects writes in that state. It saves the full set atomically in the user’s local `SpacesOS/screensaver-corners` configuration file, separate from the artwork choice. Missing or invalid data enables nothing. The supervisor sends only the four selection bits to the compositor, both on login and after edits. The corners use the original approved panel. They register no KDE screen edges and create no shell surfaces.
 
 ## Ownership and timing
 
@@ -33,7 +49,8 @@ set -eu
 umask 077
 login=$(nix build --no-link --print-out-paths .#kwin-login)
 checks=$(mktemp -d)
-for mode in saver saver-saved saver-activity saver-caret saver-frames saver-speed saver-power \
+for mode in saver-corners saver-corners-menu saver-corners-guards saver-corners-auto \
+            saver saver-saved saver-activity saver-caret saver-frames saver-speed saver-power \
             saver-output saver-geometry saver-home saver-refresh saver-sleep \
             saver-failure saver-lock saver-deadline saver-logout capture-refresh
 do
@@ -41,11 +58,13 @@ do
 done
 ```
 
+`saver-corners` exercises each corner, combinations, press and drag cancellation, wake and re-entry. A second disposable login inherits only the two preference files. `saver-corners-menu` checks the unchanged corner pixels, first-click Spaces menu and open menu exclusion. `saver-corners-guards` covers inhibition, preference changes during a dwell, lock and protected wake. Allow about six minutes for `saver-corners-auto` to follow Drift through normal idle, automatic lock, display sleep and wake.
+
 `saver-saved` starts with a saved Range preference and checks Preview, idle playback and Escape without reselecting the artwork. The guest alone can shorten idle for repeated input tests, hold the four-second reference frames or request a 94-second benchmark. The deadline check uses the production timers. To inspect the lock transition, set `SPACES_RECORD_UI=1` on the isolated `--saver-lock` check and use a fresh evidence directory.
 
 The headless sleep check simulates sleep notifications and repeats the unchanged output configuration four times behind the native lock. Check the guest trace for both plugins reporting the same panel and Home. The caret check parks over line one of a temporary Notes document with the caret on line two. Check for stationary, before-exit and after-exit presses. For each, the first edit must stay on line two and the next deliberate click must allow an edit on line one. The [F11 checks](SCREENSHOTS.md) interrupt an actual pending encode.
 
-The nested Wayland seat normally supplies absolute positions with zero delta. To check relative trackpad movement, use this separate test build. Its adapter feeds fixed gestures through the private KWin input device and confirms whether the child was still running when the press arrived. The adapter is excluded from the login build.
+The nested Wayland seat normally supplies absolute positions with zero delta. To check relative trackpad movement, use this separate test build. It first compares a KWin warp into a selected corner with relative motion across the same boundary. Its adapter then feeds fixed gestures through the private KWin input device and confirms whether the child was still running when the press arrived. The adapter is excluded from the login build.
 
 ```sh
 probe=$(nix build --impure --no-link --print-out-paths --expr 'import ./tests/kwin-wake { spaces = builtins.getFlake ("path:" + toString ./.); }')
