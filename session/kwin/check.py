@@ -218,7 +218,7 @@ def exercise(out, env, outer, click, path):
             until(lambda s: not s["mark"])
             press(644, 762)
             until(lambda s: s["tools"])
-            press(22, 797)
+            press(640, 797)
             until(lambda s: not s["tools"])
             time.sleep(0.32)
             layers = call()["state"]["layers"]
@@ -432,11 +432,19 @@ def exercise(out, env, outer, click, path):
         assert other["id"] != home["id"]
         type_in(other, 1)
         resting(True)
-        press(16, 798)
+        press(640, 798)
         resting(False)
         type_in(other, 2)
+        # Outside clicks belong to the wallpaper and can change app focus.
+        press(644, 762)
+        resting(True)
+        for x in (1, 479, 800, 1278):
+            press(x, 798)
+            assert call()["tools"]
+        press(640, 798)
+        resting(False)
         print(
-            "PASS held Tools, keyboard launch, existing window, second pointer launch, corner return and typing",
+            "PASS held Tools, keyboard launch, existing window, second pointer launch, bounded return and typing",
             flush=True,
         )
         call("reduced", value=True)
@@ -506,7 +514,7 @@ def exercise(out, env, outer, click, path):
             wait(lambda: counter.exists() and counter.read_text() == str(n), 3)
 
         type_one(1)
-        press(13, 797)
+        press(640, 797)
         until(lambda s: not s["tools"])
         press(644, 762)
         until(lambda s: s["tools"])
@@ -604,7 +612,7 @@ def exercise(out, env, outer, click, path):
             seen.add(new["id"])
             counter = runtime / f"characters-{new['pid']}"
             type_one(1)
-            press(1266, 797)
+            press(640, 797)
             until(lambda s: not s["tools"])
         print(
             "PASS repeated Tools entry, Apps focus, Right, dispatch, new editor and typing",
@@ -628,6 +636,8 @@ def exercise(out, env, outer, click, path):
     press(538, 760)
     until(lambda s: s["sub"])
     press(1275, 798)
+    assert call()["sub"]
+    press(640, 798)
     until(lambda s: not s["sub"])
     print("PASS bar and sub-dock return", flush=True)
     call("launch", app=NOTES)
@@ -787,6 +797,14 @@ def exercise(out, env, outer, click, path):
     colour = active("colour")
     place(colour, 160, 395)
     capture("dock")
+    press(644, 752)
+    until(lambda s: s["tools"] and not s["moving"])
+    press(300, 798)
+    wait(lambda: (runtime / "gap-click").exists())
+    assert call()["tools"]
+    press(640, 798)
+    until(lambda s: not s["tools"] and not s["moving"])
+    print("PASS app received bottom-edge click beyond Tools", flush=True)
     compose()
     time.sleep(1)
     capture("growing")
@@ -796,9 +814,12 @@ def exercise(out, env, outer, click, path):
         call("effect", strength=level, saturation=saturation)
         time.sleep(0.32)
         capture(f"effect-{level}-{saturation}")
-    press(502, 704)
-    wait(lambda: (runtime / "gap-click").exists())
-    assert call()["open"]
+    # The conversation owns outside clicks until dismissed.
+    thread = call()["thread"]
+    press(300, 798)
+    until(lambda s: not s["open"])
+    call("resume")
+    until(lambda s: s["open"] and s["thread"] == thread)
     place(colour, 640, 395)
     capture("right")
     call("height", value=64)

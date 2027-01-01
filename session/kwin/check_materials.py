@@ -188,7 +188,7 @@ def tune(env, call, until, active, place, press, capture, move):
     press(512, 752)
     until(lambda s: s["sub"])
     capture("subdock")
-    press(1250, 799)
+    press(640, 799)
     until(lambda s: not s["sub"])
     call("choose", role="panel.chat")
     for mode in ("light", "dark"):

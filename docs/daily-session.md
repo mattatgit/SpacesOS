@@ -20,7 +20,7 @@ Click empty wallpaper to clear app focus and restore the Space menus. Secondary 
 
 Open **Home → Tools → Inkpad**. The white Spaces menu mark stands in for Inkpad until it has its own artwork. App launchers and running marks stay in Tools, leaving the main dock unchanged. Centaur deployments with a release label use their generated launcher. Spaces adds a titlebar to their Inkpad document windows for Fold, Fullscreen and Close. If the tool is missing, check that Inkpad is installed in that profile. Nested test homes have separate per-user installations.
 
-Click People for the Sidebar or Settings for the settings menu. In Tools or Spaces, click anywhere below the icons, including the gap at either corner of the screen, to return to the main dock. The boundary stays fixed while the icons lift. Drag either divider to resize.
+Click People for the Sidebar or Settings for the settings menu. In Tools or Spaces, click below the icons within the visible dock width to return to the main dock. The strip reaches the bottom of the screen and follows the dock as it resizes. Clicks beyond either end go through to the app or desktop. Drag either divider to resize.
 
 Tools appends identified running Home apps after your saved pins. Click a temporary entry to bring its window forward or drag it into the saved order to pin it. Unpinning a running app leaves it in this temporary section until the last window closes. The local Arlo Tools list describes saved pins.
 

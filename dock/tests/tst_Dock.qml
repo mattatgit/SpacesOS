@@ -277,7 +277,9 @@ Item {
             tryVerify(() => view.glassTarget.width < initial - 2 && view.changing);
             compare(view.glassTarget.y + view.glassTarget.height, bottom);
             const width = view.glassTarget.width;
-            mouseClick(view, 20, view.height - 2);
+            compare(view.returnTarget.x, view.glassTarget.x);
+            compare(view.returnTarget.width, width);
+            mouseClick(view, view.width / 2, view.height - 2);
             verify(!state.toolsOpen);
             verify(Math.abs(width - view.glassTarget.width) < 1);
             tryCompare(view, "changing", false);
@@ -331,30 +333,69 @@ Item {
                 state.activate(sub);
                 const top = view.height - view.edgeInset - profile.height + Math.ceil(profile.height * 52 / 64);
                 const band = view.returnTarget;
-                compare(band.width, view.width);
+                const glass = view.glassTarget;
+                compare(band.x, glass.x);
+                compare(band.width, glass.width);
                 compare(band.y, top);
                 const icon = sub === "tools" ? findChild(view.currentDock, "launch-sample")
                                              : findChild(view.currentDock, "space-ithos");
                 const center = icon.mapToItem(view, icon.width / 2, 0).x;
                 launches.clear();
                 selections.clear();
-                for (const [x, y] of [[0,top], [center,top], [center,top + 4], [view.width/2,top+2],
-                                      [view.width-1,top], [1,view.height-1], [center,view.height-1],
-                                      [view.width-1,view.height-1]]) {
-                    if (!state.subDockOpen) state.activate(sub);
-                    mouseMove(view, x, y);
-                    compare(band.y, top);
-                    mouseClick(view, x, y);
-                    verify(!state.subDockOpen);
-                    compare(view.returnHeight, 0);
-                    compare(launches.count, 0);
-                    compare(selections.count, 0);
+                const left = Math.ceil(glass.x);
+                const right = Math.ceil(glass.x + glass.width);
+                for (const y of [top, view.height - 1]) {
+                    for (const x of [0, left - 1, right, view.width - 1, left, center, view.width / 2, right - 1]) {
+                        mouseMove(view, 8, 8);
+                        if (!state.subDockOpen) state.activate(sub);
+                        const inside = x >= left && x < right;
+                        mouseMove(view, x, y);
+                        compare(view.currentDock.returnHovered, inside, sub + " hover at " + x + "," + y);
+                        compare(band.y, top);
+                        mouseClick(view, x, y);
+                        compare(state.subDockOpen, !inside, sub + " click at " + x + "," + y);
+                        if (inside) compare(view.returnHeight, 0);
+                        compare(launches.count, 0);
+                        compare(selections.count, 0);
+                    }
                 }
                 state.activate(sub);
                 mouseClick(view, center, top - 1);
                 compare(sub === "tools" ? launches.count : selections.count, 1);
                 mouseClick(band);
             }
+        }
+
+        function test_returnFollowsResizingTools() {
+            const apps = Array.from({length: 8}, (_, i) =>
+                ({id: String(i), name: String(i), icon: Qt.resolvedUrl("../assets/tools.png")}));
+            state.continuousDock = true;
+            state.applications = apps.slice(0, 2);
+            state.activate("tools");
+            tryCompare(view, "changing", false);
+            const glass = view.glassTarget;
+            const band = view.returnTarget;
+            const small = glass.width;
+            const x = Math.floor(glass.x) - 12;
+            const y = view.height - 1;
+            for (const count of [8, 2]) {
+                const large = count === 8;
+                state.applications = apps.slice(0, count);
+                const wide = Profiles.rowWidth(view.profile, 8);
+                tryVerify(() => glass.width > small && glass.width < wide);
+                compare(band.x, glass.x);
+                compare(band.width, glass.width);
+                tryCompare(glass, "width", large ? wide : small);
+                mouseMove(view, x, y);
+                compare(view.currentDock.returnHovered, large);
+                compare(band.x, glass.x);
+                compare(band.width, glass.width);
+            }
+            mouseClick(view, x, y);
+            verify(state.toolsOpen);
+            keyClick(Qt.Key_Escape);
+            verify(!state.toolsOpen);
+            tryCompare(view, "changing", false);
         }
 
         function test_appsOnlyInTools_data() { return test_profiles_data(); }

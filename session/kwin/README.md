@@ -18,7 +18,7 @@ From the repository root in a Wayland session, run `scripts/spaces-kwin`. This b
 
 Each launch creates a temporary home, XDG directories, D-Bus session without service activation and an inner Wayland socket. Only the simulated Arlo package is accepted. Home → Tools or the Spaces mark opens disposable Notes and Colour study. The shared Space can open its own Notes from the mark. Use the Spaces picker or Recents to switch. Click bare wallpaper to recover the Space menus. No real messaging, host file manager, host account or model is needed. Treat the whole nested desktop as synthetic content. This is desktop routing, **not a process sandbox or a secure capture boundary**.
 
-Use `scripts/spaces-kwin --check-dock PRIVATE_DIRECTORY` to check the keyboard and pointer launch paths, a running document, focus, return and reduced motion. [Surface recovery](RECOVERY.md) is reviewed separately. The shared glass, mask and blur follow the same width between Main, Tools and Spaces. The row hit areas remain fixed. Labwc keeps its existing navigation.
+Use `scripts/spaces-kwin --check-dock PRIVATE_DIRECTORY` to check the keyboard and pointer launch paths, a running document, focus, return and reduced motion. [Surface recovery](RECOVERY.md) is reviewed separately. The shared glass, mask and blur follow the same width between Main, Tools and Spaces. Only the strip beneath the visible dock returns to Main. It reaches the screen edge and follows live width changes in both KWin and labwc.
 
 ## Walkthrough
 
@@ -45,7 +45,7 @@ scripts/spaces-kwin --measure-opaque "$(mktemp -d)"
 QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software scripts/dock test
 ```
 
-The check needs a usable GLES render node. It creates its own 1920 × 1200 headless Wayland parent, drives the outer window at 150% (1280 × 800 logical) and writes local evidence images only there. Use a fresh private output directory. No host screen input or capture. The UI check exercises the mark twice including the output edge, Spaces and the bottom corner, Notes title drag, Fold and in-place restore, true fullscreen and pointer return, separate minimisation and activation, wallpaper focus, matching Edit menus, rejected reassignment, delayed launch, relaunch, an out-of-band KWin desktop change during a reply, adapter restart, resize, cancellation and dismissal. Check the captures locally for shape, type and trails. Do not publish them.
+The check needs a usable GLES render node. It creates its own 1920 × 1200 headless Wayland parent, drives the outer window at 150% (1280 × 800 logical) and writes local evidence images only there. Use a fresh private output directory. No host screen input or capture. The UI check exercises the mark twice including the output edge, Spaces return inside the dock and click-through at the bottom corner, Notes title drag, Fold and in-place restore, true fullscreen and pointer return, separate minimisation and activation, wallpaper focus, matching Edit menus, rejected reassignment, delayed launch, relaunch, an out-of-band KWin desktop change during a reply, adapter restart, resize, cancellation and dismissal. Check the captures locally for shape, type and trails. Do not publish them.
 
 | State | Authority and behaviour |
 | --- | --- |

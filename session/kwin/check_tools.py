@@ -87,6 +87,11 @@ class Study:
             }
             function mainRow(): void { desktop.toolsOpen = false; }
             function toolsRow(): void { desktop.toolsOpen = true; desktop.yieldTools(); }
+            function stepToTools(): void { dock.focusMain(); dock.step(-1); dock.step(1); }
+            function spacesRow(): void { desktop.activate("spaces"); }
+            function watchWallpaper(): void {
+                wallpaperMouse.clicked.connect(() => desktop.wallClicks++);
+            }
             function reverseRow(): void {
                 function reverse() {
                     if (dock.toolsMix < 0.45) return;
@@ -195,6 +200,10 @@ class Study:
                 const a = desktop.arlo;
                 return JSON.stringify({pins:desktop.catalogue.pins.map(p=>p.id), online:a.online,
                     revision:a.pinRevision, error:a.error, manager:desktop.managerMode,
+                    spaces:desktop.spacesOpen, left:dock.glassTarget.x,
+                    changing:dock.changing || (desktop.toolsOpen && !!dock.currentDock.movingRow),
+                    stepping:dock.stepping,
+                    lift:dock.currentDock.returnHovered ?? false, wallClicks:desktop.wallClicks,
                     positions, marks, tools:desktop.toolsOpen, mix:dock.toolsMix, width:dock.glassTarget.width,
                     height:dock.glassTarget.height, full:desktop.binFull, live:desktop.library.live,
                     windows:desktop.loginWindowIds, failed:desktop.launchError, editing:dock.editingTools,
@@ -210,7 +219,7 @@ class Study:
             )
             .replace(
                 "DesktopState { id: desktop; independent: true }",
-                'DesktopState { id: desktop; independent: true; portrait: ""; property var traceSample; property var traceEnd }',
+                'DesktopState { id: desktop; independent: true; portrait: ""; property var traceSample; property var traceEnd; property int wallClicks: 0 }',
             )
         )
 
@@ -260,7 +269,9 @@ class Study:
         row = self.check(lambda s: s["mix"] == 1 and s["pins"] == SAMPLE)
         assert row["live"]
         print("PASS disposable sample and live glass", flush=True)
-        if os.environ["SPACES_UI_TEST"] == "--tools-layout":
+        if os.environ["SPACES_UI_TEST"] == "--tools-return":
+            self.return_strip()
+        elif os.environ["SPACES_UI_TEST"] == "--tools-layout":
             self.layout()
         elif os.environ["SPACES_UI_TEST"] == "--tools-motion":
             self.motion()
@@ -268,6 +279,119 @@ class Study:
             self.editing()
         else:
             self.launches()
+
+    def return_strip(self):
+        from check_saver import Study as Saver
+        from check_windows import query
+
+        v = self.v
+        self.call("watchWallpaper")
+
+        def open_row(name):
+            self.call(name + "Row")
+            return self.check(lambda s: s[name] and not s["changing"])
+
+        def probe(name, x, inside):
+            # Observe both ends of the actual Wayland delivery. Simply staying
+            # open would also pass if the shell silently swallowed the click.
+            before = v.state()["wallClicks"]
+
+            # The headless parent can re-enter at its previous position. Verify
+            # KWin reached the bottom pixel before testing hover or clicking once.
+            for _ in range(3):
+                v.click.position(round(x * 1.5), 1193)
+                time.sleep(0.12)
+                v.click.position(round(x * 1.5), 1199)
+                time.sleep(0.12)
+                pos = query(v, "return [workspace.cursorPos.x, workspace.cursorPos.y];")
+                if pos == [x, 799]:
+                    break
+            assert pos == [x, 799], (name, x, pos)
+            assert v.state()["lift"] == inside, (name, x, "hover")
+            v.click.state(True)
+            time.sleep(0.05)
+            v.click.state(False)
+            self.check(
+                lambda s: (
+                    s[name] != inside
+                    and not s["changing"]
+                    and s["wallClicks"] == before + int(not inside)
+                )
+            )
+            v.click.position(900, 500)
+            time.sleep(0.08)
+
+        for name in ("tools", "spaces"):
+            row = open_row(name)
+            left = row["left"]
+            right = left + row["width"]
+            for x in (0, left - 1, right + 1, 1279):
+                probe(name, x, False)
+            for x in (left + 1, 640, right - 1):
+                open_row(name)
+                probe(name, x, True)
+            print(
+                "PASS", name, left, right, "ends, centre and both corners", flush=True
+            )
+
+        tools = open_row("tools")
+        edge = tools["left"] - 10
+        probe("tools", edge, False)
+        self.edit(EXTRA)
+        self.check(lambda s: not s["changing"] and s["left"] < edge)
+        probe("tools", edge, True)
+        open_row("tools")
+        self.edit(EXTRA, True)
+        self.check(lambda s: s["width"] == tools["width"])
+        probe("tools", edge, False)
+        shared = tools["left"] + 10
+        probe("tools", shared, True)
+        assert open_row("spaces")["left"] > shared
+        probe("spaces", shared, False)
+        probe("spaces", 640, True)
+        print(
+            "PASS live pin addition/removal and same point on shorter row", flush=True
+        )
+
+        # Test Escape while the dock owns focus. An outside click deliberately
+        # hands keyboard focus to the application or wallpaper underneath.
+        v.press(538, 760)
+        self.check(lambda s: s["spaces"] and not s["changing"])
+        v.key("Escape")
+        self.check(lambda s: not s["spaces"] and not s["changing"])
+        self.call("stepToTools")
+        self.check(lambda s: s["tools"] and s["stepping"] and not s["changing"])
+        v.key("Escape")
+        self.check(lambda s: not s["tools"] and not s["stepping"] and not s["changing"])
+        print(
+            "PASS Spaces icon and Escape in Spaces and keyboard traversal", flush=True
+        )
+
+        self.call("stepToTools")
+        self.check(lambda s: s["tools"] and s["stepping"] and not s["changing"])
+        probe("tools", 1, False)
+        probe("tools", 640, True)
+        print("PASS keyboard traversal also leaves corner clicks to Home", flush=True)
+
+        saver = Saver(v)
+        assert saver.command("pulse") == "pulse"
+        assert (
+            saver.command("corners", "bottom-left", "bottom-right")
+            == "bottom-left bottom-right"
+        )
+        for name, x in (("tools", 1), ("spaces", 1919)):
+            open_row(name)
+            v.click.position(x, 1170)
+            time.sleep(0.12)
+            v.click.position(x, 1199)
+            v.wait(saver.mapped, 6)
+            v.key("Escape")
+            v.wait(lambda: not saver.children(), 3)
+            time.sleep(0.4)
+            state = v.state()
+            assert state[name] and not state["lift"] and not saver.children()
+            probe(name, 640, True)
+        print("PASS both Hot Corners, wake retained the open row", flush=True)
 
     def drag(self, source, target, cancel=False):
         v = self.v
