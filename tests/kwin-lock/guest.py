@@ -140,24 +140,47 @@ def automatic_edits(s):
         start = time.monotonic()
         assert study.command(choice) == choice
         seen = False
+        seed = 32 if choice == "drift" else None
         while not guard.locked(s.bus):
             assert time.monotonic() - start < 320
             if study.children() and not seen:
-                assert choice == "drift"
+                assert choice in ("drift", "range")
                 seen = bool(study.mapped())
+                if seen and choice == "range":
+                    pid = study.children()[0]
+                    args = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
+                    seed = int(args[args.index(b"--seed") + 1])
             time.sleep(0.25)
         elapsed = round(time.monotonic() - start)
-        assert 275 <= elapsed <= 320 and seen == (choice == "drift")
+        assert 275 <= elapsed <= 320 and seen == (choice != "off")
         wait(lambda: greeter(s.kwin.pid) and not study.children(), 12)
         print("AUTO", choice, "lock", elapsed, "artwork", seen, flush=True)
+        if choice in ("range", "drift"):
+            from check_landscape import find_worker
+
+            worker = wait(lambda: find_worker(s.kwin.pid), 10)
+            scene = (s.root / "compositor/spaces-scene").read_text().split()
+            assert scene[0] == choice and int(scene[1]) == seed and int(scene[2]) > 0
+            print("AUTO matching scene and protected worker", flush=True)
         mark(choice + "-prompt")
         # Observe once at unlock. Input is driven independently by the
         # QEMU display marker, without waiting for this query or for focus.
         wait(lambda: not guard.locked(s.bus), 45)
         current = query(v, "return workspace.activeWindow?.internalId ?? null;")
+        if choice in ("range", "drift"):
+            wait(lambda: not Path(f"/proc/{worker}").exists(), 4)
         print("AUTO", choice, "original window", current == original, flush=True)
         wait(lambda: Path(f"{mode}.{choice}-typed").exists(), 15)
         assert current == original and editor.poll() is None
+        if choice in ("range", "drift") and mode.endswith(choice):
+            # No new preview or selection between automatic unlock and relock.
+            guard.lock(s.bus, s.kwin.pid)
+            wait(lambda: guard.locked(s.bus) and find_worker(s.kwin.pid), 12)
+            scene = (s.root / "compositor/spaces-scene").read_text().split()
+            assert scene == [choice, "32" if choice == "drift" else "2971", "0"], "stale manual scene"
+            print("AUTO manual relock restored default seed and clock", flush=True)
+            mark("relocked")
+            wait(lambda: not guard.locked(s.bus), 45)
     assert s.health() == s.env["SPACES_KWIN_HOME"]
 
 
@@ -194,6 +217,16 @@ def exercise(s):
     editor = s.start(["gjs", editor_script, mode])
     mark("ready")
     manual = Path("/etc/spaces-manual-test").exists()
+    live = mode.startswith("primary-live-")
+    if live:
+        from check_saver import Study
+        from check_landscape import find_worker
+
+        name = mode.removeprefix("primary-live-")
+        study = Study(SimpleNamespace(s=s, wait=wait))
+        assert study.command(name) == name
+        config = s.root / "compositor/spaces-study.ini"
+        wait(lambda: config.exists() and f"study={name}" in config.read_text(), 5)
     if manual:
         wait(lambda: Path(f"{mode}.request").exists(), 22)
         if mode == "primary-reduced-retry":
@@ -215,12 +248,16 @@ def exercise(s):
         wait(remapped, 15)
     pid = wait(lambda: greeter(s.kwin.pid), 12)
     assert guard.locked(s.bus)
+    if live:
+        worker = wait(lambda: find_worker(s.kwin.pid), 10)
     mark("prompt")
     if not mode.endswith("-first"):
         wait(lambda: Path(f"{mode}.wrong").exists(), 40)
         assert guard.locked(s.bus) and greeter(s.kwin.pid) == pid
         assert rescue.request("--repair") == "blocked"
         assert not Path(f"{mode}.unexpected").exists()
+        if live:
+            assert find_worker(s.kwin.pid) == worker
         mark("checked")
     if mode == "reproduce":
         wait(lambda: Path(f"{mode}.stop").exists(), 30)
@@ -228,6 +265,8 @@ def exercise(s):
     else:
         wait(lambda: not guard.locked(s.bus), 36)
         wait(lambda: not greeter(s.kwin.pid), 5)
+        if live:
+            wait(lambda: not Path(f"/proc/{worker}").exists(), 5)
         mark("unlocked")
         wait(lambda: Path(f"{mode}.edited").exists(), 18)
         assert s.shell_call("status") == "ready"

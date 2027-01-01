@@ -38,12 +38,18 @@ SAVERS = (
     "--lock-wake-dark-key",
     "--lock-intent",
     "--lock-range",
+    "--lock-range-sleep",
+    "--lock-drift-sleep",
     "--lock-drift",
     "--lock-pulse",
     "--lock-off",
     "--lock-reduced",
     "--lock-missing",
     "--saver-deadline",
+    "--lock-range-auto",
+    "--lock-range-fade",
+    "--lock-drift-auto",
+    "--lock-drift-fade",
     "--saver-failure",
     "--saver-sleep",
     "--saver-activity",
@@ -585,7 +591,7 @@ def check(downloads=False, ui=None, mode="--ui", clock_state=None):
                 check=True,
                 env=env,
                 timeout=390
-                if mode in ("--saver-speed", "--saver-deadline")
+                if mode in ("--saver-speed", "--saver-deadline") or mode.endswith("-auto")
                 else 170
                 if ui
                 else 55,
