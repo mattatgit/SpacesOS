@@ -131,7 +131,8 @@ Item {
             }
             readonly property bool blocked: unavailable.length > 0
             label: blocked ? unavailable : modelData.label
-            notice: blocked && feedback.running ? label : ""
+            notice: isBin && dock.dockState.overviewDrag && !dock.dockState.subDockOpen
+                ? qsTr("Remove from Overview") : blocked && feedback.running ? label : ""
             Timer { id: feedback; interval: 2500 }
             description: isBin ? (dock.dockState.binFull ? "Full" : "Empty") : ""
             tooltipFont: dock.tooltipFont

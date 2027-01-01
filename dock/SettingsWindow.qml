@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Window
 import QtQuick.Controls.Basic
 import Quickshell
+import "MotionAssets.js" as MotionAssets
 import "SettingsIndex.js" as Index
 
 Window {
@@ -27,7 +28,35 @@ Window {
     readonly property bool full: visibility === Window.FullScreen
     property bool compact: false
     property bool all: false
-    readonly property string term: search.text.trim()
+    property string term: ""
+    property var priorRows: []
+    property real priorScroll: 0
+    readonly property real scrollOffset: page.contentY
+    property string confirmation: ""
+    function searchFor(value) {
+        const next = value.trim();
+        if (next === term) return;
+        restoreScroll.stop();
+        if (!term) {
+            priorRows = expanded.slice();
+            priorScroll = page.contentY;
+        }
+        term = next;
+        if (term) {
+            expanded = /hot ?corner|sleep|(?:screen|display) off/i.test(term) ? ["saver"] : [];
+            page.contentY = Math.min(120, priorScroll);
+        } else {
+            expanded = priorRows;
+            // The restored delegates must have their final heights first.
+            restoreScroll.restart();
+        }
+    }
+    Timer {
+        id: restoreScroll
+        interval: 1
+        onTriggered: page.contentY = Math.min(win.priorScroll, Math.max(0,page.contentHeight-page.height))
+    }
+    Timer { id: briefly; interval: 1800; onTriggered: win.confirmation = "" }
     readonly property bool listing: all && !term
     readonly property bool overview: !all && !term
     property var layout: Index.initial
@@ -64,11 +93,9 @@ Window {
             appearance = desktop.preferences.value("settings/appearance", "Auto");
             const saved = saver.current !== "off" ? saver.current : desktop.preferences.value("settings/art", "range");
             previousArt = saver.choices.indexOf(saved) > 0 ? saved : "range";
-            all = false;
-            search.clear();
-            expanded = [];
-            page.contentY = 0;
-            saver.request("read");
+            selectTab(false);
+            confirmation = "";
+            saver.checkTiming();
         }
         if (!visible || visibility === Window.Minimized) showNormal();
         raise();
@@ -81,13 +108,21 @@ Window {
     }
     function place(key, add) {
         if (!available || !visible) return;
-        layout = Index.place(layout, key, add);
-        save("overview", JSON.stringify(layout));
-        if (add) selectTab(false);
+        if (!Index.ids.includes(key)) return;
+        const present = layout.some(col => col.includes(key));
+        if (!add && !present) return;
+        if (!present || !add) {
+            layout = Index.place(layout, key, add);
+            save("overview", JSON.stringify(layout));
+        }
+        confirmation = !add ? qsTr("Removed from Overview")
+            : present ? qsTr("Already in Overview") : qsTr("Added to Overview");
+        briefly.restart();
     }
     function selectTab(next) {
         all = next;
         search.clear();
+        restoreScroll.stop();
         expanded = [];
         page.contentY = 0;
         root.forceActiveFocus();
@@ -165,7 +200,9 @@ Window {
                 AbstractButton {
                     id: action
                     required property string modelData
-                    width: 22; height: 24
+                    width: modelData === "expand" ? 20 : 22; height: 24
+                    leftPadding: modelData === "fold" ? 2 : 0
+                    rightPadding: modelData === "close" ? 2 : 0
                     Accessible.name: modelData === "fold" ? "Minimise" : modelData === "close" ? "Close" : win.full ? "Restore" : "Fullscreen"
                     onClicked: {
                         if (modelData === "fold") win.showMinimized();
@@ -174,10 +211,18 @@ Window {
                         else win.showFullScreen();
                     }
                     background: Rectangle { radius: 8; color: action.hovered || action.visualFocus ? win.hover : "transparent" }
-                    contentItem: Image {
-                        source: "file://" + Quickshell.shellPath("../session/window-controls/" + (win.dark ? "dark-" : "light-") + action.modelData + ".svg")
-                        fillMode: Image.Pad
-                        sourceSize: Qt.size(12,12)
+                    contentItem: Item {
+                        // Fold includes its complete 20 x 24 hit area in the SVG.
+                        Image {
+                            anchors.centerIn: parent
+                            anchors.alignWhenCentered: false
+                            width: action.modelData === "fold" ? 20 : action.modelData === "expand" ? 11 : 10
+                            height: action.modelData === "fold" ? 24 : width
+                            source: "file://" + Quickshell.shellPath("../session/window-controls/" + (win.dark ? "dark-" : "light-") + action.modelData + ".svg")
+                            sourceSize: Qt.size(width*2, height*2)
+                            fillMode: Image.PreserveAspectFit
+                            smooth: true
+                        }
                     }
                 }
             }
@@ -210,7 +255,7 @@ Window {
             clip: true
             interactive: !win.dragKey
             ScrollBar.vertical: ScrollBar { width: 8 }
-            Image { x: 16; y: 8; width: 80; height: 80; source: "assets/settings.png"; mipmap: true }
+            Image { x: 16; y: 8; width: 80; height: 80; source: MotionAssets.settings.fallback; mipmap: true }
             LabelText { x: 120; y: 24; height: 24; text: win.title; font.weight: 600; font.variableAxes: ({"wght":600}); font.pixelSize: 18 }
             LabelText { x: 120; y: 50; height: 20; text: qsTr("Adjust all your Spaces OS settings here."); font.pixelSize: 13; color: win.mid }
             Grid {
@@ -324,10 +369,7 @@ Window {
                     Accessible.name: placeholderText
                     placeholderTextColor: win.soft; color: win.ink
                     background: Item {}
-                    onTextChanged: {
-                        win.expanded = /hot ?corner|sleep|screen off/i.test(text) ? ["saver"] : [];
-                        page.contentY = Math.min(120,page.contentY);
-                    }
+                    onTextChanged: win.searchFor(text)
                 }
                 AbstractButton {
                     x: parent.width-40; width: 36; height: 48; visible: !!search.text
@@ -335,6 +377,19 @@ Window {
                     contentItem: LabelText { text: "×"; font.pixelSize: 22; horizontalAlignment: Text.AlignHCenter }
                     onClicked: { search.clear(); search.forceActiveFocus(); }
                 }
+            }
+        }
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 8; height: 32; radius: 16; width: feedback.implicitWidth + 32
+            visible: !!win.confirmation
+            color: win.ink
+            LabelText {
+                id: feedback
+                anchors.centerIn: parent
+                text: win.confirmation; color: win.sheet; font.pixelSize: 13
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
             }
         }
     }

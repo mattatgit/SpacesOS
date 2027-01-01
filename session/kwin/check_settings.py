@@ -1,6 +1,9 @@
 """Real pointer paths in the disposable KWin Home, never the user's profile."""
 
 import time
+from unittest.mock import Mock
+
+import screensaver
 
 from check_downloads import instrument
 from check_windows import query
@@ -9,6 +12,24 @@ from check_windows import query
 class Study:
     def __init__(self, view):
         self.v = view
+        # Drop only the first requested shortening, between the supervisor
+        # and the compositor. KWin must keep reporting the original deadline.
+        original = screensaver.Channel.start
+
+        def with_loss(channel, session, home):
+            original(channel, session, home)
+            real = channel.parent
+
+            def send(packet):
+                if packet == b"times:2 3 2":
+                    channel.parent = real
+                    raise BlockingIOError()
+                return real.send(packet)
+
+            channel.parent = Mock(wraps=real)
+            channel.parent.send.side_effect = send
+
+        screensaver.Channel.start = with_loss
         instrument("""
             function anonymise(): void {
                 desktop.portrait = "";
@@ -29,9 +50,9 @@ class Study:
                         const q = item.mapToItem(dock,item.width/2,item.height/2);
                         p[name] = [q.x,800-dock.height+q.y];
                     }
-                    if (name === "studyPreview") {
+                    if (name === "studyPreview" || name === "retryTiming" || name.startsWith("artwork-")) {
                         const q = item.mapToItem(null,item.width/2,item.height/2);
-                        p.preview = [q.x,q.y,item.enabled];
+                        if (!p[name]) p[name] = [q.x,q.y,item.enabled];
                     }
                     if (item instanceof SettingsSection) {
                         const q = item.mapToItem(null,75,24);
@@ -44,7 +65,8 @@ class Study:
                 return JSON.stringify({p, tile:clockPlacement.added, format:desktop.arlo.clockFormat,
                     bin:desktop.binFull, shown:w.visible, width:w.width,height:w.height, all:w.all, layout:w.layout,
                     dark:w.dark, expanded:w.expanded, matches:w.results.matches, query:w.term,
-                    art:w.saver.current, corners:w.saver.corners, minutes:w.saver.minutes, drag:w.dragKey});
+                    message:w.confirmation, offset:w.scrollOffset, active:w.saver.activeMinutes,
+                    confirmed:w.saver.confirmed, art:w.saver.current, corners:w.saver.corners, minutes:w.saver.minutes, drag:w.dragKey});
             }
         """)
 
@@ -72,6 +94,8 @@ class Study:
         move((source[0] + target[0]) / 2, (source[1] + target[1]) / 2)
         move(*target)
         move(target[0] + 2, target[1])
+        if target[1] > 700:
+            v.capture("remove-target")
         v.click.state(False)
         time.sleep(0.55)
 
@@ -90,7 +114,28 @@ class Study:
         s = v.state()
         assert s["all"] and s["height"] == 616 and s["p"]["saver"][2] == 48, s
         x, y, *_ = self.frame()
-        self.drag((x + 91, y + 368), (x + 100, y + 208))
+        # Show an expanding section before placing it from the unchanged list.
+        v.press(x + 104, y + 368)
+        time.sleep(0.6)
+        expanded = v.state()
+        assert expanded["expanded"] == ["access"] and expanded["height"] > 616
+        x, y, *_ = self.frame()
+        v.capture("access")
+        for label, image in (
+            ("Added to Overview", "added"),
+            ("Already in Overview", "duplicate"),
+        ):
+            self.drag((x + 91, y + 368), (x + 100, y + 208))
+            here = v.state()
+            assert (
+                here["message"] == label
+                and here["all"]
+                and here["expanded"] == ["access"]
+            ), here
+            assert here["layout"][0].count("access") == 1
+            v.capture(image)
+        v.press(x + 94, y + 205)
+        time.sleep(0.55)
         s = v.state()
 
         assert "access" in s["layout"][0], s
@@ -98,11 +143,15 @@ class Study:
         self.drag((x + 91, y + 272), s["p"]["bin"])
         s = v.state()
 
-        assert "user" not in s["layout"][0], s
+        assert (
+            "user" not in s["layout"][0] and s["message"] == "Removed from Overview"
+        ), s
+        v.capture("removed")
         x, y, *_ = self.frame()
         v.press(x + 443, y + 311)
         time.sleep(0.4)
         assert not v.state()["dark"]
+        time.sleep(1.1)
         v.capture("light")
         v.press(x + 478, y + 207)
         for ch in "sleep":
@@ -142,7 +191,32 @@ class Study:
             and "RequirePassword=true" in cfg
         ), cfg
         v.capture("chosen")
-        px, py, enabled = v.state()["p"]["preview"]
+        v.press(x + 290, y + 382)
+        time.sleep(0.3)
+        v.key("Home")
+        v.key("Return")
+        time.sleep(0.65)
+        lost = v.state()
+        assert (
+            lost["minutes"] == [2, 3, 2]
+            and lost["active"] == [2, 10, 2]
+            and not lost["confirmed"]
+        ), lost
+        assert "Timeout=10" in (v.s.root / "compositor/kscreenlockerrc").read_text()
+        v.capture("unconfirmed")
+        rx, ry, enabled = lost["p"]["retryTiming"]
+        assert 200 < ry < lost["height"], lost
+        assert enabled
+        v.press(x + rx, y + ry)
+        v.wait(lambda: v.state()["active"] == [2, 3, 2], 4)
+        assert v.state()["confirmed"]
+        assert "Timeout=3" in (v.s.root / "compositor/kscreenlockerrc").read_text()
+        v.capture("retried")
+        print(
+            "PASS dropped shortening still reports active 10, Retry confirms 3",
+            flush=True,
+        )
+        px, py, enabled = v.state()["p"]["studyPreview"]
         assert enabled
         v.press(x + px, y + py)
         v.wait(lambda: query(v, "return clients.some(w=>w.active && w.fullScreen);"), 5)
@@ -157,7 +231,7 @@ class Study:
         v.press(*s["p"]["settings"])
         time.sleep(0.5)
         assert v.state()["layout"] == s["layout"]
-        assert v.state()["corners"] == 1 and v.state()["minutes"] == [2, 10, 2]
+        assert v.state()["corners"] == 1 and v.state()["minutes"] == [2, 3, 2]
         x, y, *_ = self.frame()
         v.press(x + 272, y + 207)
         time.sleep(0.45)
@@ -174,6 +248,33 @@ class Study:
         v.wait(lambda: v.state()["art"] == "off", 3)
         assert v.state()["expanded"] == ["saver"] and v.state()["corners"] == 1
         v.capture("expanded")
+        off = v.state()
+        for art in ("pulse", "range", "drift"):
+            ax, ay, enabled = off["p"]["artwork-" + art]
+            assert not enabled
+            v.press(x + ax, y + ay)
+        assert v.state()["art"] == "off" and v.state()["minutes"] == [2, 3, 2]
+        assert off["offset"] > 0
+        v.key("Ctrl+f")
+        for ch in "display off after lock":
+            v.key(ch if ch != " " else "Space")
+        time.sleep(0.55)
+        assert v.state()["matches"] == ["saver", "lock"], v.state()
+        v.capture("display-off")
+        v.key("Escape")
+        time.sleep(0.5)
+        restored = v.state()
+        assert (
+            restored["expanded"] == off["expanded"]
+            and abs(restored["offset"] - off["offset"]) < 1
+        ), restored
+        v.press(x + 324, y + sy)
+        v.wait(lambda: v.state()["art"] == "range", 3)
+        assert v.state()["corners"] == 1
+        print(
+            "PASS artwork inactive while Off, search restores expanded scrolled list",
+            flush=True,
+        )
         v.s.shell_call("clockCard")
         time.sleep(0.5)
         x, y, *_ = self.frame()

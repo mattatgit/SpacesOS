@@ -19,6 +19,10 @@ Rectangle {
     readonly property bool switched: expanded && ["saver","wifi","bt","sound"].includes(section)
     readonly property bool on: section === "saver" ? saver.current !== "off" : section === "wifi" ? hw.wifi
         : section === "bt" ? hw.bluetooth : !hw.muted
+    function radio(channel, available, summary) {
+        if (!available) return hw.state(channel) === "loading" ? "Checking…" : "Unavailable";
+        return hw.caption(channel,summary);
+    }
     readonly property string summary: {
         switch (section) {
         case "user": return host.user;
@@ -27,10 +31,11 @@ Rectangle {
         case "clock": return desktop.arlo.clockFormat + " hour";
         case "dock": return desktop.profile + " px";
         case "saver": return saver.names[saver.choices.indexOf(saver.current)];
-        case "lock": return saver.minutes[1] + " min";
+        case "lock": return saver.confirmed ? saver.minutes[1] + " min" : saver.checking ? "Checking…" : "Unconfirmed";
         case "display": return hw.brightness < 0 ? "" : hw.brightness + "%";
-        case "wifi": return hw.wifiSummary;
-        case "bt": return hw.bluetoothSummary;
+        case "wifi": return radio("wifi", hw.wifiAvailable, hw.wifiSummary);
+        case "bt": return radio("bluetooth", hw.bluetoothAvailable, hw.bluetooth
+            ? hw.devices.filter(d => d.connected).map(d => d.name).join(", ") || "Not connected" : "Off");
         case "sound": return hw.volume < 0 ? "" : hw.muted ? "Muted" : hw.volume + "%";
         case "power": return desktop.charge < 0 ? "" : Math.round(desktop.charge) + "%";
         default: return "";
@@ -115,7 +120,9 @@ Rectangle {
         width: parent.width - (panel.switched ? 60 : 0); height: panel.portraitCard ? 160 : 48
         text: panel.name
         Accessible.description: panel.compact ? "Expand or collapse" : "Drag section"
-        onClicked: if (panel.compact || panel.section === "saver") panel.host.toggle(panel.section,panel)
+        // Native drag completion may also deliver the button release.
+        property bool dragged: false
+        onClicked: if (!dragged && (panel.compact || panel.section === "saver")) panel.host.toggle(panel.section,panel)
         background: Rectangle {
             radius: 10; color: header.hovered || header.visualFocus ? panel.host.hover : "transparent"
         }
@@ -136,12 +143,12 @@ Rectangle {
             }
             Item {
                 visible: panel.compact && !panel.switched
-                x: parent.width-26; y: 23; width: 12; height: 8; rotation: panel.opened ? 180 : 0
+                x: parent.width-26; y: 21; width: 12; height: 6; rotation: panel.opened ? 0 : -90
                 Repeater {
                     model: 2
                     Rectangle {
                         required property int index
-                        x: index*5; width: 8; height: 1.6; radius: 1; color: panel.host.mid; rotation: index ? -45 : 45
+                        x: index*5; y: 2; width: 8; height: 1.6; radius: 1; color: panel.host.mid; rotation: index ? -45 : 45
                     }
                 }
             }
@@ -151,6 +158,7 @@ Rectangle {
             target: null
             grabPermissions: PointerHandler.CanTakeOverFromAnything
             onActiveChanged: if (active) {
+                header.dragged = true;
                 header.down = false;
                 panel.host.dragKey = panel.section;
                 panel.desktop.overviewDrag = panel.host.overview ? panel.section : "";
@@ -158,8 +166,8 @@ Rectangle {
             }
         }
         Drag.dragType: Drag.Automatic
-        Drag.supportedActions: Qt.CopyAction
-        Drag.proposedAction: Qt.CopyAction
+        Drag.supportedActions: panel.host.overview ? Qt.MoveAction : Qt.CopyAction
+        Drag.proposedAction: panel.host.overview ? Qt.MoveAction : Qt.CopyAction
         Drag.mimeData: panel.host.overview ? ({"application/x-spaces-overview":panel.section})
                                            : ({"application/x-spaces-section":panel.section})
         Drag.hotSpot: Qt.point(26,24)
@@ -167,7 +175,10 @@ Rectangle {
             panel.desktop.overviewDrag = panel.host.dragKey = "";
         }
         property var dragImage
-        onPressed: grabToImage(result => { dragImage = result; header.Drag.imageSource = result.url; })
+        onPressed: {
+            dragged = false;
+            grabToImage(result => { dragImage = result; header.Drag.imageSource = result.url; });
+        }
         Keys.onDeletePressed: if (panel.host.overview) panel.host.place(panel.section,false)
         Keys.onPressed: event => {
             if (event.key === Qt.Key_O && (event.modifiers & Qt.ShiftModifier) && !panel.host.overview) {
@@ -307,8 +318,8 @@ Rectangle {
                     case "pad": return "Tap to click";
                     case "about": return "Spaces OS";
                     case "power": return panel.summary ? panel.summary + (panel.desktop.charging ? "   Charging" : "") : "Battery unavailable";
-                    case "wifi": return panel.hw.connected?.name || panel.summary || "No network";
-                    case "bt": return panel.hw.devices.filter(d => d.connected).map(d => d.name).join(", ") || panel.summary || "No connected devices";
+                    case "wifi": return panel.summary;
+                    case "bt": return panel.summary;
                     default: return panel.summary;
                     }
                 }
@@ -375,6 +386,24 @@ Rectangle {
                 }
             }
             Delay { visible: !idleBody.art; slot: 1; label: "Require password" }
+            Row {
+                visible: !panel.saver.confirmed && !panel.saver.checking
+                width: parent.width; spacing: 8
+                Caption {
+                    width: parent.width - retry.width - 8; height: 42
+                    wrapMode: Text.WordWrap; color: panel.host.ink
+                    text: panel.saver.activeMinutes
+                        ? qsTr("Change pending. Lock is still set to %1 min.").arg(panel.saver.activeMinutes[1])
+                        : qsTr("Saved, but active timers are unconfirmed.")
+                }
+                Choice {
+                    id: retry
+                    objectName: "retryTiming"
+                    text: qsTr("Retry")
+                    enabled: !panel.saver.running
+                    onClicked: panel.saver.retryTiming()
+                }
+            }
             Choice {
                 visible: idleBody.art && !panel.compact
                 width: parent.width; text: "Hot Corners and display sleep  " + (panel.opened ? "−" : "+")
@@ -387,9 +416,10 @@ Rectangle {
                     Choice {
                         required property int index
                         text: panel.saver.names[index+1]
-                        chosen: panel.saver.current === panel.saver.choices[index+1]
-                        enabled: !panel.saver.running
-                        onClicked: panel.saver.request(panel.saver.choices[index+1])
+                        chosen: panel.host.previousArt === panel.saver.choices[index+1]
+                        enabled: panel.on && !panel.saver.running
+                        objectName: "artwork-" + panel.saver.choices[index+1]
+                        onClicked: if (panel.on) panel.saver.request(panel.saver.choices[index+1])
                     }
                 }
                 Choice { objectName: "studyPreview"; text: "Preview"; enabled: panel.on && !panel.saver.running; onClicked: panel.saver.request("preview") }

@@ -387,7 +387,7 @@ class Saver final : public Plugin, public InputEventFilter {
         // replace the locker, simulate activity or touch the grace policy.
         auto config = KSharedConfig::openConfig(QStringLiteral("kscreenlockerrc"));
         KConfigGroup daemon(config, QStringLiteral("Daemon"));
-        if (daemon.readEntry("Timeout", 5) != lock) {
+        if (daemon.readEntry("Timeout", 5) != lock || (idle && lockMs != lock * 60000)) {
             daemon.writeEntry("Timeout", lock);
             if (!config->sync()) return;
             ScreenLocker::KSldApp::self()->configure();
@@ -401,6 +401,19 @@ class Saver final : public Plugin, public InputEventFilter {
             IdleDetector::OperatingMode::FollowsInhibitors, this);
         connect(idle.get(), &IdleDetector::idle, this, &Saver::launch);
         connect(idle.get(), &IdleDetector::resumed, this, &Saver::stop, Qt::QueuedConnection);
+    }
+
+    // Reply on the supervisor's private socket, after earlier updates on the
+    // same ordered channel. A saved Timeout alone is not proof of activation.
+    void reportTiming(const QByteArray &request) const {
+        QByteArray reply = request + ':';
+        if (unlocked() && idle && lockedPanel && startMs % 60000 == 0
+            && KIdleTime::instance()->idleTimeouts().values().contains(lockMs)) {
+            reply += QByteArray::number(startMs / 60000) + ' ' + QByteArray::number(lockMs / 60000)
+                + ' ' + QByteArray::number(lockedPanel->sleepMs() / 60000);
+        }
+        // Never block input if the supervisor or the requesting window left.
+        ::send(fd, reply.constData(), reply.size(), MSG_DONTWAIT | MSG_NOSIGNAL);
     }
 
     void configure(const QJsonObject &cfg) {
@@ -549,6 +562,8 @@ public:
             if (!configured) {
                 configure(QJsonDocument::fromJson(value).object());
                 if (!configured) gate->setEnabled(false);
+            } else if (value.startsWith("timers?")) {
+                reportTiming(value);
             } else if (value.startsWith("times:")) {
                 const auto times = value.sliced(6).split(' ');
                 if (times.size() == 3 && unlocked())

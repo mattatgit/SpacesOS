@@ -339,6 +339,7 @@ class Study:
         if MODE == "--settings-deadline":
             result = self.command("settings", "times", "1", "2", "3")
             assert '"minutes": [1, 2, 3]' in result, result
+            assert '"activeMinutes": [1, 2, 3]' in result, result
             first, lock = 60, 120
             time.sleep(0.6)
             self.v.key("Escape")

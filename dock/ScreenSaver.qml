@@ -11,6 +11,15 @@ Process {
     property string current: "off"
     property int corners: 0
     property var minutes: [2, 5, 1]
+    property var activeMinutes: null
+    property bool checking: false
+    readonly property bool confirmed: !!activeMinutes && minutes.every((m,i) => m === activeMinutes[i])
+    function checkTiming(): void {
+        if (running) { checkAfterExit = true; return; }
+        run(["status"]);
+    }
+    property bool checkAfterExit: false
+    function retryTiming(): void { run(["times"].concat(minutes.map(String))); }
     property var options: []
     readonly property var cornerNames: ["top-left", "top-right", "bottom-left", "bottom-right"]
     function corner(i: int): void {
@@ -37,6 +46,7 @@ Process {
     }
     function run(args: var): void {
         if (running || !desktop.kwinLogin || (args.length && !available)) return;
+        checking = ["times","status"].includes(args[0]);
         command = ["python3", "-B", Quickshell.shellPath("../session/kwin/screensaver.py"), "settings"].concat(args);
         running = true;
     }
@@ -50,9 +60,18 @@ Process {
             }
             saver.current = data.current;
             saver.corners = data.corners;
+            if (data.activeMinutes !== undefined) saver.activeMinutes = data.activeMinutes;
             saver.minutes = data.minutes;
             saver.options = data.options;
         }
     }
-    onExited: exitCode => failed = exitCode !== 0
+    onExited: exitCode => {
+        failed = exitCode !== 0;
+        if (checking && failed) activeMinutes = null;
+        checking = false;
+        if (checkAfterExit) {
+            checkAfterExit = false;
+            Qt.callLater(checkTiming);
+        }
+    }
 }

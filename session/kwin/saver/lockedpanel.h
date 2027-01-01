@@ -84,6 +84,8 @@ public:
         if (deadline.interval() != sleep) deadline.setInterval(sleep);
     }
 
+    int sleepMs() const { return deadline.interval(); }
+
     void invalidate() { deadline.stop(); }
 
     // Run just before KWin's native DPMS filter. It consumes the waking
