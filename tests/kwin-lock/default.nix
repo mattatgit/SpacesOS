@@ -1,7 +1,9 @@
 # Run inside an isolated NixOS VM. No host user, display, PAM service or bus.
-{ spaces, resume ? false, firstEdit ? null, manual ? false }:
+{ spaces, resume ? false, firstEdit ? null, manual ? false, landscape ? null, panelSleep ? false }:
+assert !panelSleep || builtins.elem firstEdit [ "range" "drift" "off" ];
+assert landscape == null || (manual && builtins.elem landscape [ "range" "drift" ]);
 assert !manual || (!resume && firstEdit == null);
-assert firstEdit == null || (!resume && builtins.elem firstEdit [ "drift-off" "off" ]);
+assert firstEdit == null || (!resume && builtins.elem firstEdit [ "drift-off" "off" "range" "drift" "cancel" ]);
 let
   system = "x86_64-linux";
   pkgs = spaces.inputs.nixpkgs.legacyPackages.${system};
@@ -57,7 +59,9 @@ let
         dbus-run-session --config-file=${../../session/kwin/bus.conf} -- "$2" "$3" ${./editor.js} >"$3.log" 2>&1
       touch "$3.done"
     }
-    ${if firstEdit != null then ''
+    ${if landscape != null then ''
+      exercise ${trial} ${driver trial} primary-live-${landscape}
+    '' else if firstEdit != null then ''
       exercise ${trial} ${driver trial} primary-edit-${firstEdit}
     '' else if resume then ''
       exercise ${trial} ${driver trial} primary-resume
@@ -89,6 +93,7 @@ in pkgs.testers.runNixOSTest {
     users.users.locktest = { isNormalUser = true; extraGroups = [ "render" ]; };
     services.getty = { autologinUser = "locktest"; autologinOnce = true; };
     security.pam.services.kde = { fprintAuth = false; p11Auth = false; };
+    environment.etc."spaces-panel-test".text = if panelSleep then "timed" else "normal";
     environment.etc."spaces-lock-test".text = "disposable guest";
     environment.etc."spaces-manual-test" = pkgs.lib.mkIf manual { text = "manual"; };
     environment.systemPackages = with pkgs; [ dbus kbd shadow python3 procps ];
@@ -98,7 +103,9 @@ in pkgs.testers.runNixOSTest {
       fi
     '';
   };
-  testScript = if firstEdit != null then
-    builtins.replaceStrings [ "@sequence@" ] [ firstEdit ] (builtins.readFile ./test_edit.py)
+  testScript = if landscape != null then
+    builtins.replaceStrings [ "@study@" ] [ landscape ] (builtins.readFile ./test_landscape.py)
+  else if firstEdit != null then
+    builtins.replaceStrings [ "@sequence@" "@timed@" ] [ firstEdit (if panelSleep then "yes" else "no") ] (builtins.readFile ./test_edit.py)
   else builtins.readFile (if resume then ./test_resume.py else ./test.py);
 }

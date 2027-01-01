@@ -1,4 +1,4 @@
-"""First editable frame after a normal five-minute guest lock."""
+"""Guest power state, authentication and the first two edits at the saved caret."""
 
 # ruff: noqa: F821
 import mmap
@@ -6,6 +6,7 @@ import os
 import time
 
 sequence = "@sequence@"
+timed = "@timed@" == "yes"
 machine.wait_for_unit("multi-user.target")
 root = "/home/locktest/primary-edit-" + sequence
 secret = machine.succeed(
@@ -40,6 +41,16 @@ def visible() -> None:
     raise AssertionError("No visible editor")
 
 
+def scanout(active: bool) -> None:
+    # The lone guest CRTC must actually stop, independent of the compositor's
+    # DPMS announcement or the pixels retained by a virtual display.
+    status = machine.succeed(
+        "grep -hE '^[[:space:]]+active=[01]$' /sys/kernel/debug/dri/*/state"
+    ).split()
+    assert set(status) == {"active=" + str(int(active))}, status
+    print("AUTO guest scanout active", active)
+
+
 def passed(name: str, state: str) -> bool:
     return machine.execute(f"grep -qx {state} {root}.{name}")[0] == 0
 
@@ -47,12 +58,21 @@ def passed(name: str, state: str) -> bool:
 try:
     stage("ready")
     visible()
+    if timed:
+        scanout(True)
+    if sequence == "cancel":
+        machine.succeed(f"touch {root}.request")
     for cycle, choice in enumerate(sequence.split("-")):
-        stage(choice + "-prompt", 340)
+        stage(choice + "-prompt", 405 if timed else 340)
         # An idle greeter may still be asleep. Wake it before entering
         # the guest password, just as in the separate resume check.
         time.sleep(4)
-        machine.send_key("f11", delay=0.5, log=False)
+        if timed:
+            scanout(False)
+        # A printable wake press must not become part of the password.
+        machine.send_key("x" if timed else "f11", delay=0.5, log=False)
+        if timed:
+            scanout(True)
         # A bare Space uncovers the prompt. Only the next Space is part
         # of the disposable password. Test both through actual guest PAM.
         machine.send_key("spc", delay=0.2, log=False)
@@ -90,7 +110,15 @@ try:
         )
         machine.succeed(f"touch {root}.{choice}-typed")
         assert focused and first and second and not extra
-    stage("done")
+    if sequence.split("-")[-1] in ("range", "drift"):
+        stage("relocked")
+        time.sleep(2)
+        machine.send_key("shift", delay=0.3, log=False)
+        machine.send_key("spc", delay=0.2, log=False)
+        for char in secret:
+            machine.send_key(char, delay=0.16, log=False)
+        machine.send_key("ret", delay=None, log=False)
+    stage("done", 85 if sequence == "cancel" else 60)
 finally:
     print(machine.succeed(f"grep -a '^AUTO ' {root}.log || true"))
     print(

@@ -30,7 +30,7 @@ class Study:
             import check_lock_wake
 
             self.wake = check_lock_wake.Probe(self)
-        if MODE == "--lock-missing":
+        if MODE in ("--lock-missing", "--lock-panel-missing"):
             # Same package metadata, no artwork. Confined to the test Home.
             data, rest = os.environ["SPACES_LOCK_DATA"].split(":", 1)
             package = "plasma/wallpapers/org.spacesos.lock"
@@ -76,14 +76,16 @@ class Study:
     def children(self):
         pid = self.s.kwin.pid
         found = []
-        for child in Path(f"/proc/{pid}/task/{pid}/children").read_text().split():
+        for child in set(Path(f"/proc/{pid}/task/{pid}/children").read_text().split()):
             try:
                 args = Path(f"/proc/{child}/cmdline").read_bytes().split(b"\0")
-                if b"ridgeline" in args:
+                # Only the desktop player takes --fullscreen. The prewarmer
+                # shares the artwork arguments and can start via a wrapper.
+                if b"--fullscreen" in args and b"ridgeline" in args:
                     found.append(int(child))
             except OSError:
                 pass
-        assert len(found) <= 1
+        assert len(found) <= 1, found
         return found
 
     def mapped(self):
@@ -179,6 +181,14 @@ class Study:
         guard.lock(s.bus, s.kwin.pid)
         v.wait(lambda: guard.locked(s.bus) and not self.children(), 5)
         time.sleep(1.3)
+        from check_landscape import find_worker, measure
+
+        live = option in ("range", "drift")
+        if live:
+            pid = v.wait(lambda: find_worker(s.kwin.pid), 5)
+            measure(pid)
+        else:
+            assert not find_worker(s.kwin.pid)
         v.capture("identity")
         v.press(80, 100)
         v.capture("password")
@@ -193,13 +203,57 @@ class Study:
         v.key("b")
         v.capture("fresh")
         self.check_card_frames(option)
-        if option == "range":
+        if live:
+            assert find_worker(s.kwin.pid) == pid
             v.key("Escape")
-            for state in ("off", "on"):
-                login.run([os.environ["SPACES_KWIN_OUTPUTS"], "--dpms", state], s.env)
-                time.sleep(0.6)
+            # Deny replacement AND unlink while leaving the old grant readable.
+            # This is the disposable compositor's own private config directory.
+            scene = directory / "spaces-scene"
+            for blocked in (False, True):
+                grant = scene.read_bytes()
+                assert grant
+                permissions = directory.stat().st_mode & 0o777
+                try:
+                    if blocked:
+                        directory.chmod(0o500)
+                        assert not os.access(directory, os.W_OK)
+                    login.run(
+                        [os.environ["SPACES_KWIN_OUTPUTS"], "--dpms", "off"], s.env
+                    )
+                    time.sleep(0.6)
+                    assert guard.locked(s.bus) and not self.children()
+                    if blocked:
+                        assert scene.read_bytes() == grant
+                    assert not find_worker(s.kwin.pid), "worker survived withdrawal"
+                    if blocked:
+                        # A failed regrant must not bring the readable stale
+                        # permission back to life when the panel returns.
+                        for state in ("on", "off"):
+                            login.run(
+                                [os.environ["SPACES_KWIN_OUTPUTS"], "--dpms", state],
+                                s.env,
+                            )
+                            time.sleep(0.6)
+                            assert guard.locked(s.bus) and not find_worker(s.kwin.pid)
+                            assert scene.read_bytes() == grant
+                finally:
+                    directory.chmod(permissions)
+                login.run([os.environ["SPACES_KWIN_OUTPUTS"], "--dpms", "on"], s.env)
+                active = v.wait(lambda: find_worker(s.kwin.pid), 4)
                 assert guard.locked(s.bus) and not self.children()
+            print("PASS withdrawal with stale readable grant and no writes", flush=True)
+            assert active != pid
             v.capture("after-blank")
+            os.kill(active, 9)
+            time.sleep(0.8)
+            assert not find_worker(s.kwin.pid)
+            v.key("a")
+            from check_lock_wake import observe, masks
+
+            observe(v, masks(1))
+            print(
+                "PASS renderer failure, still fallback and immediate input", flush=True
+            )
             print("PASS panel off and on with native lock retained", flush=True)
         assert guard.locked(s.bus) and not self.children()
         print(
@@ -225,9 +279,29 @@ class Study:
         def field(name):
             return crop(name, 1278, 1071, 324, 60)
 
-        fixed = crop("identity", 1260, 852, 360, 208)
-        assert all(crop(name, 1260, 852, 360, 208) == fixed for name in frames)
-        assert field("identity") == field("dismissed") != field("password")
+        if option in ("range", "drift"):
+            # The card samples the moving wallpaper. Compare the opaque
+            # portrait and actual glyphs, not translucent background pixels.
+            assert all(
+                crop(name, 1416, 928, 48, 48) == crop("identity", 1416, 928, 48, 48)
+                for name in frames
+            )
+            assert len({crop(name, 30, 805, 570, 300) for name in frames}) == len(
+                frames
+            )
+            for name in ("identity", "dismissed"):
+                assert (
+                    max(
+                        crop(name, 1458, 1097, 30, 9)[
+                            1 :: frames[name].get_n_channels()
+                        ]
+                    )
+                    > 125
+                )
+        else:
+            fixed = crop("identity", 1260, 852, 360, 208)
+            assert all(crop(name, 1260, 852, 360, 208) == fixed for name in frames)
+            assert field("identity") == field("dismissed") != field("password")
         assert crop("caps", 1370, 1170, 140, 43) != crop(
             "password", 1370, 1170, 140, 43
         )
@@ -293,7 +367,9 @@ class Study:
         assert self.command() == "range"
         assert path.stat().st_ino == saved.st_ino
         assert path.stat().st_mtime_ns == saved.st_mtime_ns
-        print("PASS saved Range, Preview, idle and Escape without reselection", flush=True)
+        print(
+            "PASS saved Range, Preview, idle and Escape without reselection", flush=True
+        )
 
     def controls(self):
         v = self.v
@@ -430,6 +506,9 @@ class Study:
             row = v.wait(self.mapped, 5)
             assert row[:4] == v.size + [True, True]
             args = Path(f"/proc/{row[-1]}/cmdline").read_bytes().split(b"\0")
+            if name == "range":
+                assert args[-3] == b"--seed" and 0 <= int(args[-2]) < 2**32
+                args = args[:-3] + [b""]
             assert args[1:-1] == [
                 b"--fullscreen",
                 b"--artwork",
@@ -454,7 +533,7 @@ class Study:
         v.wait(lambda: int(proof.read_text()) > 2, 2)
         print("PASS deliberate keyboard and scroll after wake", flush=True)
 
-    def caret(self):
+    def caret(self, choice="drift"):
         # Exercise a real two-line Notes document, including the subsequent
         # edits. Observing focus alone cannot detect a leaked click.
         v = self.v
@@ -480,7 +559,10 @@ class Study:
             return query(v, "return [workspace.cursorPos.x,workspace.cursorPos.y];")
 
         # Empty area after the first word, well inside the first line.
-        px, py = round((x + 140) * 1.5), round((y + 65) * 1.5)
+        # The virtual pointer protocol uses a fixed 1920 x 1200 extent
+        # even on a 2880 x 1920 test panel.
+        sx, sy = 1920 / v.size[0], 1200 / v.size[1]
+        px, py = round((x + 140) * sx), round((y + 65) * sy)
         for char in ("a", "Return", "b"):
             v.key(char, 0.04, 0.04)
         folder = Path.home() / "Notes"
@@ -492,8 +574,13 @@ class Study:
             time.sleep(0.12)
             v.click.position(px, py)
             time.sleep(0.15)
-            assert pos() == [round(px / 1.5), round(py / 1.5)]
-            self.launch("drift")
+            assert pos() == [round(px / sx), round(py / sy)]
+            self.launch(choice)
+            if MODE.endswith("-fade"):
+                v.wait(
+                    lambda: 0 < query(v, "return workspace.activeWindow.opacity;") < 1,
+                    0.5,
+                )
             if order != "stationary":
                 v.click.position(px + 3, py)
                 if order == "after-exit":
@@ -675,8 +762,40 @@ class Study:
         if MODE == "--saver-saved":
             return self.saved_range()
         assert self.command() == "off"
+        if MODE.endswith("-fade"):
+            name = MODE.split("-")[-2]
+            self.caret(name)
+            self.launch(name)
+            self.v.wait(
+                lambda: 0 < query(self.v, "return workspace.activeWindow.opacity;") < 1,
+                0.5,
+            )
+            guard.lock(self.s.bus, self.s.kwin.pid)
+            self.v.wait(lambda: guard.locked(self.s.bus) and not self.children(), 5)
+            from check_landscape import find_worker
+            from check_lock_wake import observe, masks
+
+            self.v.wait(lambda: find_worker(self.s.kwin.pid), 5)
+            time.sleep(0.5)
+            self.v.key("a")
+            observe(self.v, masks(1))
+            assert guard.locked(self.s.bus)
+            print("PASS mid-fade wake, caret, lock and immediate input", flush=True)
+            return
+        if MODE.endswith("-auto"):
+            from check_landscape import automatic
+
+            return automatic(self, MODE.split("-")[-2])
         if MODE.startswith("--lock-wake-"):
             return self.wake.exercise(MODE.removeprefix("--lock-wake-"))
+        if MODE in ("--lock-range-sleep", "--lock-drift-sleep"):
+            from check_landscape import sleep
+
+            return sleep(self, MODE.split("-")[-2])
+        if MODE.startswith("--lock-panel-"):
+            from check_lock_wake import timed
+
+            return timed(self, MODE.removeprefix("--lock-panel-"))
         if MODE == "--lock-intent":
             from check_lock_wake import intent
 

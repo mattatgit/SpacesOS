@@ -46,11 +46,11 @@ public:
     LogicalOutput *output() const { return panel; }
 
     // Lock, DPMS and session state block use, but cannot change identity.
-    const char *refusal() const {
+    const char *refusal(bool protectedArtwork = false) const {
         if (revoked) return revoked;
         if (refreshing) return "refresh";
         if (auto reason = mismatch()) return reason;
-        if (waylandServer()->isScreenLocked()) return "locked";
+        if (!protectedArtwork && waylandServer()->isScreenLocked()) return "locked";
         if (!kwinApp()->session()->isActive()) return "inactive";
         if (backend->dpmsMode() != BackendOutput::DpmsMode::On) return "power";
         return nullptr;

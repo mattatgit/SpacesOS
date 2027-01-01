@@ -308,3 +308,128 @@ def intent(study):
         "PASS concealed hold, leading space, movement, jitter, dismissal and direct edit",
         flush=True,
     )
+
+
+def timed_off(expect, start):
+    # The protocol reader times out on a quiet socket every two seconds.
+    while True:
+        try:
+            expect(3)
+            return time.monotonic() - start
+        except TimeoutError:
+            assert time.monotonic() - start < 68, "Missing timed DPMS off"
+
+
+def stayed_on(session, expect):
+    # Check for any intervening power event and cross-check the current mode.
+    try:
+        expect(3)
+    except TimeoutError:
+        panel(session)
+    else:
+        raise AssertionError("Unexpected panel sleep")
+
+
+def timed(study, case):
+    """Observe real KWin DPMS requests without asking the output to change."""
+    from check_landscape import find_worker
+
+    s, v = study.s, study.v
+    choice = case if case in ("off", "pulse", "range", "drift") else "range"
+    assert study.command(choice) == choice
+    directory = s.root / "compositor"
+    selection = directory / "spaces-study.ini"
+    v.wait(lambda: selection.exists() and f"study={choice}" in selection.read_text(), 3)
+    if case in ("reduced", "missing"):
+        (directory / "spaces-appearance.ini").write_text(
+            "[General]\nreducedMotion=true\n"
+        )
+    v.click.position(400, 480)
+    expect = panel(s)
+    guard.lock(s.bus, s.kwin.pid)
+    start = time.monotonic()
+    observe(v, hint)
+    live = case in ("range", "drift", "failed")
+    if live:
+        pid = v.wait(lambda: find_worker(s.kwin.pid), 5)
+        if case == "failed":
+            os.kill(pid, 9)
+            v.wait(lambda: not find_worker(s.kwin.pid), 4)
+            live = False
+    if case == "inhibited":
+        (cookie,) = guard.call(
+            s.bus,
+            guard.LOCKER,
+            "/ScreenSaver",
+            guard.LOCKER,
+            "Inhibit",
+            "(ss)",
+            "Disposable test",
+            "Presentation",
+        )
+    if case == "changed":
+        v.parent_output("mode", "1800x1200")
+    if case == "drift":
+        # An edit just before expiry must earn a whole new interval.
+        time.sleep(max(0, start + 56 - time.monotonic()))
+        v.key("a", 0, 0.025)
+        observe(v, masks(1))
+        start = time.monotonic()
+    if case in ("inhibited", "changed"):
+        time.sleep(63)
+        stayed_on(s, expect)
+        assert guard.locked(s.bus)
+        if case == "inhibited":
+            guard.call(
+                s.bus,
+                guard.LOCKER,
+                "/ScreenSaver",
+                guard.LOCKER,
+                "UnInhibit",
+                "(u)",
+                cookie,
+            )
+        print("PASS panel stayed on", case, flush=True)
+        return
+
+    for cycle in range(2 if case in ("range", "off") else 1):
+        elapsed = timed_off(expect, start)
+        print("Timed DPMS off", case, cycle, round(elapsed, 2), flush=True)
+        assert 59 <= elapsed <= 68
+        time.sleep(0.75)
+        assert (
+            guard.locked(s.bus) and not study.children() and not find_worker(s.kwin.pid)
+        )
+        assert not (directory / "spaces-scene").exists()
+        start = time.monotonic()
+        if cycle:
+            v.click.state(True)
+            time.sleep(0.04)
+            v.click.state(False)
+        else:
+            v.key("x", 0, 0.75 if case == "range" else 0.025)
+        expect(0)
+        assert guard.locked(s.bus)
+        if case == "drift":
+            observe(v, masks(1))
+        else:
+            observe(v, returning)
+        if case == "off" and not cycle:
+            # No further input. The wake by itself must re-arm the timer.
+            continue
+        v.key("b", 0, 0.025)
+        observe(v, masks(2 if case == "drift" else 1))
+        if live:
+            replacement = v.wait(lambda: find_worker(s.kwin.pid), 5)
+            assert replacement != pid
+            pid = replacement
+        if case == "range" and not cycle:
+            v.key("Escape", 0, 0.025)
+            observe(v, hint)
+            start = time.monotonic()
+    assert guard.locked(s.bus)
+    print(
+        "PASS timed sleep, worker stopped, wake consumed, deliberate edit",
+        case,
+        flush=True,
+    )
