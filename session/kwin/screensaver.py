@@ -57,6 +57,33 @@ def describe(mask):
     return " ".join(name for i, name in enumerate(CORNERS) if mask & (1 << i)) or "none"
 
 
+MINUTES = (1, 2, 3, 5, 10, 15, 20, 30, 45, 60, 90, 120)
+DEFAULT_TIMES = (2, 5, 1)
+
+
+def timing(start, lock, sleep):
+    if start >= lock or any(x not in MINUTES for x in (start, lock, sleep)):
+        raise ValueError("Start the screensaver before password lock")
+    return start, lock, sleep
+
+
+def read_times():
+    path = preference().with_name("idle-minutes")
+    try:
+        if path.is_file() and path.stat().st_size <= 32:
+            return timing(*map(int, path.read_text().split()))
+    except (OSError, TypeError, ValueError):
+        pass
+    return DEFAULT_TIMES
+
+
+def change_times(values):
+    if len(values) != 3:
+        raise ValueError("Expected three delays in minutes")
+    text = " ".join(map(str, timing(*map(int, values))))
+    send(b"times:" + text.encode(), preference().with_name("idle-minutes"), text)
+
+
 def send(message, path=None, value=None):
     destination = Path(os.environ["SPACES_LOGIN_RUNTIME"]) / "screensaver"
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as client:
@@ -118,6 +145,7 @@ class Channel:
             player=os.environ.get("SPACES_SAVER_PLAYER", ""),
             guest=session.backend[0] == "--wayland-display",
             study=read(),
+            minutes=read_times(),
             corners=read_corners(),
         )
 
@@ -131,7 +159,14 @@ class Channel:
         if self.parent.fileno() < 0:
             return
         try:
-            message = self.requests.recv(32)
+            message = self.requests.recv(64)
+            if message.startswith(b"times:"):
+                # A delayed packet must never revert a newer password deadline.
+                if message == b"times:" + b" ".join(
+                    str(x).encode() for x in read_times()
+                ):
+                    self.parent.send(message)
+                return
             if message in (b"off", b"range", b"pulse", b"drift", *CORNER_MESSAGES) or (
                 message.startswith(b"preview:") and message[8:].isdigit()
             ):
@@ -144,7 +179,27 @@ class Channel:
 
 if __name__ == "__main__":
     try:
-        if sys.argv[1:2] == ["corners"]:
+        if sys.argv[1:2] == ["settings"]:
+            args = sys.argv[2:]
+            if args[:1] == ["times"]:
+                change_times(args[1:])
+            elif args[:1] == ["corners"]:
+                change_corners(args[1:])
+            elif len(args) == 1:
+                change(args[0])
+            elif args:
+                raise ValueError("Invalid settings request")
+            print(
+                json.dumps(
+                    dict(
+                        current=read(),
+                        corners=read_corners(),
+                        minutes=read_times(),
+                        options=MINUTES,
+                    )
+                )
+            )
+        elif sys.argv[1:2] == ["corners"]:
             if len(sys.argv) > 2:
                 change_corners(sys.argv[2:])
             print(describe(read_corners()))

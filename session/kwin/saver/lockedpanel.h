@@ -17,6 +17,7 @@ namespace KWin {
 class LockedPanel final : public QObject, public InputEventFilter {
     HomeBinding &binding;
     QTimer deadline;
+    int lockMs = 300000;
     bool suspending = false;
     // Retain only the dark-panel press until release, never prompt input.
     std::optional<quint32> wakeKey, wakeButton;
@@ -58,11 +59,11 @@ public:
         deadline.setInterval(delay);
         connect(&deadline, &QTimer::timeout, this, [this] {
             if (!allowed()) return;
-            // KScreenLocker withdraws its five-minute registration while a
+            // KScreenLocker withdraws its idle registration while a
             // ScreenSaver or power-management inhibitor is held. As in Saver,
             // inspect that registration without ever resetting it.
             if (!input()->idleInhibitors().isEmpty()
-                || !KIdleTime::instance()->idleTimeouts().values().contains(300000)) return refresh();
+                || !KIdleTime::instance()->idleTimeouts().values().contains(lockMs)) return refresh();
             workspace()->requestDpmsState(Workspace::DpmsState::Off);
         });
         connect(waylandServer(), &WaylandServer::lockStateChanged, this, &LockedPanel::refresh);
@@ -76,6 +77,11 @@ public:
                 this, &LockedPanel::refresh);
         input()->installInputEventFilter(this);
         refresh();
+    }
+
+    void setTiming(int lock, int sleep) {
+        lockMs = lock;
+        if (deadline.interval() != sleep) deadline.setInterval(sleep);
     }
 
     void invalidate() { deadline.stop(); }

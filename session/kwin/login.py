@@ -42,7 +42,7 @@ Name_1=Home
 """
 LOCK = """[Daemon]
 Autolock=true
-Timeout=5
+Timeout={timeout}
 Lock=true
 LockGrace=0
 LockOnResume=true
@@ -136,7 +136,9 @@ def config(runtime, tapping, space="plain"):
     root = runtime / "compositor"
     root.mkdir(mode=0o700)
     (root / "kwinrc").write_text(CONFIG)
-    (root / "kscreenlockerrc").write_text(LOCK.format(space=space))
+    (root / "kscreenlockerrc").write_text(
+        LOCK.format(space=space, timeout=screensaver.read_times()[1])
+    )
     enabled = "true" if tapping else "false"
     (root / "kcminputrc").write_text(
         "[Mouse]\ncursorTheme=Adwaita\ncursorSize=24\n"

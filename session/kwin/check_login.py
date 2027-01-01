@@ -26,6 +26,7 @@ STUDIES["--writing-recovery"] = "check_writing"
 
 STUDIES["--writing"] = "check_writing"
 SAVERS = (
+    "--settings-deadline",
     "--saver-saved",
     "--saver-corners-auto",
     "--saver-corners",

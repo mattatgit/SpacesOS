@@ -32,6 +32,25 @@ class Preferences(unittest.TestCase):
         self.channel = saver.Channel(stack, self.root)
         self.channel.child.settimeout(1)
 
+    def test_minutes_and_stale_updates(self):
+        self.assertEqual(saver.read_times(), (2, 5, 1))
+        for invalid in (["1"], [5, 5, 1], [10, 3, 2], [2, 5, 0], [1, 121, 1]):
+            with self.assertRaises(ValueError):
+                saver.change_times(invalid)
+        saver.change_times([1, 3, 2])
+        saver.change_times([3, 10, 5])
+        self.channel.poll()
+        self.channel.poll()
+        self.assertEqual(self.channel.child.recv(64), b"times:3 10 5")
+        self.assertEqual(
+            self.channel.configure(self.session, "home")["minutes"], (3, 10, 5)
+        )
+        path = saver.preference().with_name("idle-minutes")
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        for invalid in ("", "5 0 1", "1 2 1 extra", "off", "1 " * 48):
+            path.write_text(invalid)
+            self.assertEqual(saver.read_times(), (2, 5, 1))
+
     def test_setting_survives_restart_and_preview_is_transient(self):
         self.assertEqual(saver.read(), "off")
         for name in ("range", "pulse", "drift", "off"):

@@ -73,6 +73,23 @@ class Policy(unittest.TestCase):
             (root / "reduce-transparency").touch()
             self.assertEqual(login.lock_background(root), "plain")
 
+    def test_idle_preference_only_changes_password_deadline(self):
+        with (
+            tempfile.TemporaryDirectory() as root,
+            patch.object(login.screensaver, "read_times", return_value=(3, 10, 5)),
+        ):
+            path = Path(login.config(Path(root), False))
+            config = (path / "kscreenlockerrc").read_text()
+            for line in (
+                "Timeout=10",
+                "LockGrace=0",
+                "LockOnResume=true",
+                "RequirePassword=true",
+                "Autolock=true",
+                "Lock=true",
+            ):
+                self.assertIn(line, config.splitlines())
+
     def test_clickfinger_and_tapping_preference(self):
         for enabled in (False, True):
             with tempfile.TemporaryDirectory() as root:
