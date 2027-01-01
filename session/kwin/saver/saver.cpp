@@ -3,6 +3,7 @@
 // KWin owns idle, focus and wake input. KScreenLocker remains independent.
 #include "plugin.h"
 #include "homebinding.h"
+#include "lockedpanel.h"
 #include "scene/imageitem.h"
 #include "scene/workspacescene.h"
 #include "framepump.h"
@@ -63,6 +64,7 @@ class Saver final : public Plugin, public InputEventFilter {
     const QString configDir = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation);
     pid_t shell = 0;
     HomeBinding binding;
+    std::unique_ptr<LockedPanel> lockedPanel;
     QPointer<Window> previous;
     QPointer<Window> artwork;
     QList<std::pair<QPointer<Window>, qreal>> hidden;
@@ -370,6 +372,7 @@ class Saver final : public Plugin, public InputEventFilter {
 
     void configure(const QJsonObject &cfg) {
         if (!binding.bind(cfg, "Ridgeline", [this] {
+            if (lockedPanel) lockedPanel->invalidate();
             publishScene();
             lastInterrupt = now();
             stop();
@@ -453,6 +456,7 @@ class Saver final : public Plugin, public InputEventFilter {
         connect(input(), &InputRedirection::deviceAdded, this, &Saver::watchHold);
         input()->installInputEventFilter(this);
         configured = true;
+        lockedPanel = std::make_unique<LockedPanel>(binding, 60s);
         select(cfg["study"].toString());
     }
 
@@ -502,6 +506,7 @@ public:
             if (n <= 0 || n >= sizeof(packet)) {
                 gate->setEnabled(false);
                 connected = false;
+                lockedPanel.reset();
                 publishScene();
                 stop();
                 return;

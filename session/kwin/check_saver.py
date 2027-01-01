@@ -30,7 +30,7 @@ class Study:
             import check_lock_wake
 
             self.wake = check_lock_wake.Probe(self)
-        if MODE == "--lock-missing":
+        if MODE in ("--lock-missing", "--lock-panel-missing"):
             # Same package metadata, no artwork. Confined to the test Home.
             data, rest = os.environ["SPACES_LOCK_DATA"].split(":", 1)
             package = "plasma/wallpapers/org.spacesos.lock"
@@ -792,6 +792,10 @@ class Study:
             from check_landscape import sleep
 
             return sleep(self, MODE.split("-")[-2])
+        if MODE.startswith("--lock-panel-"):
+            from check_lock_wake import timed
+
+            return timed(self, MODE.removeprefix("--lock-panel-"))
         if MODE == "--lock-intent":
             from check_lock_wake import intent
 

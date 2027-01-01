@@ -135,10 +135,21 @@ def automatic_edits(s):
         f"const w = workspace.activeWindow; return w?.pid === {editor.pid} ? w.internalId : null;",
     )
     assert original
+    timed = Path("/etc/spaces-panel-test").read_text() == "timed"
+    cancel = mode == "primary-edit-cancel"
+    if timed or cancel:
+        from check_lock_wake import panel, stayed_on, timed_off
+
+        sys.path.insert(0, os.environ["SPACES_POINTER"])
+        expect = panel(s)
     mark("ready")
     for choice in mode.removeprefix("primary-edit-").split("-"):
         start = time.monotonic()
-        assert study.command(choice) == choice
+        if cancel:
+            wait(lambda: Path(f"{mode}.request").exists(), 15)
+            guard.lock(s.bus, s.kwin.pid)
+        else:
+            assert study.command(choice) == choice
         seen = False
         seed = 32 if choice == "drift" else None
         while not guard.locked(s.bus):
@@ -146,13 +157,20 @@ def automatic_edits(s):
             if study.children() and not seen:
                 assert choice in ("drift", "range")
                 seen = bool(study.mapped())
+                if seen and timed:
+                    elapsed = time.monotonic() - start
+                    print("AUTO artwork at", round(elapsed, 2), flush=True)
+                    # Time is relative to the already-focused guest editor.
+                    assert 110 <= elapsed <= 132
                 if seen and choice == "range":
                     pid = study.children()[0]
                     args = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
                     seed = int(args[args.index(b"--seed") + 1])
             time.sleep(0.25)
-        elapsed = round(time.monotonic() - start)
-        assert 275 <= elapsed <= 320 and seen == (choice != "off")
+        locked_at = time.monotonic()
+        elapsed = round(locked_at - start)
+        if not cancel:
+            assert 275 <= elapsed <= 320 and seen == (choice != "off")
         wait(lambda: greeter(s.kwin.pid) and not study.children(), 12)
         print("AUTO", choice, "lock", elapsed, "artwork", seen, flush=True)
         if choice in ("range", "drift"):
@@ -162,22 +180,43 @@ def automatic_edits(s):
             scene = (s.root / "compositor/spaces-scene").read_text().split()
             assert scene[0] == choice and int(scene[1]) == seed and int(scene[2]) > 0
             print("AUTO matching scene and protected worker", flush=True)
+        if timed:
+            dark = timed_off(expect, locked_at)
+            assert 58 < dark < 68, dark
+            if choice != "off":
+                wait(lambda: not find_worker(s.kwin.pid), 4)
+            assert (
+                guard.locked(s.bus) and not study.children() and editor.poll() is None
+            )
+            print("AUTO virtual DPMS off after lock", round(dark, 2), flush=True)
         mark(choice + "-prompt")
         # Observe once at unlock. Input is driven independently by the
         # QEMU display marker, without waiting for this query or for focus.
         wait(lambda: not guard.locked(s.bus), 45)
         current = query(v, "return workspace.activeWindow?.internalId ?? null;")
         if choice in ("range", "drift"):
-            wait(lambda: not Path(f"/proc/{worker}").exists(), 4)
+            wait(
+                lambda: (
+                    not Path(f"/proc/{worker}").exists() and not find_worker(s.kwin.pid)
+                ),
+                4,
+            )
         print("AUTO", choice, "original window", current == original, flush=True)
         wait(lambda: Path(f"{mode}.{choice}-typed").exists(), 15)
         assert current == original and editor.poll() is None
+        if cancel:
+            time.sleep(62)
+            stayed_on(s, expect)
+            assert not guard.locked(s.bus) and editor.poll() is None
+            print("AUTO early unlock cancelled panel deadline", flush=True)
         if choice in ("range", "drift") and mode.endswith(choice):
             # No new preview or selection between automatic unlock and relock.
             guard.lock(s.bus, s.kwin.pid)
             wait(lambda: guard.locked(s.bus) and find_worker(s.kwin.pid), 12)
             scene = (s.root / "compositor/spaces-scene").read_text().split()
-            assert scene == [choice, "32" if choice == "drift" else "2971", "0"], "stale manual scene"
+            assert scene == [choice, "32" if choice == "drift" else "2971", "0"], (
+                "stale manual scene"
+            )
             print("AUTO manual relock restored default seed and clock", flush=True)
             mark("relocked")
             wait(lambda: not guard.locked(s.bus), 45)

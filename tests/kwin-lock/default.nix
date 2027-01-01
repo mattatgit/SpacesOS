@@ -1,8 +1,9 @@
 # Run inside an isolated NixOS VM. No host user, display, PAM service or bus.
-{ spaces, resume ? false, firstEdit ? null, manual ? false, landscape ? null }:
+{ spaces, resume ? false, firstEdit ? null, manual ? false, landscape ? null, panelSleep ? false }:
+assert !panelSleep || builtins.elem firstEdit [ "range" "drift" "off" ];
 assert landscape == null || (manual && builtins.elem landscape [ "range" "drift" ]);
 assert !manual || (!resume && firstEdit == null);
-assert firstEdit == null || (!resume && builtins.elem firstEdit [ "drift-off" "off" "range" "drift" ]);
+assert firstEdit == null || (!resume && builtins.elem firstEdit [ "drift-off" "off" "range" "drift" "cancel" ]);
 let
   system = "x86_64-linux";
   pkgs = spaces.inputs.nixpkgs.legacyPackages.${system};
@@ -92,6 +93,7 @@ in pkgs.testers.runNixOSTest {
     users.users.locktest = { isNormalUser = true; extraGroups = [ "render" ]; };
     services.getty = { autologinUser = "locktest"; autologinOnce = true; };
     security.pam.services.kde = { fprintAuth = false; p11Auth = false; };
+    environment.etc."spaces-panel-test".text = if panelSleep then "timed" else "normal";
     environment.etc."spaces-lock-test".text = "disposable guest";
     environment.etc."spaces-manual-test" = pkgs.lib.mkIf manual { text = "manual"; };
     environment.systemPackages = with pkgs; [ dbus kbd shadow python3 procps ];
@@ -104,6 +106,6 @@ in pkgs.testers.runNixOSTest {
   testScript = if landscape != null then
     builtins.replaceStrings [ "@study@" ] [ landscape ] (builtins.readFile ./test_landscape.py)
   else if firstEdit != null then
-    builtins.replaceStrings [ "@sequence@" ] [ firstEdit ] (builtins.readFile ./test_edit.py)
+    builtins.replaceStrings [ "@sequence@" "@timed@" ] [ firstEdit (if panelSleep then "yes" else "no") ] (builtins.readFile ./test_edit.py)
   else builtins.readFile (if resume then ./test_resume.py else ./test.py);
 }

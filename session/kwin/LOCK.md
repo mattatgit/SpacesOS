@@ -1,10 +1,11 @@
 # Password lock in KWin Home
 
-Review for [#70](https://github.com/mattatgit/SpacesOS/issues/70), based on `f2d8f98`. This is an isolated candidate. No system activation, sign-out or hardware trial is part of this review.
+Review for [#70](https://github.com/mattatgit/SpacesOS/issues/70), based on `0a57924` with Range II `366614e` and Drift `0647cf8`. This is an isolated candidate. No system activation, sign-out or hardware trial is part of this review.
 
 ## What to expect
 
 - Pick a study in **Spaces → Settings → Screensaver**. After two minutes without input, Moyo alone covers Home. Wake input still belongs to the [existing player](RIDGELINE.md). At five minutes from the original input, KScreenLocker takes over. Manual lock and resume go directly to the protected screen.
+- Once KScreenLocker confirms a lock, the approved internal panel turns off after another 60 seconds of inactivity. This applies to manual lock too. The computer and jobs continue running. Wake with a key or click. The wake gesture stays out of the password field. The next deliberate edit works immediately. Leaving the screen locked starts another interval.
 - Range II or Drift fades in over Home once, over 600 ms with a sinusoidal ease in and out. Preview and idle share the same path. Any lock immediately conceals the desktop, even during entry. Reduced motion goes straight to the still.
 - At handover from either moving landscape the protected renderer continues the selected landscape without an entrance animation. A fresh manual lock uses seed 2971 for Range II or 32 for Drift and starts at the four-second [reference](../../moyo/docs/ridgeline/atmosphere/). A long stall in the unlocked player can still produce a difference in phase because the player caps time steps. Pulse retains its protected still. Off keeps the Spaces image selected at login.
 - Click or tap anywhere to reveal the editor, or type straight away. Return submits. Escape clears the entry and restores the portrait while staying locked. An incorrect password clears the field and moves the card once. The password editor makes an assertive accessibility announcement independently of the visual feedback. There is no visible error caption or red outline. The native delay blocks further edits until a fresh secret prompt. Caps Lock has a separate hint.
@@ -19,6 +20,14 @@ The [frame pump](motion/framepump.h) uses an independent windowless Moyo process
 The card obtains the account name and portrait from its existing native account context. Missing artwork leaves a black background. The card samples only the protected wallpaper for blur.
 
 The Escape release exception is keyed to the Spaces card. The built-in fallback ignores the empty prompt notification sent during authenticator reset. It keeps its synchronous answer to the live request. The prompt ordering and immediate-lock patches still apply. GDM, login policy, PAM, recovery, the original idle deadline and the separate corner study are unchanged.
+
+## Locked display sleep
+
+[LockedPanel](saver/lockedpanel.h) runs in the KWin login plugin. Its single policy input is a duration, currently supplied as `60s` at construction in [Saver](saver/saver.cpp). A future Settings control can supply this value independently of both unlocked deadlines. No artwork setting, greeter theme, shell timer or worker is required for the deadline.
+
+The interval starts on the compositor’s confirmed lock edge. Input resets it, while painting, clock updates and simulated idle notifications do not. At expiry, the plugin checks the original panel and Home, session, lock, display power capability and inhibitors. An inhibitor defers sleep for another interval. Unlock, suspend, inactive session, output change and loss of the configuration channel cancel pending work. Revalidation can arm a new interval only on a matching, awake, securely locked Home. The timer never requests wake or system suspend.
+
+KWin applies its own display power transition, including the brief native turn-off delay. Its DPMS input filter consumes the waking press. The plugin pairs the press with repeats and release to keep them out of the editor without blocking the next key. The existing power guard withdraws the artwork grant and retires rendering. After wake, a fresh grant is necessary for motion. Off, Pulse, Reduce Motion and fallback stills use the same timer. The independent display recovery work is excluded.
 
 ## Reproduce in isolation
 
@@ -69,7 +78,18 @@ Each `lock-wake-*` run locks with Drift and observes the nested output’s power
 
 A disposable theme copy reports relative times for view visibility, activation, editor focus, prompt readiness, reveal, the start of the field fade and its first frame swap. The parent independently checks the pixels of the settled field. The probe never observes text or key values and does not run in the installed greeter. A virtual frame swap cannot establish when a physical panel is readable.
 
-If SpacesOS Architect releases the pause, the proposed next observation is **one supervised panel cycle only**. Use manual Drift lock and a timed three-second return. Once the protected hint is visible, make one stationary physical click. Report whether the empty field appears, immediately or after a delay. Keep unlock private and stop the trial there. Leave lid, idle timing, Off and virtual-console checks separate.
+### Timed display checks
+
+Run with the private login harness above. Each test observes KWin’s output power events without issuing display power commands. Allow up to three minutes per case.
+
+```sh
+for case in range drift pulse off reduced missing failed inhibited changed
+do
+    "$login/libexec/check-kwin-login" "--lock-panel-$case" "$checks/timed-$case"
+done
+```
+
+Range uses a held key and then a click over two cycles. Off leaves the first wake untouched to verify automatic re-arming. Drift types four seconds before the original deadline and checks that the existing single mask survives wake unchanged. The other cases check fallback, renderer failure, inhibition and output revocation. The greeter sees only disposable input. No physical trial is part of this review.
 
 ### Guest authentication
 
@@ -81,6 +101,13 @@ nix build --no-link -L --impure --expr 'import ./tests/kwin-lock { resume = true
 nix build --no-link -L --impure --expr 'import ./tests/kwin-lock { manual = true; landscape = "range"; spaces = builtins.getFlake ("path:" + toString ./.); }'
 nix build --no-link -L --impure --expr 'import ./tests/kwin-lock { firstEdit = "range"; spaces = builtins.getFlake ("path:" + toString ./.); }'
 nix build --no-link -L --impure --expr 'import ./tests/kwin-lock { firstEdit = "off"; spaces = builtins.getFlake ("path:" + toString ./.); }'
+```
+
+For the full two-minute artwork, five-minute lock and 60-second panel sequence, run the following separately. The first command observes virtual display power and the guest kernel’s scanout state, then exercises guest authentication, both edits at the original caret, manual relock and a second unlock. Substitute `range` for the other moving study. The second command unlocks before expiry and waits beyond the old deadline with the synthetic editor focused.
+
+```sh
+nix build --no-link -L --impure --expr 'import ./tests/kwin-lock { firstEdit = "drift"; panelSleep = true; spaces = builtins.getFlake ("path:" + toString ./.); }'
+nix build --no-link -L --impure --expr 'import ./tests/kwin-lock { firstEdit = "cancel"; spaces = builtins.getFlake ("path:" + toString ./.); }'
 ```
 
 Manual lock covers direct password entry after Escape, rejection, typing during the confirmed worker delay, recovery, movement and settling of the rejection feedback, reduced motion, native fallback and a stock control. The resume test simulates sleep notifications. Repeat the two Range checks with `drift` to exercise the Drift worker. The Off test sends two distinct edits without a focus click on return from automatic lock.
