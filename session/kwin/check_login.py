@@ -90,7 +90,13 @@ STUDIES.update(
 
 STUDIES.update(
     dict.fromkeys(
-        ("--tools-layout", "--tools-edit", "--tools-launch", "--tools-motion"),
+        (
+            "--tools-layout",
+            "--tools-edit",
+            "--tools-launch",
+            "--tools-motion",
+            "--tools-return",
+        ),
         "check_tools",
     )
 )

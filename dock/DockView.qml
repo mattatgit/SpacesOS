@@ -20,7 +20,7 @@ Item {
     readonly property bool editingTools: tools.editing
     readonly property bool animateLevels: dockState.continuousDock && !dockState.reducedMotion && !dockState.arloOpen
     // Incoming and outgoing rows share one glass surface. Only pixels move.
-    // Button geometry and the bottom return band stay fixed throughout.
+    // The return strip follows the glass horizontally, never the icon lift.
     property real toolsMix: dockState.toolsOpen ? 1 : 0
     property real spacesMix: dockState.spacesOpen ? 1 : 0
     readonly property real mainMix: Math.max(0, 1 - toolsMix - spacesMix)
@@ -324,8 +324,8 @@ Item {
 
         objectName: "spacesReturn"
         z: 10
-        anchors.left: parent.left
-        anchors.right: parent.right
+        anchors.left: glass.left
+        anchors.right: glass.right
         anchors.bottom: parent.bottom
         height: view.returnHeight
         preventStealing: true

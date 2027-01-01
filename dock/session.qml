@@ -358,6 +358,8 @@ ShellRoot {
         MouseArea {
             id: dismissArlo
             anchors.fill: parent
+            // Keyboard traversal must also leave the ends of the return strip free.
+            anchors.bottomMargin: dock.returnHeight
             visible: (desktop.arloOpen && !desktop.kwinLogin) || dock.stepping
             acceptedButtons: Qt.AllButtons
             onClicked: { if (dock.stepping) dock.finishStep(); else desktop.arlo.opened = false; }
@@ -371,11 +373,7 @@ ShellRoot {
             item: dock.glassTarget
             Region { item: dismissArlo.visible ? dismissArlo : null }
             Region { item: dock.activityTarget }
-            Region {
-                // Include the whole bottom band, even beyond the sub-dock.
-                x: 0; y: dock.height - dock.returnHeight
-                width: dock.width; height: dock.returnHeight
-            }
+            Region { item: dock.returnTarget.visible ? dock.returnTarget : null }
         }
         DockView {
             id: dock

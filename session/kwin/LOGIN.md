@@ -132,6 +132,8 @@ SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --conversation "$checks/thr
 for mode in tools-layout tools-edit tools-launch tools-motion; do
     SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" "--$mode" "$checks/$mode"
 done
+# Return hover and clicks at both ends, wallpaper delivery, pin changes and Hot Corners.
+"$login/libexec/check-kwin-login" --tools-return "$checks/tools-return"
 # The delayed GTK client and failed launcher are fixtures. Quick launch uses Notes.
 # Additional isolated checks for keyboard focus, menus and the networkless receiver.
 for mode in tools home wormhole; do
