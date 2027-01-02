@@ -42,6 +42,11 @@ class Study:
                 settingsWindow.switchSamples = [];
                 return JSON.stringify(frames);
             }
+            function switchLayout(): void {
+                // Put the delayed channel directly beside Wi-Fi, above the fold.
+                settingsWindow.save("overview",JSON.stringify([
+                    ["user","wifi","bt","power"],["look","sound","display","saver"]]));
+            }
             function staleReadings(): void {
                 const h = settingsWindow.hardware;
                 h.readings = Object.assign({},h.readings,{audioState:"unavailable",displayState:"unavailable",muted:true});
@@ -173,6 +178,8 @@ class Study:
                             if (name === "slot-sound") {
                                 const p = item.mapToItem(null,0,0);
                                 sample.slot = [p.x,p.y,item.width,item.height];
+                                sample.inView = p.y > 0 && p.y + item.height <= settingsWindow.height
+                                    && p.x > 0 && p.x + item.width <= settingsWindow.width;
                                 sample.enabled = item.enabled;
                                 sample.ignored = item.Accessible.ignored;
                             }
@@ -366,6 +373,7 @@ class Study:
             for sample in late:
                 assert "sound" not in sample and not sample.get("glyph"), sample
                 assert not sample["enabled"] and sample["ignored"], sample
+                assert sample["inView"] and confirmed["inView"], (sample, confirmed)
                 assert sample["slot"] == confirmed["slot"], (sample, confirmed)
                 for key in ("level", "output"):
                     assert sample[key] in ("Loading…", "Taking longer…"), sample
@@ -426,6 +434,8 @@ class Study:
     def exercise(self):
         v = self.v
         v.s.shell_call("anonymise")
+        if os.environ["SPACES_UI_TEST"] == "--settings-switches":
+            v.s.shell_call("switchLayout")
         v.press(*v.state()["p"]["settings"])
         v.wait(lambda: v.state()["shown"], 4)
         if os.environ["SPACES_UI_TEST"] == "--settings-switches":
