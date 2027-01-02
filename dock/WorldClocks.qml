@@ -15,7 +15,39 @@ QtObject {
     readonly property var rows: ["clock", ...favourites]
     readonly property string tileKey: local.spaceId ? "widgets/" + local.spaceId + "/cities" : ""
     property var tiles: ({})
-    readonly property var layout: arrange()
+    // Keep the original clock preferences and reflow order. Fit the wider
+    // widget around the reserved cells without overwriting saved positions.
+    property var upNext: null
+    readonly property var clockCells: arrange()
+    readonly property var footprint: fitWidget()
+    readonly property var layout: upNext?.added && footprint
+        ? Object.assign({}, clockCells, {upNext: footprint.cell}) : clockCells
+    function span(id) {
+        return id === "upNext" && footprint ? footprint.size : Qt.size(1,1);
+    }
+    function fitWidget() {
+        if (!local?.fits || !upNext) return null;
+        const pref = upNext.saved;
+        const occupied = Object.values(clockCells);
+        for (let rows = Math.min(local.rows, upNext.requestedRows); rows > 0; --rows) {
+            for (let cols = Math.min(local.columns, 6); cols > 0; --cols) {
+                let best = null, cost = Infinity;
+                for (let y = 0; y <= local.rows - rows; ++y) {
+                    for (let x = 0; x <= local.columns - cols; ++x) {
+                        if (occupied.some(p => p.x >= x && p.x < x+cols && p.y >= y && p.y < y+rows)) continue;
+                        const distance = Math.abs(x - (pref?.column ?? 0)) + Math.abs(y - (pref?.row ?? 0));
+                        if (distance < cost) { best = Qt.point(x,y); cost = distance; }
+                    }
+                }
+                if (best) return {cell:best, size:Qt.size(cols,rows)};
+            }
+        }
+        return null;
+    }
+    function toggleUpNext() {
+        if (upNext.added) upNext.setAdded(false);
+        else if (footprint) upNext.save(true,footprint.cell);
+    }
     property WidgetPlacement active: null
     readonly property WidgetPlacement draft: WidgetPlacement {
         settings: null
@@ -93,10 +125,11 @@ QtObject {
         write("worldClock/favourites", next);
     }
 
-    function saved(id) { return id === "clock" ? local.saved : tiles[id]; }
-    function placed(id) { return id === "clock" ? local.added : !!tiles[id]; }
+    function saved(id) { return id === "upNext" ? upNext.saved : id === "clock" ? local.saved : tiles[id]; }
+    function placed(id) { return id === "upNext" ? upNext.added : id === "clock" ? local.added : !!tiles[id]; }
     function saveTile(id, visible, slot) {
         if (!tileKey || (visible && !accepts(id, slot))) return;
+        if (id === "upNext") { upNext.save(visible,slot); return; }
         if (id === "clock") {
             local.save(visible, slot);
             return;
@@ -109,9 +142,10 @@ QtObject {
         write(tileKey, tiles);
     }
     function free(taken, slot) {
-        for (const other of Object.values(taken))
-            if (other.x === slot.x && other.y === slot.y) return false;
-        return true;
+        return Object.keys(taken).every(id => {
+            const p = taken[id], size = span(id);
+            return slot.x < p.x || slot.x >= p.x + size.width || slot.y < p.y || slot.y >= p.y + size.height;
+        });
     }
     function available(taken) {
         for (let y = 0; y < local.rows; ++y)
@@ -141,8 +175,14 @@ QtObject {
         return result;
     }
     function accepts(id, pos) {
-        return local.fits && pos && pos.x >= 0 && pos.y >= 0 && pos.x < local.columns && pos.y < local.rows
-            && Object.keys(layout).every(k => k === id || layout[k].x !== pos.x || layout[k].y !== pos.y);
+        const size = span(id);
+        return local.fits && pos && pos.x >= 0 && pos.y >= 0
+            && pos.x + size.width <= local.columns && pos.y + size.height <= local.rows
+            && Object.keys(layout).every(k => {
+                const p = layout[k], other = span(k);
+                return k === id || p.x >= pos.x + size.width || pos.x >= p.x + other.width
+                    || p.y >= pos.y + size.height || pos.y >= p.y + other.height;
+            });
     }
     function start(id, keyboard) {
         active?.cancel();

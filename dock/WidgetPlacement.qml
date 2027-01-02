@@ -14,6 +14,10 @@ QtObject {
     readonly property int stride: size + gap
     readonly property int columns: capacity(area.width)
     readonly property int rows: capacity(area.height)
+    readonly property int spanX: board?.span(widgetId).width ?? 1
+    readonly property int spanY: board?.span(widgetId).height ?? 1
+    readonly property int tileWidth: stride * spanX - gap
+    readonly property int tileHeight: stride * spanY - gap
     readonly property bool fits: columns > 0 && rows > 0
     readonly property point origin: Qt.point(area.x + inset(area.width), area.y + inset(area.height))
     readonly property string key: spaceId ? "widgets/" + spaceId + "/" + widgetId : ""
@@ -40,7 +44,7 @@ QtObject {
         return Math.max(0, Math.min(gap, Math.floor((span - size) / 2)));
     }
     function constrain(column: int, row: int): point {
-        return Qt.point(Math.max(0, Math.min(columns - 1, column)), Math.max(0, Math.min(rows - 1, row)));
+        return Qt.point(Math.max(0, Math.min(columns - spanX, column)), Math.max(0, Math.min(rows - spanY, row)));
     }
     function at(slot: point): point {
         return Qt.point(origin.x + stride * slot.x, origin.y + stride * slot.y);
@@ -68,8 +72,8 @@ QtObject {
     }
     function drag(dx: real, dy: real): void {
         if (!added || !fits || keyboard) return;
-        pointer = Qt.point(Math.max(area.x, Math.min(area.x + area.width - size, position.x + dx)),
-                           Math.max(area.y, Math.min(area.y + area.height - size, position.y + dy)));
+        pointer = Qt.point(Math.max(area.x, Math.min(area.x + area.width - tileWidth, position.x + dx)),
+                           Math.max(area.y, Math.min(area.y + area.height - tileHeight, position.y + dy)));
         pending = constrain(Math.round((pointer.x - origin.x) / stride),
                             Math.round((pointer.y - origin.y) / stride));
         dragging = true;
