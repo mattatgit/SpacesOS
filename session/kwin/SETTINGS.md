@@ -11,7 +11,7 @@ Settings starts reading devices as soon as you open it. It waits up to 160 ms fo
 
 ## Isolated verification
 
-Run from the repository, with a disposable Wayland parent and no personal profile. The first check uses simulated controls and injected timer delivery failures. The second opens every section, checks reduced motion, keyboard navigation, fullscreen and Fold. The third delays the simulated devices and checks Wi-Fi, Bluetooth and sound frame by frame on first open and after a change while closed. It also checks that clicking Wi-Fi still animates. The recordings and captures are for private review only.
+Run from the repository, with a disposable Wayland parent and no personal profile. The first check uses simulated controls and injected timer delivery failures. The second opens every section, checks reduced motion, keyboard navigation, fullscreen and Fold. The third holds back only simulated audio for 600 ms. It samples the visible Overview with Wi-Fi ready, sound pending and its slot reserved, then checks the confirmed thumb in that same position. It covers cold and cached reads, a deliberate Wi-Fi toggle, a rejected click and a separate external change. The recordings and captures are for private review only.
 
 ```sh
 login=$(nix build --no-link --print-out-paths .#kwin-login)

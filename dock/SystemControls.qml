@@ -44,6 +44,7 @@ Process {
     property var readings: ({})
     property var prompt: null
     property string status: ""
+    signal actionRejected()
     readonly property int volume: readings.volume ?? -1
     readonly property int brightness: readings.brightness ?? -1
     readonly property bool muted: !!readings.muted
@@ -67,7 +68,7 @@ Process {
         case "unavailable": return qsTr("Unavailable");
         case "failed": return qsTr("Retrying…");
         case "delayed": return qsTr("Taking longer…");
-        default: return value || (readings[name+"State"] === "unavailable" ? qsTr("Unavailable") : qsTr("Loading…"));
+        default: return value || qsTr("Loading…");
         }
     }
     function setVolume(value: int): void { send("volume", value); }
@@ -88,7 +89,7 @@ Process {
     function device(id: string): void { send("device", id); }
     function answer(allowed: bool, pin: string): void { send("answer", allowed, pin); }
     function send(op, value, secret) {
-        if (!active || stopping || !running) return;
+        if (!active || stopping || !running) { actionRejected(); return; }
         if (op === "volume") lastAudio = ++serial;
         if (op === "brightness") lastDisplay = ++serial;
         status = "";
@@ -130,7 +131,12 @@ Process {
                 if (key+"State" in data && !service.current[key])
                     service.current = Object.assign({}, service.current, {[key]:true});
             if ("prompt" in data) service.prompt = data.prompt;
-            else if ("status" in data) service.status = data.status;
+            else if ("status" in data) {
+                service.status = data.status;
+                // A failed request must not lend its animation to the next
+                // unsolicited device update, even if the same error repeats.
+                if (data.status) service.actionRejected();
+            }
             else {
                 if (data.wifiState === "ready") service.wifiSummary = !data.wifi ? qsTr("Off")
                     : data.networks.find(n => n.active)?.name ?? qsTr("Not connected");

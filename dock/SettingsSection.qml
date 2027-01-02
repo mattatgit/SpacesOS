@@ -112,6 +112,11 @@ Rectangle {
         // Initial reads, external changes and background checks snap in place.
         signal requested()
         Timer { id: intent; interval: 1500 }
+        Connections {
+            target: panel.hw
+            enabled: intent.running && ["wifi","bt","sound"].includes(panel.section)
+            function onActionRejected() { intent.stop(); }
+        }
         onClicked: { intent.restart(); requested(); }
         Accessible.ignored: !panel.known
         Accessible.role: Accessible.Switch
@@ -267,6 +272,7 @@ Rectangle {
         }
     }
     Pill {
+        objectName: "slot-" + panel.section
         x: parent.width-52; y: 6; visible: panel.switched; value: panel.on
         Accessible.name: panel.name
         enabled: panel.known && (panel.section !== "saver" || (panel.saver.available && !panel.saver.running))
@@ -451,10 +457,11 @@ Rectangle {
                 Disc { visible: levels.audio; section: "sound"; deviceIcon: "audio-speakers"; powered: levels.ready }
                 Selector {
                     visible: levels.audio; x: 38; width: parent.width-x; anchors.verticalCenter: parent.verticalCenter
-                    model: panel.hw.outputs; textRole: "name"
+                    objectName: "audioOutput"
+                    model: levels.ready ? panel.hw.outputs : []; textRole: "name"
                     enabled: levels.ready && count > 0
-                    currentIndex: panel.hw.outputs.findIndex(o => o.active)
-                    displayText: currentText || "Output unavailable"
+                    currentIndex: levels.ready ? panel.hw.outputs.findIndex(o => o.active) : -1
+                    displayText: levels.ready ? currentText || "Output unavailable" : panel.hw.caption("audio","")
                     Accessible.name: "Sound output"
                     onActivated: i => panel.hw.output(model[i].id)
                 }
@@ -462,12 +469,15 @@ Rectangle {
             AbstractButton {
                 x: -6; y: 68; width: 24; height: 32
                 enabled: levels.audio && levels.ready; focusPolicy: levels.audio ? Qt.StrongFocus : Qt.NoFocus
+                Accessible.ignored: levels.audio && !levels.ready
                 Accessible.name: levels.audio ? panel.hw.muted ? "Unmute" : "Mute" : "Brightness"
                 onClicked: panel.hw.mute()
                 background: Rectangle { radius: 6; color: parent.visualFocus ? panel.host.hover : "transparent" }
                 contentItem: Item {
                     SettingsGlyph {
                         anchors.centerIn: parent; width: 14; height: 14
+                        objectName: "levelGlyph-" + levels.channel
+                        visible: !levels.audio || levels.ready
                         section: levels.audio ? (panel.hw.muted ? "muted" : "sound") : "brightness"
                         ink: levels.ready ? panel.host.ink : panel.host.soft; portrait: ""
                     }
@@ -527,9 +537,10 @@ Rectangle {
             }
             Caption {
                 id: percent
+                objectName: "percent-" + levels.channel
                 anchors.right: parent.right; y: 72; height: 24; width: levels.ready ? 32 : 114
                 color: panel.host.soft; font.pixelSize: 12; horizontalAlignment: Text.AlignRight
-                text: levels.ready ? Math.round(slider.value) + "%" : panel.hw.caption(levels.channel,"Unavailable")
+                text: levels.ready ? Math.round(slider.value) + "%" : panel.hw.caption(levels.channel,"")
             }
         }
     }
