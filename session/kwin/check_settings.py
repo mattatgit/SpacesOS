@@ -124,6 +124,7 @@ class Study:
                 visit(dock);
                 visit(w.contentItem);
                 return JSON.stringify({p, summaries, full:w.full, minimized:w.minimized, duration:w.duration, brightness:w.hardware.brightness, volume:w.hardware.volume, glass:w.glass, scale:w.displayScale, click:w.clickMode, tile:clockPlacement.added, format:desktop.arlo.clockFormat,
+                    barMenu:bar.showingMenu, settingsY:bar.openSettingsY(),
                     bin:desktop.binFull, shown:w.visible, width:w.width,height:w.height, all:w.all, layout:w.layout,
                     dark:w.dark, expanded:w.expanded, matches:w.results.matches, query:w.term,
                     message:w.confirmation, offset:w.scrollOffset, active:w.saver.activeMinutes,
@@ -136,6 +137,21 @@ class Study:
         if os.environ["SPACES_UI_TEST"] == "--settings-switches":
             fixture["SPACES_SLOW_CONTROL"] = "switches"
         for filename, old, new in (
+            (
+                "SpaceBar.qml",
+                "id: bar",
+                """id: bar
+                function openSettingsY(): real {
+                    if (!systemMenu.visible || !systemMenu.inSettings) return -1;
+                    for (let i = 0; i < systemMenu.count; ++i) {
+                        const row = systemMenu.itemAt(i);
+                        if (row?.entry?.[1] === "window" && row.visible && row.enabled)
+                            return bar.height + systemMenu.topPadding
+                                + row.mapToItem(systemMenu.contentItem, 0, row.height / 2).y;
+                    }
+                    return -1;
+                }""",
+            ),
             (
                 "SystemControls.qml",
                 "id: service",
@@ -687,10 +703,12 @@ class Study:
         x, y, *_ = self.frame()
         v.press(x + 71, y + 25)
         v.wait(lambda: not v.state()["shown"], 3)
-        # The pre-existing quick actions keep their positions.
+        # Home can insert widget actions above Open Settings.
         v.press(30, 23)
+        v.wait(lambda: v.state()["barMenu"], 3)
         v.press(82, 100)
-        v.press(93, 207)
+        v.wait(lambda: v.state()["settingsY"] > 0, 3)
+        v.press(93, v.state()["settingsY"])
         v.wait(lambda: v.state()["shown"], 3)
         assert v.state()["layout"] == after["layout"]
         v.key("Escape")
