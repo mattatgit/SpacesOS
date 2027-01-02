@@ -724,6 +724,15 @@ class Fixture:
 
     def request(self, op, value, secret, sequence=0, target=None):
         d = self.data
+        if op == "wifi" and value and os.getenv("SPACES_SLOW_CONTROL") == "switches":
+            # Reject the second click, then simulate a separate network event.
+            def external():
+                d["wifi"] = True
+                self.refresh()
+                return False
+
+            GLib.timeout_add(180, external)
+            raise ValueError
         if op in ("volume", "brightness"):
             d["audioSequence" if op == "volume" else "displaySequence"] = sequence
         if op in ("volume", "brightness", "wifi", "bluetooth"):
@@ -760,19 +769,22 @@ class Fixture:
 def main():
     if os.getenv("SPACES_CONTROLS_FIXTURE") == "1":
         service = Fixture()
-        if os.getenv("SPACES_SLOW_CONTROL") == "switches":
-            # Exercise both cold and cached opens beyond the Settings reveal deadline.
-            time.sleep(0.6)
-        elif os.getenv("SPACES_SLOW_CONTROL") == "1":
-            # A cold panel must remain dismissible before a slow device replies.
-            delayed = {k: service.data.pop(k) for k in ("displayState", "brightness")}
+        slow = os.getenv("SPACES_SLOW_CONTROL")
+        if slow in ("switches", "1"):
+            # Keep the other controls live during the reveal deadline.
+            keys = (
+                ("audioState", "volume", "muted", "outputs")
+                if slow == "switches"
+                else ("displayState", "brightness")
+            )
+            delayed = {k: service.data.pop(k) for k in keys}
 
             def ready():
                 service.data.update(delayed)
                 service.refresh()
                 return False
 
-            GLib.timeout_add(2500, ready)
+            GLib.timeout_add(600 if slow == "switches" else 2500, ready)
     elif (
         os.getenv("SPACES_SESSION_MODE") == "login"
         and os.getenv("XDG_CURRENT_DESKTOP") in ("Spaces", "SpacesKWin")

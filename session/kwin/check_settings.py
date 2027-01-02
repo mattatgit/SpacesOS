@@ -42,6 +42,13 @@ class Study:
                 settingsWindow.switchSamples = [];
                 return JSON.stringify(frames);
             }
+            function staleReadings(): void {
+                const h = settingsWindow.hardware;
+                h.readings = Object.assign({},h.readings,{audioState:"unavailable",displayState:"unavailable",muted:true});
+                h.current = {};
+                if ([h.caption("audio",""),h.caption("display","")].some(t => t === "Unavailable"))
+                    throw Error("stale availability");
+            }
             function trackDocks(): void {
                 function find(item) {
                     if (item instanceof SettingsSection && item.section === "dock") return item;
@@ -159,9 +166,19 @@ class Study:
                     target: settingsWindow.contentItem.Window.window
                     function onAfterAnimating() {
                         if (!settingsWindow.visible) return;
-                        const sample = {};
+                        const sample = {audio:settingsWindow.hardware.state("audio")};
                         function visit(item) {
                             if (!item.visible) return;
+                            const name = item.objectName;
+                            if (name === "slot-sound") {
+                                const p = item.mapToItem(null,0,0);
+                                sample.slot = [p.x,p.y,item.width,item.height];
+                                sample.enabled = item.enabled;
+                                sample.ignored = item.Accessible.ignored;
+                            }
+                            if (name === "audioOutput") sample.output = item.displayText;
+                            if (name === "percent-audio") sample.level = item.text;
+                            if (name === "levelGlyph-audio") sample.glyph = true;
                             if (item.objectName.startsWith("thumb-"))
                                 sample[item.objectName.slice(6)] = item.x;
                             for (const child of item.children) visit(child);
@@ -334,8 +351,33 @@ class Study:
 
         def verify(label):
             v.wait(lambda: v.state()["summaries"]["wifi"] == "Studio", 4)
-            time.sleep(0.35)
+            v.wait(lambda: v.state()["summaries"]["sound"].endswith("%"), 4)
+            time.sleep(0.2)
             samples = frames()
+            late = [
+                s
+                for s in samples
+                if s.get("wifi") == 18
+                and s["audio"] in ("refresh", "delayed")
+                and "slot" in s
+            ]
+            assert late, samples
+            confirmed = [s for s in samples if "sound" in s][-1]
+            for sample in late:
+                assert "sound" not in sample and not sample.get("glyph"), sample
+                assert not sample["enabled"] and sample["ignored"], sample
+                assert sample["slot"] == confirmed["slot"], (sample, confirmed)
+                for key in ("level", "output"):
+                    assert sample[key] in ("Loading…", "Taking longer…"), sample
+            assert (
+                confirmed["enabled"]
+                and not confirmed["ignored"]
+                and confirmed["output"] == "Speakers"
+            ), confirmed
+            print(
+                "PASS visible Overview with Wi-Fi ready, audio neutral then confirmed in same slot",
+                flush=True,
+            )
             for section in ("wifi", "bt", "sound"):
                 positions = [s[section] for s in samples if section in s]
                 assert positions and all(x == 18 for x in positions), (
@@ -361,9 +403,20 @@ class Study:
             positions and positions[-1] == 2 and any(2 < x < 18 for x in positions)
         ), positions
         print("PASS user toggle still animates", flush=True)
+        v.press(x + 328, y + 448)
+        v.wait(lambda: v.state()["summaries"]["wifi"] == "Studio", 3)
+        time.sleep(0.25)
+        positions = [s["wifi"] for s in frames() if "wifi" in s]
+        assert (
+            positions and positions[-1] == 18 and all(x in (2, 18) for x in positions)
+        ), positions
+        print("PASS rejected click followed by external Wi-Fi change snaps", flush=True)
+        v.press(x + 328, y + 448)
+        v.wait(lambda: v.state()["summaries"]["wifi"] == "Off", 3)
         v.key("Escape")
         v.wait(lambda: not v.state()["shown"], 3)
         frames()
+        v.s.shell_call("staleReadings")
         # A new fixture starts with Wi-Fi on, unlike the cached last reading.
         v.press(*v.state()["p"]["settings"])
         v.wait(lambda: v.state()["shown"], 3)
