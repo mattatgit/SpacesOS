@@ -28,7 +28,9 @@ FloatingWindow {
     readonly property color chip: dark ? "#2e2e2e" : "#fafafa"
     readonly property bool glass: !!desktop.materials?.live && Quickshell.env("SPACES_REDUCED_TRANSPARENCY") !== "1"
     readonly property color backdrop: glass ? (dark ? "#c9202122" : "#bff3f3f3") : (dark ? "#222222" : "#eeeeec")
-    readonly property real displayScale: desktop.approvedScreen?.devicePixelRatio ?? 0
+    // On fractional Wayland outputs the screen can report the rounded
+    // buffer scale (2) while this window actually renders at 1.5.
+    readonly property real displayScale: root.Window.window?.devicePixelRatio ?? 0
     property int availableWidth: desktop.approvedScreen?.width ?? 768
     readonly property int availableHeight: desktop.approvedScreen?.height ?? 840
     readonly property string displaySize: displayScale > 0 && desktop.approvedScreen
