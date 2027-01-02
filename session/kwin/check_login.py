@@ -101,6 +101,7 @@ STUDIES.update(
         "check_tools",
     )
 )
+STUDIES.update(dict.fromkeys(("--up-next", "--up-next-return"), "check_up_next"))
 STUDIES["--notes-art"] = "check_note_art"
 STUDIES.update(
     dict.fromkeys(
@@ -642,6 +643,11 @@ if __name__ == "__main__":
         saved = {}
         for mode in ("--saver-corners", "--saver-corners-saved"):
             check(ui=Path(sys.argv[2]) / mode[2:], mode=mode, saver_state=saved)
+    elif len(sys.argv) == 3 and sys.argv[1] == "--up-next":
+        with tempfile.TemporaryDirectory() as tmp:
+            prefs = Path(tmp) / "placement"
+            for mode in ("--up-next", "--up-next-return"):
+                check(ui=Path(sys.argv[2]) / mode[2:], mode=mode, clock_state=prefs)
     elif len(sys.argv) == 3 and sys.argv[1] == "--world":
         with tempfile.TemporaryDirectory() as tmp:
             prefs = Path(tmp) / "placement"
