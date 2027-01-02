@@ -14,6 +14,10 @@ QtObject {
     readonly property int stride: size + gap
     readonly property int columns: capacity(area.width)
     readonly property int rows: capacity(area.height)
+    readonly property int spanX: board?.span(widgetId).width ?? 1
+    readonly property int spanY: board?.span(widgetId).height ?? 1
+    readonly property int tileWidth: stride * spanX - gap
+    readonly property int tileHeight: stride * spanY - gap
     readonly property bool fits: columns > 0 && rows > 0
     readonly property point origin: Qt.point(area.x + inset(area.width), area.y + inset(area.height))
     readonly property string key: spaceId ? "widgets/" + spaceId + "/" + widgetId : ""
@@ -33,6 +37,21 @@ QtObject {
     readonly property point destination: accepted ? at(pending) : position
     readonly property point face: dragging ? pointer : destination
 
+    // Measure both sides against the actual reserved cells, not just the
+    // output edges. If neither fits, the grid gap and the inner padding
+    // together still fit a compact control strip without shifting any card.
+    function headerSpace() {
+        let above = position.y - area.y;
+        let below = area.y + area.height - position.y - tileHeight;
+        for (const p of Object.values(board.clockCells)) {
+            if (p.x < cell.x || p.x >= cell.x + spanX) continue;
+            const top = at(p).y;
+            if (p.y < cell.y) above = Math.min(above,position.y - top - size);
+            else below = Math.min(below,top - position.y - tileHeight);
+        }
+        const under = above < 40 && below > above;
+        return {below:under, extension:Math.max(0, Math.min(40,under ? below : above))};
+    }
     function capacity(span: real): int {
         return span < size ? 0 : Math.max(1, Math.floor((span - gap) / stride));
     }
@@ -40,7 +59,7 @@ QtObject {
         return Math.max(0, Math.min(gap, Math.floor((span - size) / 2)));
     }
     function constrain(column: int, row: int): point {
-        return Qt.point(Math.max(0, Math.min(columns - 1, column)), Math.max(0, Math.min(rows - 1, row)));
+        return Qt.point(Math.max(0, Math.min(columns - spanX, column)), Math.max(0, Math.min(rows - spanY, row)));
     }
     function at(slot: point): point {
         return Qt.point(origin.x + stride * slot.x, origin.y + stride * slot.y);
@@ -68,8 +87,8 @@ QtObject {
     }
     function drag(dx: real, dy: real): void {
         if (!added || !fits || keyboard) return;
-        pointer = Qt.point(Math.max(area.x, Math.min(area.x + area.width - size, position.x + dx)),
-                           Math.max(area.y, Math.min(area.y + area.height - size, position.y + dy)));
+        pointer = Qt.point(Math.max(area.x, Math.min(area.x + area.width - tileWidth, position.x + dx)),
+                           Math.max(area.y, Math.min(area.y + area.height - tileHeight, position.y + dy)));
         pending = constrain(Math.round((pointer.x - origin.x) / stride),
                             Math.round((pointer.y - origin.y) / stride));
         dragging = true;

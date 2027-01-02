@@ -51,9 +51,25 @@ ShellRoot {
         area: Qt.rect(0, topBar.height, wallpaper.width,
                       wallpaper.height - topBar.height - desktop.profile - dock.edgeInset)
     }
+    WidgetPlacement {
+        id: nextPlacement
+        settings: desktop.preferences
+        widgetId: "upNext"
+        board: world
+        spaceId: clockPlacement.spaceId
+        area: clockPlacement.area
+        property int requestedRows: desktop.initialized && Number(settings.value("upNext/rows",1)) === 2 ? 2 : 1
+        function resize(rows) {
+            cancel();
+            requestedRows = rows;
+            settings.setValue("upNext/rows",rows);
+            settings.sync();
+        }
+    }
     WorldClocks {
         id: world
         local: clockPlacement
+        upNext: nextPlacement
         twentyFour: desktop.arlo.clockFormat === 24
     }
     // One blocking, read-only DPMS observer serves the whole grid.
@@ -171,6 +187,7 @@ ShellRoot {
         mask: Region { width: desktop.kwin ? wallpaper.width : 0; height: wallpaper.height }
         color: "#242725"
         SpaceScene {
+            id: scene
             anchors.fill: parent; navigation: desktop.navigation
             sampleStrip: !desktop.kwin
             visible: navigation.inside; reducedMotion: desktop.reducedMotion
@@ -180,7 +197,7 @@ ShellRoot {
             visible: !!preview?.onGrid && (preview.dragging || preview === world.draft)
             readonly property point slot: preview ? preview.at(preview.pending) : Qt.point(0,0)
             x: slot.x; y: slot.y
-            width: clockPlacement.size; height: width
+            width: preview?.tileWidth ?? 160; height: preview?.tileHeight ?? 160
             radius: homeClock.corner
             color: preview?.accepted ? "#20ffffff" : "#35ff6633"
             border.color: preview?.accepted ? "#ceffffff" : "#ff6a3a"
@@ -198,7 +215,7 @@ ShellRoot {
                     font.family: desktop.fontFamily; font.pixelSize: 12; font.weight: Font.Medium
                     color: "white"; elide: Text.ElideRight
                     width: Math.min(implicitWidth,120)
-                    text: world.catalogue[world.draft.widgetId]?.name ?? qsTr("Device")
+                    text: world.draft.widgetId === "upNext" ? qsTr("Up Next") : world.catalogue[world.draft.widgetId]?.name ?? qsTr("Device")
                 }
             }
             Rectangle {
@@ -235,7 +252,11 @@ ShellRoot {
                     const ids = Object.keys(world.layout);
                     if (!ids.length) return;
                     const i = movingClock ? ids.indexOf(world.draft.widgetId) + 1 : 0;
-                    movingClock = world.start(ids[i % ids.length], true);
+                    const id = ids[i % ids.length];
+                    if (id === "upNext") {
+                        world.draft.cancel();
+                        nextWidget.enter();
+                    } else movingClock = world.start(id, true);
                     event.accepted = true;
                 } else if (movingClock) world.draft.handleKey(event);
             }
@@ -246,10 +267,20 @@ ShellRoot {
                 }
             }
             onClicked: {
+                if (nextWidget.activeFocus) wallpaperMouse.forceActiveFocus();
                 if (movingClock) world.draft.cancel();
                 if (desktop.kwinLogin) desktop.loginFocus.background = true;
                 else desktop.compositor.dispatch({op:"background"});
             }
+        }
+        UpNext {
+            id: nextWidget
+            wallpaper: scene
+            desktop: desktop
+            placement: nextPlacement
+            visible: homeClock.online && desktop.personal && desktop.loginFocus.safe
+                && clockPower.powered && nextPlacement.mapped
+            onDismissed: wallpaperMouse.forceActiveFocus()
         }
         // Keep the study in the desktop layer. Applications, menus, the dock
         // and the sidebar keep their normal surfaces and input regions.

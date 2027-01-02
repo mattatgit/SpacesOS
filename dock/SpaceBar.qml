@@ -114,6 +114,9 @@ Rectangle {
                 [qsTr("Focus Dock"), "dock"], [qsTr("Trackpad…"), "trackpad"],
                 [qsTr("Sound"), "audio"], [qsTr("Battery"), "battery"],
                 [qsTr("Screensaver"), "saver", bar.saver.available],
+                ...(bar.world && bar.desktop.personal ? [[bar.world.upNext.added
+                    ? qsTr("Remove Up Next") : qsTr("Add Up Next"), "upNext",
+                    bar.world.upNext.added || !!bar.world.footprint]] : []),
                 [qsTr("Open Settings…"), "window", bar.saver.available]
             ] : [
                 [qsTr("Show Overview"), "overview", bar.desktop.navigation.inside],
@@ -134,6 +137,7 @@ Rectangle {
                     return;
                 }
                 switch (action) {
+                case "upNext": Qt.callLater(() => bar.world.toggleUpNext()); break;
                 case "window": Qt.callLater(bar.desktop.settingsRequested); break;
                 case "about": Qt.callLater(() => about.popup(mark, 0, mark.height)); break;
                 case "settings": Qt.callLater(() => settingsMenu.present(mark)); break;
