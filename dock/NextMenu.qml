@@ -42,7 +42,14 @@ Popup {
     function focusList() {
         list.currentIndex = 0; list.positionViewAtBeginning(); list.forceActiveFocus();
     }
-    function change(name) { section = name; focusList(); }
+    function change(name) {
+        const back = entries[0]?.[4] && entries[0][1] === name;
+        section = name;
+        focusList();
+        if (!host.motion) return;
+        slide.from = back ? -26 : 26;
+        transition.restart();
+    }
     function choose(row) {
         if (!row) return;
         const action = row[1];
@@ -79,6 +86,14 @@ Popup {
         border.width: 1; border.color: menu.host.dark ? "#40ffffff" : "#24000000"
     }
     contentItem: Column {
+        id: page
+        clip: true
+        transform: Translate { id: shift }
+        ParallelAnimation {
+            id: transition
+            NumberAnimation { id: slide; target: shift; property: "x"; to: 0; duration: 160; easing.type: Easing.OutCubic }
+            NumberAnimation { target: page; property: "opacity"; from: 0.3; to: 1; duration: 125 }
+        }
         ListView {
             id: list
             width: parent.width; height: menu.height-12-(tuning.visible ? 164 : 0)
@@ -137,6 +152,7 @@ Popup {
                     }
                     Slider {
                         id: slider
+                        objectName: index ? "colour" : "strength"
                         width: parent.width; height: 36
                         from: index ? 0 : 20; to: 100; stepSize: 1
                         Accessible.name: modelData
@@ -157,6 +173,7 @@ Popup {
                 }
             }
             NextButton {
+                objectName: "resetRest"
                 text: "Reset to defaults"; host: menu.host; width: parent.width; normal: menu.host.press
                 onClicked: menu.host.style.change(65,60)
             }

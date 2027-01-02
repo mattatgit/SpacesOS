@@ -62,6 +62,38 @@ Item {
             grid.toggleUpNext();
             verify(!next.mapped); verify(clock.mapped);
         }
+        function test_headerGap() {
+            clock.area = Qt.rect(0,48,1190,680);
+            clock.save(true,Qt.point(1,2));
+            next.requestedRows = 2;
+            grid.toggleUpNext();
+            compare(next.cell,Qt.point(0,0));
+            const pos = next.position;
+            const header = next.headerSpace();
+            compare(header.extension,24);
+            verify(header.below ? pos.y + next.tileHeight + header.extension <= clock.position.y
+                                : pos.y - header.extension >= next.area.y);
+            compare(next.position,pos);
+            clock.save(false,Qt.point(1,2));
+            compare(next.headerSpace().extension,40);
+            verify(next.headerSpace().below);
+            clock.save(true,Qt.point(1,0));
+            compare(next.cell,Qt.point(0,1));
+            verify(next.headerSpace().below);
+        }
+        function test_anchor() {
+            const rows = [9,8,7,6,5,4,3].map(number => ({number}));
+            compare(Issues.retainedPage(rows,[5,4],4,0),1);
+            compare(Issues.retainedPage(rows,[12,7],4,1),0);
+            compare(Issues.retainedPage([], [5,4],4,3),0);
+        }
+        function test_scopeSearch() {
+            const row = Issues.describe({number:147,comments:2,title:"Settings",labels:[]});
+            const opts = {query:"#147", scope:"Backlog", saved:[]};
+            compare(Issues.filter([row],opts).length,0);
+            opts.scope = "All open";
+            compare(Issues.filter([row],opts)[0].number,147);
+        }
         function test_metadata() {
             const data = [
                 Issues.describe({number:123,comments:2,title:"Build handoff · Files · Search",labels:["in review"],updated:"2026"}),

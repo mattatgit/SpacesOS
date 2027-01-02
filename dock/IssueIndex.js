@@ -57,3 +57,13 @@ function filter(rows, options, ignore) {
     else result.sort((a,b) => Number(a.comments>0) - Number(b.comments>0) || b.number-a.number);
     return result;
 }
+
+// Retain the first surviving issue from the visible page, even if newer
+// issues arrived or a first comment moved the old anchor out of Backlog.
+function retainedPage(results, numbers, size, fallback) {
+    for (const n of numbers) {
+        const index = results.findIndex(r => r.number === n);
+        if (index !== -1) return Math.floor(index / size);
+    }
+    return Math.max(0, Math.min(fallback, Math.ceil(results.length/size)-1));
+}

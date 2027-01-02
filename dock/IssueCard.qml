@@ -61,7 +61,13 @@ FocusScope {
         height: 24; radius: 6; width: Math.min(card.width-65,Math.max(88,badge.implicitWidth+20))
         color: card.host.dark ? "#444547" : "#f8f8f8"
         opacity: card.hot ? 0 : 1
-        Behavior on opacity { NumberAnimation { duration: card.host.motion ? 110 : 0 } }
+        Behavior on opacity {
+            enabled: card.host.motion
+            SequentialAnimation {
+                PauseAnimation { duration: card.hot ? 0 : 55 }
+                NumberAnimation { duration: 70; easing.type: Easing.InOutQuad }
+            }
+        }
         Text {
             id: badge
             anchors.centerIn: parent; width: parent.width-8; horizontalAlignment: Text.AlignHCenter
@@ -75,7 +81,13 @@ FocusScope {
         id: actions
         y: 8; x: card.width-width-8+(1-opacity)*6; spacing: 6
         opacity: card.hot ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: card.host.motion ? 170 : 0; easing.type: Easing.OutCubic } }
+        Behavior on opacity {
+            enabled: card.host.motion
+            SequentialAnimation {
+                PauseAnimation { duration: card.hot ? 50 : 0 }
+                NumberAnimation { duration: 100; easing.type: Easing.InOutQuad }
+            }
+        }
         enabled: card.hot
         Rectangle {
             width: ask.width + more.width; height: 24; color: card.action; radius: 6

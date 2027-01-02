@@ -37,6 +37,21 @@ QtObject {
     readonly property point destination: accepted ? at(pending) : position
     readonly property point face: dragging ? pointer : destination
 
+    // Measure both sides against the actual reserved cells, not just the
+    // output edges. If neither fits, the grid gap and the inner padding
+    // together still fit a compact control strip without shifting any card.
+    function headerSpace() {
+        let above = position.y - area.y;
+        let below = area.y + area.height - position.y - tileHeight;
+        for (const p of Object.values(board.clockCells)) {
+            if (p.x < cell.x || p.x >= cell.x + spanX) continue;
+            const top = at(p).y;
+            if (p.y < cell.y) above = Math.min(above,position.y - top - size);
+            else below = Math.min(below,top - position.y - tileHeight);
+        }
+        const under = above < 40 && below > above;
+        return {below:under, extension:Math.max(0, Math.min(40,under ? below : above))};
+    }
     function capacity(span: real): int {
         return span < size ? 0 : Math.max(1, Math.floor((span - gap) / stride));
     }

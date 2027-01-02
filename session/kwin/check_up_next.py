@@ -15,8 +15,20 @@ class Study:
                 clockPlacement.save(true,Qt.point(0,0));
 
             }
-            function preferencesForTest(): void {
-                nextWidget.style.change(72,37);
+            // Simulate changed GitHub snapshots on the disposable copy only.
+            function firstComment(): void {
+                const w = nextWidget, id = w.results[0].number;
+                w.feed.receive(w.feed.rows.filter(r => r.number !== id));
+                w.feed.receive(w.feed.rows.map(r => r.number === id
+                    ? Object.assign({},r,{comments:1,status:"Open"}) : r));
+            }
+            function closeSaved(): void {
+                const feed = nextWidget.feed;
+                feed.receive(feed.rows.filter(r => !feed.saved.includes(r.number)));
+            }
+            function crowded(): void {
+                clockPlacement.save(true,Qt.point(1,2));
+                nextPlacement.save(true,Qt.point(0,0));
             }
             function refreshFeed(): void { nextWidget.feed.refresh(); }
             function light(): void { desktop.library.appearance = "light"; }
@@ -32,9 +44,12 @@ class Study:
                     for (const c of item.children) walk(c);
                 }
                 walk(w);
+                if (w.menu.visible) walk(w.menu.contentItem);
                 return JSON.stringify({visible:w.visible, p, clock:homeClock.ticking, status:w.feed.state,
                     barMenu:bar.showingMenu, settingsMenu:bar.showingSettings,refreshing:w.feed.refreshing,size:w.feed.rows.length,first:w.results[w.page*w.perPage]?.number, page:w.page, count:w.results.length,
                     scope:w.scope,saved:w.feed.saved,show:w.reveal,menu:w.menu.visible?w.menu.section:"",
+                    waiting:!!w.feed.waiting,openSaved:w.feed.openSaved,extension:w.extension,
+                    preview:w.style.preview,strength:w.style.strength,colour:w.style.colour,empty:w.empty,
                     query:w.field.text,search:w.searching,rows:nextPlacement.spanY,focus:w.activeFocus,
                     cell:[nextPlacement.cell.x,nextPlacement.cell.y],drag:nextPlacement.dragging,
                     alpha:w.style.fade,saturation:w.style.saturation,moving:nextPlacement.keyboard,filter:w.filters.order});
@@ -79,7 +94,8 @@ class Study:
             state = expect(visible=True, clock=True, cell=[0, 1], rows=2)
             assert len(state["saved"]) == 1, state
             v.click.position(1770, 1010)
-            expect(alpha=0.72, saturation=0.37)
+            assert state["strength"] != 65 and state["colour"] != 60, state
+            expect(alpha=state["strength"] / 100, saturation=state["colour"] / 100)
             expect(status="ready")
             point("card0")
             press("selector")
@@ -99,6 +115,12 @@ class Study:
                 v.key("Down")
             v.key("Right")
             expect(menu="order")
+            v.key("Left")
+            expect(menu="filter")
+            for _ in range(3):
+                v.key("Down")
+            v.key("Right")
+            expect(menu="order")
             v.key("Down")
             v.key("Down")
             v.key("Return")
@@ -107,6 +129,17 @@ class Study:
             print(
                 "PASS All open, paging, Saved return and keyboard sorting", flush=True
             )
+            v.s.shell_call("crowded")
+            time.sleep(0.4)
+            state = expect(cell=[0, 0], rows=2, extension=24)
+            before = state["p"]["card0"]
+            point("card0")
+            state = expect(show=True)
+            assert (
+                state["p"]["card0"] == before and state["p"]["header"][1] >= 48 + 16
+            ), state
+            capture("clock-gap")
+            print("PASS compact header clear of Clock and cards", flush=True)
             v.press(1170, 600)
             v.key("Tab")
             v.key("Tab")
@@ -189,6 +222,33 @@ class Study:
             saved=[state["first"]],
         )
         print("PASS live refresh retains focus, search and favourite", flush=True)
+        v.s.shell_call("firstComment")
+        expect(waiting=True, count=1)
+        v.press(1170, 600)
+        term = str(state["first"])
+        expect(
+            waiting=False,
+            count=0,
+            query=term,
+            search=True,
+            openSaved=1,
+            empty="No matches in Backlog",
+        )
+        capture("backlog-empty")
+        press("broaden")
+        expect(scope="All open", query=term, count=1, first=state["first"])
+        capture("all-open")
+        v.s.shell_call("closeSaved")
+        v.press(1170, 600)
+        expect(openSaved=0, count=0, saved=[state["first"]])
+        v.s.shell_call("refreshFeed")
+        expect(openSaved=1, count=1, status="ready")
+        print(
+            "PASS deferred first comment, broaden query, close and reopen favourite",
+            flush=True,
+        )
+        point("card0")
+        press("find")
         v.key("Escape")
         expect(search=False)
         point("card0")
@@ -219,5 +279,41 @@ class Study:
         expect(menu="", rows=2, cell=[0, 1])
         time.sleep(0.4)
         capture("two-rows")
-        v.s.shell_call("preferencesForTest")
+        point("card0")
+        press("layout")
+        expect(menu="layout")
+        v.key("Down")
+        v.key("Down")
+        v.key("Right")
+        expect(menu="rest", preview=True, alpha=0.65, saturation=0.6)
+
+        def tune(name, offset):
+            point(name)
+            x, y = v.state()["p"][name]
+            v.click.state(1)
+            for i in range(1, 13):
+                v.click.position(round((x + offset * i / 12) * 1.5), round(y * 1.5))
+                time.sleep(0.026)
+            live = v.state()
+            v.click.state(0)
+            assert (
+                live["preview"]
+                and live["alpha"] == live["strength"] / 100
+                and live["saturation"] == live["colour"] / 100
+            ), live
+            return live
+
+        assert tune("strength", 44)["strength"] > 70
+        assert tune("colour", -72)["colour"] < 30
+        capture("live-preview")
+        press("resetRest")
+        expect(alpha=0.65, saturation=0.6, strength=65, colour=60)
+        tune("strength", 28)
+        tune("colour", -30)
+        v.key("Escape")
+        expect(menu="", preview=False)
+        print(
+            "PASS pointer sliders, live preview, reset and independent adjustments",
+            flush=True,
+        )
         print("PASS Saved, search, themes and header grid drag", flush=True)

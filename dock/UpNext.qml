@@ -25,17 +25,13 @@ FocusScope {
     property bool keyboard: false
     property bool searching: false
     property bool pinned: desktop.initialized && Number(desktop.preferences.value("upNext/header",0)) === 1
-    readonly property bool engaged: hover.hovered || placement.editing || popup.visible || searching
+    readonly property bool engaged: hover.hovered || placement.editing || popup.visible || query.activeFocus
         || (keyboard && activeFocus) || notice.running
     readonly property bool reveal: engaged || pinned
-    readonly property bool below: {
-        const cell = placement.cell;
-        if (placement.position.y - placement.area.y < 40) return true;
-        if (placement.position.y + placement.tileHeight + 40 > placement.area.y + placement.area.height) return false;
-        return Object.values(placement.board.clockCells).some(p => p.y === cell.y-1
-            && p.x >= cell.x && p.x < cell.x + placement.spanX);
-    }
-    property real lift: reveal ? 40 : 0
+    readonly property var clearance: placement.headerSpace()
+    readonly property bool below: clearance.below
+    readonly property int extension: clearance.extension
+    property real lift: reveal ? extension : 0
     Behavior on lift { NumberAnimation { duration: widget.motion ? 210 : 0; easing.type: Easing.OutCubic } }
     readonly property int columns: width >= 990 ? 4 : width >= 740 ? 3 : width >= 490 ? 2 : 1
     readonly property int perPage: columns * placement.spanY
@@ -50,8 +46,12 @@ FocusScope {
         : source.state === "offline" ? qsTr("Offline") : ""
     readonly property string empty: source.state === "loading" ? qsTr("Checking GitHub…")
         : status && !source.rows.length ? status + qsTr(" · No cached issues")
-        : scope === "Saved" && !source.saved.length ? qsTr("Use the star to save issues here.")
+        : scope === "Saved" && !source.openSaved ? qsTr("No open saved issues")
+        : scope === "Saved" ? qsTr("No matches in Saved")
+        : scope === "Backlog" ? qsTr("No matches in Backlog")
         : qsTr("No matching open issues")
+    readonly property bool broaden: !!query.text.trim() && !!source.rows.length
+        && (scope !== "All open" || !!filters.area || !!filters.status || !!filters.to)
     onPagesChanged: if (page >= pages) page = pages-1
     x: placement.face.x; y: placement.face.y
     width: placement.tileWidth; height: placement.tileHeight
@@ -59,10 +59,22 @@ FocusScope {
     Behavior on x { enabled: widget.settled && !widget.placement.dragging && widget.motion; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
     Behavior on y { enabled: widget.settled && !widget.placement.dragging && widget.motion; NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
     Behavior on height { enabled: widget.settled && widget.motion; NumberAnimation { duration: 210; easing.type: Easing.OutCubic } }
-    UpNextFeed { id: source; active: widget.visible; interacting: widget.engaged; settings: widget.desktop.initialized ? widget.desktop.preferences : null }
+    UpNextFeed {
+        id: source
+        active: widget.visible
+        interacting: widget.engaged
+        settings: widget.desktop.initialized ? widget.desktop.preferences : null
+        onReplacing: snapshot => {
+            const first = widget.page*widget.perPage;
+            const numbers = widget.results.slice(first, first+widget.perPage).map(r => r.number);
+            source.rows = snapshot;
+            widget.page = Issues.retainedPage(widget.results,numbers,widget.perPage,widget.page);
+        }
+    }
     WidgetAppearance {
         id: rest; settings: widget.desktop.initialized ? widget.desktop.preferences : null; prefix: "upNext/"
         engaged: widget.engaged; reducedMotion: !widget.motion
+        preview: popup.visible && popup.section === "rest"
     }
     function enter() {
         keyboard = true;
@@ -224,11 +236,23 @@ FocusScope {
                             Behavior on height { NumberAnimation { duration: widget.motion ? 210 : 0; easing.type: Easing.OutCubic } }
                         }
                     }
-                    Text {
-                        anchors.centerIn: parent; width: parent.width-20
-                        visible: !widget.results.length; text: widget.empty
-                        horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
-                        font.family: widget.family; font.pixelSize: 15; color: widget.ink
+                    Column {
+                        anchors.centerIn: parent; width: parent.width-12; spacing: 8
+                        visible: !widget.results.length
+                        Text {
+                            width: parent.width; text: widget.empty
+                            horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap
+                            font.family: widget.family; font.pixelSize: 15; color: widget.ink
+                        }
+                        NextButton {
+                            objectName: "broaden"
+                            visible: widget.broaden; host: widget
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: qsTr("Search all open issues")
+                            pixels: rail.width < 200 ? 11 : 13
+                            paddingX: 6; normal: widget.press
+                            onClicked: { widget.selectScope("All open"); widget.search(); }
+                        }
                     }
                     WheelHandler {
                         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
@@ -245,9 +269,9 @@ FocusScope {
                 Item {
                     id: header
                     objectName: "header"
-                    x: 8; width: parent.width-16; height: 48
-                    y: widget.below ? widget.height-8-(40-widget.lift) : -widget.lift
-                    opacity: widget.lift/40
+                    x: 8; width: parent.width-16; height: Math.max(32,widget.extension+8)
+                    y: widget.below ? widget.height-height+widget.lift : -widget.lift
+                    opacity: widget.extension ? widget.lift/widget.extension : Number(widget.reveal)
                     visible: opacity > 0
                     enabled: widget.reveal
                     MouseArea {
@@ -302,7 +326,7 @@ FocusScope {
                             visible: !controls.tiny && (!controls.narrow || !widget.searching)
                             selected: widget.scope === "Saved"
                             text: controls.narrow ? "" : "Saved"
-                            count: !controls.narrow && source.saved.length ? String(source.saved.length) : ""
+                            count: !controls.narrow && source.openSaved ? String(source.openSaved) : ""
                             Accessible.name: selected ? qsTr("Return to previous view") : qsTr("Saved")
                             onClicked: widget.selectScope("Saved")
                         }

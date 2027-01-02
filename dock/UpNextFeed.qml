@@ -10,9 +10,18 @@ QtObject {
     // Do not replace a target under the pointer or change a focused card
     // during an action. Deliver a changed snapshot after interaction ends.
     property var waiting: null
-    onInteractingChanged: if (!interacting && waiting) {
-        rows = waiting;
+    signal replacing(var snapshot)
+    readonly property int openSaved: rows.filter(r => saved.includes(r.number)).length
+    function receive(snapshot) {
         waiting = null;
+        if (JSON.stringify(snapshot) === JSON.stringify(rows)) return;
+        if (interacting && rows.length) waiting = snapshot;
+        else replacing(snapshot);
+    }
+    onInteractingChanged: if (!interacting && waiting) {
+        const newest = waiting;
+        waiting = null;
+        replacing(newest);
     }
     required property var settings
     property var rows: []
@@ -57,12 +66,7 @@ QtObject {
                 const reply = JSON.parse(line);
                 if (reply.state === "cached" && feed.state !== "loading") return;
                 if (reply.issues) {
-                    const rows = reply.issues.map(Issues.describe);
-                    feed.waiting = null;
-                    if (JSON.stringify(rows) !== JSON.stringify(feed.rows)) {
-                        if (feed.interacting && feed.rows.length) feed.waiting = rows;
-                        else feed.rows = rows;
-                    }
+                    feed.receive(reply.issues.map(Issues.describe));
                 }
                 if (reply.retry) feed.retryAt = Date.now() + reply.retry * 1000;
                 feed.state = reply.state;

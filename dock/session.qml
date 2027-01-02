@@ -267,6 +267,7 @@ ShellRoot {
                 }
             }
             onClicked: {
+                if (nextWidget.activeFocus) wallpaperMouse.forceActiveFocus();
                 if (movingClock) world.draft.cancel();
                 if (desktop.kwinLogin) desktop.loginFocus.background = true;
                 else desktop.compositor.dispatch({op:"background"});
