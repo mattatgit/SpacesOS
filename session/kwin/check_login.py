@@ -102,7 +102,7 @@ STUDIES.update(
     )
 )
 STUDIES["--notes-art"] = "check_note_art"
-STUDIES["--settings"] = "check_settings"
+STUDIES.update(dict.fromkeys(("--settings", "--settings-cards"), "check_settings"))
 
 SHADOWS = ("--shadows", "--shadow-uniform", "--shadow-before")
 STUDIES.update(dict.fromkeys(SHADOWS, "check_shadows"))

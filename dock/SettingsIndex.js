@@ -66,3 +66,7 @@ function search(query, extra) {
     }
     return {matches, related}
 }
+function minutes(value) {
+    if (value % 60 === 0) return value === 60 ? "1 hour" : value / 60 + " hours"
+    return value === 1 ? "1 minute" : value + " minutes"
+}

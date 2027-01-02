@@ -585,6 +585,11 @@ ShellRoot {
     }
     SettingsWindow {
         id: settingsWindow
+        onDevices: section => {
+            if (!desktop.controlsAvailable || !layers.online) return;
+            desktop.quickOpen = true;
+            quickCard.item?.navigate(section === "wifi" ? "wifi" : "bluetooth");
+        }
         desktop: desktop
         saver: bar.saver
         online: layers.online

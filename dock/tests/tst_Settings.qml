@@ -4,6 +4,14 @@ import "../SettingsIndex.js" as Index
 TestCase {
     name: "Settings"
 
+    function test_durationLabels() {
+        compare(Index.minutes(1), "1 minute");
+        compare(Index.minutes(15), "15 minutes");
+        compare(Index.minutes(60), "1 hour");
+        compare(Index.minutes(90), "90 minutes");
+        compare(Index.minutes(120), "2 hours");
+    }
+
     function test_timerWarnings() {
         const saved = [2,5,3];
         compare(Index.timerWarning(saved,saved), "");

@@ -23,27 +23,30 @@ Rectangle {
         if (!available) return hw.state(channel) === "loading" ? "Checking…" : "Unavailable";
         return hw.caption(channel,summary);
     }
+    readonly property var connections: section === "bt" ? hw.devices.filter(d => d.active) : []
+    readonly property string batteryState: desktop.fullyCharged ? "Fully charged" : desktop.charging ? "Charging" : "On battery"
     readonly property string summary: {
         switch (section) {
         case "user": return host.user;
         case "look": return host.appearance;
-        case "access": return desktop.reducedMotion ? "Reduced motion" : "Standard";
+        case "access": return desktop.reducedMotion ? "Reduced motion" : "Default";
         case "clock": return desktop.arlo.clockFormat + " hour";
-        case "dock": return desktop.profile + " px";
+        case "dock": return desktop.profile + "px";
         case "saver": return saver.names[saver.choices.indexOf(saver.current)];
-        case "lock": return saver.activeMinutes?.[1] === saver.minutes[1] ? saver.minutes[1] + " min"
+        case "lock": return saver.activeMinutes?.[1] === saver.minutes[1] ? Index.minutes(saver.minutes[1])
             : saver.checking ? "Checking…" : "Unconfirmed";
-        case "display": return hw.brightness < 0 ? "" : hw.brightness + "%";
+        case "display": return host.displayScale > 0 ? Math.round(host.displayScale * 100) + "%" : "Unavailable";
+        case "pad": return host.clickMode === "tapping" ? "Tap to click" : host.clickMode === "physical" ? "Physical clicks" : "Unavailable";
         case "wifi": return radio("wifi", hw.wifiAvailable, hw.wifiSummary);
         case "bt": return radio("bluetooth", hw.bluetoothAvailable, hw.bluetooth
-            ? hw.devices.filter(d => d.connected).map(d => d.name).join(", ") || "Not connected" : "Off");
-        case "sound": return hw.volume < 0 ? "" : hw.muted ? "Muted" : hw.volume + "%";
-        case "power": return desktop.charge < 0 ? "" : Math.round(desktop.charge) + "%";
+            ? connections.length + (connections.length === 1 ? " device connected" : " devices connected") : "Off");
+        case "sound": return hw.volume < 0 ? hw.caption("audio", "Unavailable") : hw.muted ? "Muted" : hw.volume + "%";
+        case "power": return desktop.charge < 0 ? "Unavailable" : Math.round(desktop.charge) + "% · " + batteryState;
         default: return "";
         }
     }
     width: host.columnWidth
-    implicitHeight: expanded ? Math.max(160, 48 + details.height + 16) : 48
+    implicitHeight: expanded ? Math.max(compact ? 0 : 160, details.y + details.height + 16) : 48
     height: implicitHeight
     clip: compact
     Behavior on height {
@@ -71,6 +74,8 @@ Rectangle {
         }
     }
     component Caption: Text {
+        property int weight: 500
+        font.weight: weight; font.variableAxes: ({"wght": weight})
         font.family: panel.host.family; font.pixelSize: 13; color: panel.host.mid
         textFormat: Text.PlainText; elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter
     }
@@ -86,7 +91,7 @@ Rectangle {
         }
         contentItem: Caption {
             id: label
-            text: opt.text; horizontalAlignment: Text.AlignHCenter; font.weight: 550
+            text: opt.text; horizontalAlignment: Text.AlignHCenter; weight: 550
             color: opt.chosen && !opt.hovered && !opt.visualFocus && !opt.down ? panel.host.sheet : panel.host.ink
         }
     }
@@ -100,7 +105,7 @@ Rectangle {
         contentItem: Item {
             Rectangle {
                 anchors.centerIn: parent; width: 32; height: 16; radius: 8
-                color: pill.value ? "#13ac46" : "#999e9c"
+                color: pill.value && pill.enabled ? "#13ac46" : "#999e9c"
                 border.width: pill.visualFocus ? 1 : 0; border.color: panel.host.ink
                 Rectangle {
                     x: pill.value ? 18 : 2; y: 2; width: 12; height: 12; radius: 6; color: "white"
@@ -109,22 +114,52 @@ Rectangle {
             }
         }
     }
-    readonly property bool portraitCard: section === "user" && !compact
-    Sample {
-        visible: panel.portraitCard
-        x: 16; y: 16; width: 128; height: 128
-        artwork: visible ? panel.desktop.portrait : ""
-        SettingsGlyph {
-            visible: !panel.desktop.portrait.toString()
-            anchors.centerIn: parent; width: 42; height: 42
-            ink: panel.host.mid; section: "user"; portrait: ""
+    component Arrow: Item {
+        property color ink: panel.host.soft
+        width: 12; height: 12
+        Repeater {
+            model: 2
+            Rectangle {
+                required property int index
+                x: index ? 5 : 1; y: 5; width: 6; height: 1.6; radius: 1
+                color: parent.ink; rotation: index ? -45 : 45
+            }
         }
     }
-    Column {
-        visible: panel.portraitCard; x: 160; y: 36; spacing: 8; width: panel.width-176
-        Caption { text: "Profile" }
-        Caption { width: parent.width; font.pixelSize: 16; color: panel.host.ink; text: panel.host.user }
-        Caption { text: "Home"; color: panel.host.soft }
+    readonly property bool portraitCard: section === "user" && !compact
+    Component {
+        id: profile
+        Item {
+            implicitHeight: 128
+            Sample {
+                width: 128; height: 128; artwork: panel.desktop.portrait
+                SettingsGlyph {
+                    visible: !panel.desktop.portrait.toString()
+                    anchors.centerIn: parent; width: 42; height: 42
+                    ink: panel.host.mid; section: "user"; portrait: ""
+                }
+            }
+            Column {
+                x: 144; width: parent.width-x; spacing: 16
+                Repeater {
+                    // The local session has no Spaces ID or account editor.
+                    model: ["Username", "Session"]
+                    Column {
+                        required property int index
+                        required property string modelData
+                        width: parent.width; spacing: 4
+                        Caption { height: 12; font.pixelSize: 10; text: parent.modelData; color: panel.host.soft }
+                        Rectangle {
+                            width: parent.width; height: 40; radius: 8; color: panel.host.chip
+                            Caption {
+                                anchors.fill: parent; leftPadding: 16; rightPadding: 8; color: panel.host.ink
+                                text: parent.parent.index ? "Home · KWin" : panel.host.user
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
     AbstractButton {
         id: header
@@ -133,34 +168,47 @@ Rectangle {
         Accessible.description: panel.compact ? "Expand or collapse" : "Drag section"
         // Native drag completion may also deliver the button release.
         property bool dragged: false
-        onClicked: if (!dragged && (panel.compact || panel.section === "saver")) panel.host.toggle(panel.section,panel)
-        background: Rectangle {
-            radius: 10; color: header.hovered || header.visualFocus ? panel.host.hover : "transparent"
+        onClicked: {
+            if (dragged) return;
+            if (panel.compact || panel.section === "saver") panel.host.toggle(panel.section,panel);
+            else if (panel.section === "wifi" || panel.section === "bt") panel.host.devices(panel.section);
         }
+        z: 1
+        background: Item {}
         contentItem: Item {
-            visible: !panel.portraitCard
+            readonly property bool hint: header.hovered || header.visualFocus
             SettingsGlyph {
-                x: 16; y: 15; width: 18; height: 18
+                visible: !panel.portraitCard
+                x: 15; y: 15; width: 18; height: 18
                 section: panel.section; ink: panel.host.ink; portrait: panel.desktop.portrait
             }
             Caption {
-                x: panel.compact ? 56 : 48; height: 48; width: 128
-                text: panel.name; font.pixelSize: 14; font.weight: 600; font.variableAxes: ({"wght":600}); color: panel.host.ink
+                id: title
+                visible: !panel.portraitCard
+                x: panel.compact ? 56 : 40; height: 48
+                text: panel.name; font.pixelSize: 14; weight: 600
+                color: parent.hint ? panel.host.mid : panel.host.ink
+                font.underline: header.visualFocus
             }
             Caption {
                 visible: !panel.expanded
-                x: 167; width: parent.width-214; height: 48
-                horizontalAlignment: Text.AlignRight; color: panel.host.soft; text: panel.summary
+                x: title.x + title.width + 10; width: Math.max(0,parent.width-x-48); height: 48
+                horizontalAlignment: Text.AlignRight; color: panel.host.dark ? panel.host.soft : "#929992"
+                text: panel.summary
             }
-            Item {
-                visible: panel.compact && !panel.switched
-                x: parent.width-26; y: 21; width: 12; height: 6; rotation: panel.opened ? 0 : -90
+            Arrow {
+                visible: panel.compact ? !panel.switched : ["saver","wifi","bt"].includes(panel.section)
+                x: panel.compact ? parent.width-26 : title.x + title.width + 8
+                y: 18; rotation: panel.compact && !panel.opened ? -90 : 0
+                ink: parent.hint || panel.compact && panel.host.dark ? panel.host.ink : panel.host.soft
+                Behavior on rotation { NumberAnimation { duration: panel.host.duration } }
+            }
+            Grid {
+                visible: panel.portraitCard && parent.hint
+                x: 4; y: 74; columns: 2; spacing: 2
                 Repeater {
-                    model: 2
-                    Rectangle {
-                        required property int index
-                        x: index*5; y: 2; width: 8; height: 1.6; radius: 1; color: panel.host.mid; rotation: index ? -45 : 45
-                    }
+                    model: 6
+                    Rectangle { width: 2; height: 2; radius: 1; color: panel.host.mid }
                 }
             }
         }
@@ -212,9 +260,9 @@ Rectangle {
     }
     Loader {
         id: details
-        x: 16; y: 48; width: parent.width-32
+        x: 16; y: panel.portraitCard ? 16 : 48; width: parent.width-32
         // Keep the contents in place while the clipping edge closes.
-        active: !panel.portraitCard && (panel.expanded || panel.height > 48)
+        active: panel.expanded || panel.height > 48
         enabled: panel.expanded
         sourceComponent: {
             switch (panel.section) {
@@ -223,7 +271,11 @@ Rectangle {
             case "dock": case "clock": return choices;
             case "display": case "sound": return level;
             case "access": return accessibility;
-            default: return info;
+            case "user": return profile;
+            case "bt": case "wifi": return wireless;
+            case "power": return battery;
+            case "pad": return trackpad;
+            default: return about;
             }
         }
     }
@@ -257,11 +309,11 @@ Rectangle {
                             }
                         }
                         Rectangle {
-                            width: parent.width; height: 56; radius: 8; color: "transparent"
-                            border.width: panel.host.appearance === theme.text ? 2 : theme.hovered || theme.visualFocus ? 1 : 0
-                            border.color: panel.host.ink
+                            x: -2; y: -2; width: parent.width+4; height: 60; radius: 10; color: "transparent"
+                            border.width: panel.host.appearance === theme.text || theme.hovered || theme.visualFocus ? 1 : 0
+                            border.color: theme.visualFocus ? panel.host.ink : panel.host.soft
                         }
-                        Caption { y: 60; width: parent.width; height: 24; horizontalAlignment: Text.AlignHCenter; text: theme.text; color: panel.host.ink }
+                        Caption { y: 60; width: parent.width; height: 24; horizontalAlignment: Text.AlignHCenter; text: theme.text; color: panel.host.appearance === theme.text ? panel.host.ink : panel.host.soft }
                     }
                     onClicked: {
                         panel.host.appearance = text;
@@ -273,21 +325,63 @@ Rectangle {
     }
     Component {
         id: choices
-        Row {
-            id: choicesRow
-            spacing: 8
-            property var values: panel.section === "clock" ? [12,24] : [56,64,72,80]
-            Repeater {
-                model: choicesRow.values
-                Choice {
-                    required property var modelData
-                    text: modelData + (panel.section === "clock" ? " hour" : panel.section === "dock" ? " px" : "")
-                    width: (choicesRow.width+8)/choicesRow.values.length-8
-                    chosen: panel.summary === text
-                    onClicked: {
-                        if (panel.section === "clock") {
-                            panel.desktop.arlo.send("preference", {name:"clock",value:modelData});
-                        } else panel.desktop.setProfile(modelData);
+        Item {
+            id: options
+            readonly property bool clock: panel.section === "clock"
+            implicitHeight: 96
+            SystemClock { id: local; enabled: options.clock && panel.host.visible; precision: SystemClock.Seconds }
+            AnalogueDial {
+                visible: options.clock; width: 96; height: 96
+                time: local.date; family: panel.host.family; ink: panel.host.ink
+            }
+            Caption {
+                x: 112; height: 40; font.pixelSize: 16; weight: 600; color: panel.host.ink
+                visible: options.clock
+                text: Qt.formatTime(local.date, panel.desktop.arlo.clockFormat === 24 ? "HH:mm" : "h:mm ap")
+            }
+            Rectangle {
+                visible: !options.clock
+                width: parent.width; height: 48; radius: 8; color: panel.host.chip
+                Row {
+                    id: pins
+                    anchors.centerIn: parent; spacing: 5
+                    Repeater {
+                        model: options.clock ? [] : panel.desktop.applications.filter(a => !a.temporary).slice(0,8)
+                        Image { required property var modelData; width: 32; height: 32; source: modelData.icon; mipmap: true; fillMode: Image.PreserveAspectFit }
+                    }
+                }
+                Caption { anchors.centerIn: parent; visible: !pins.width; text: "No shortcuts" }
+            }
+            Caption { visible: !options.clock; y: 56; height: 40; text: "Size" }
+            Rectangle {
+                x: options.clock ? 112 : 52; y: options.clock ? 48 : 56
+                width: parent.width-x; height: 40; radius: 8; color: panel.host.chip
+                Row {
+                    id: choicesRow
+                    anchors.fill: parent; anchors.margins: 4; spacing: 4
+                    property var values: options.clock ? [12,24] : [56,64,72,80]
+                    Repeater {
+                        model: choicesRow.values
+                        AbstractButton {
+                            id: valueButton
+                            required property int modelData
+                            text: modelData + (options.clock ? "-hour" : "")
+                            width: (choicesRow.width+4)/choicesRow.values.length-4; height: 32
+                            readonly property bool chosen: (options.clock ? panel.desktop.arlo.clockFormat : panel.desktop.profile) === modelData
+                            Accessible.checked: chosen
+                            background: Rectangle {
+                                radius: 6; color: valueButton.chosen ? panel.host.sheet : "transparent"
+                                border.width: valueButton.visualFocus ? 1 : 0; border.color: panel.host.mid
+                            }
+                            contentItem: Caption {
+                                text: valueButton.text; horizontalAlignment: Text.AlignHCenter
+                                color: valueButton.chosen || valueButton.hovered ? panel.host.ink : panel.host.soft
+                            }
+                            onClicked: {
+                                if (options.clock) panel.desktop.arlo.send("preference", {name:"clock",value:modelData});
+                                else panel.desktop.setProfile(modelData);
+                            }
+                        }
                     }
                 }
             }
@@ -296,8 +390,9 @@ Rectangle {
     Component {
         id: accessibility
         Item {
-            implicitHeight: 40
-            Caption { text: "Reduce motion"; height: 36 }
+            implicitHeight: 84
+            Caption { text: "Reduce motion"; color: panel.host.ink; height: 36 }
+            Caption { y: 52; text: "Limits motion in Spaces and Settings."; height: 20 }
             Pill {
                 anchors.right: parent.right; value: panel.desktop.reducedMotion
                 enabled: !panel.desktop.motionOverride && panel.desktop.arlo.online
@@ -308,40 +403,279 @@ Rectangle {
     }
     Component {
         id: level
-        Column {
-            property bool audio: panel.section === "sound"
-            Caption { text: (parent.audio ? "Volume" : "Brightness") + "    " + (panel.summary || "Unavailable"); height: 28 }
+        Item {
+            id: levels
+            implicitHeight: panel.compact && !audio ? 123 : 96
+            Caption { visible: !levels.audio && panel.compact; y: 102; height: 24; text: "Display scale · " + panel.summary }
+            readonly property bool audio: panel.section === "sound"
+            readonly property string channel: audio ? "audio" : "display"
+            readonly property int reading: audio ? panel.hw.volume : panel.hw.brightness
+            readonly property bool ready: panel.hw.state(channel) === "ready" && reading >= 0
+            Rectangle {
+                width: parent.width; height: levels.audio ? 56 : 48; radius: 8; color: panel.host.chip
+                Rectangle {
+                    visible: !levels.audio
+                    x: 9; y: 10; width: 32; height: 23; radius: 3; color: panel.host.ink
+                    Image {
+                        anchors.fill: parent; anchors.margins: 2
+                        source: panel.desktop.navigation.activeSpace.wallpaper
+                        sourceSize.width: 80; mipmap: true; fillMode: Image.PreserveAspectCrop
+                    }
+                    Rectangle { y: 26; width: 32; height: 2; radius: 1; color: panel.host.ink }
+                }
+                Badge {
+                    visible: !levels.audio; x: 56; width: parent.width - 64
+                    title: /^(eDP|LVDS|DSI)/i.test(panel.desktop.approvedScreen?.name ?? "") ? "Built-in display"
+                        : panel.desktop.approvedScreen?.name || "Display"
+                    detail: panel.host.displaySize ? panel.host.displaySize + (panel.compact ? "" : " · " + panel.summary) : "Unavailable"
+                }
+                Disc { visible: levels.audio; section: "sound"; deviceIcon: "audio-speakers"; powered: levels.ready }
+                Selector {
+                    visible: levels.audio; x: 38; width: parent.width-x; anchors.verticalCenter: parent.verticalCenter
+                    model: panel.hw.outputs; textRole: "name"
+                    enabled: levels.ready && count > 0
+                    currentIndex: panel.hw.outputs.findIndex(o => o.active)
+                    displayText: currentText || "Output unavailable"
+                    Accessible.name: "Sound output"
+                    onActivated: i => panel.hw.output(model[i].id)
+                }
+            }
+            AbstractButton {
+                x: -6; y: 68; width: 24; height: 32
+                enabled: levels.audio && levels.ready; focusPolicy: levels.audio ? Qt.StrongFocus : Qt.NoFocus
+                Accessible.name: levels.audio ? panel.hw.muted ? "Unmute" : "Mute" : "Brightness"
+                onClicked: panel.hw.mute()
+                background: Rectangle { radius: 6; color: parent.visualFocus ? panel.host.hover : "transparent" }
+                contentItem: Item {
+                    SettingsGlyph {
+                        anchors.centerIn: parent; width: 14; height: 14
+                        section: levels.audio ? (panel.hw.muted ? "muted" : "sound") : "brightness"
+                        ink: levels.ready ? panel.host.ink : panel.host.soft; portrait: ""
+                    }
+                }
+            }
             Slider {
-                width: parent.width; from: parent.audio ? 0 : 1; to: 100; stepSize: 1
-                enabled: !!panel.summary
-                value: parent.audio ? panel.hw.volume : panel.hw.brightness
-                Accessible.name: parent.audio ? "Volume" : "Brightness"
-                onMoved: parent.audio ? panel.hw.setVolume(value) : panel.hw.setBrightness(value)
+                id: slider
+                objectName: levels.audio ? "volume" : "brightness"
+                x: 19; y: 68; height: 32; width: percent.x - x - 7; padding: 0
+                from: levels.audio ? 0 : 1; to: 100; stepSize: 1
+                enabled: levels.ready
+                Accessible.name: levels.audio ? "Volume" : "Brightness"
+                property string targetId: ""
+                property int pending: -1
+                property int sequence: 0
+                readonly property int received: panel.hw.readings[levels.channel+"Sequence"] ?? 0
+                onReceivedChanged: if (received >= sequence && !pressed && !commit.running) pending = -1
+                onEnabledChanged: if (!enabled) pending = -1
+                value: pending >= 0 ? pending : Math.max(from,levels.reading)
+                function flush() {
+                    commit.stop();
+                    if (!enabled || pending < 0) return;
+                    if (levels.audio) {
+                        if (targetId !== panel.hw.outputId) { pending = -1; return; }
+                        panel.hw.setVolume(pending);
+                        sequence = panel.hw.lastAudio;
+                    } else {
+                        panel.hw.setBrightness(pending);
+                        sequence = panel.hw.lastDisplay;
+                    }
+                }
+                Timer { id: commit; interval: levels.audio ? 45 : 85; onTriggered: slider.flush() }
+                onMoved: {
+                    pending = Math.round(value);
+                    if (!commit.running) commit.start();
+                }
+                onPressedChanged: {
+                    if (pressed) targetId = panel.hw.outputId;
+                    else flush();
+                }
+                background: Rectangle {
+                    y: 12; height: 8; width: slider.width; radius: 4; color: panel.host.ctrl
+                    Rectangle {
+                        width: slider.enabled ? thumb.x + thumb.width / 2 : 0
+                        height: 8; radius: 4; color: panel.host.ink
+                    }
+                }
+                handle: Rectangle {
+                    id: thumb
+                    visible: slider.enabled
+                    x: (slider.width-width)*slider.visualPosition; y: 5
+                    width: 22; height: 22; radius: 11
+                    color: slider.visualFocus ? panel.host.mid : "#14000000"
+                    Rectangle { anchors.centerIn: parent; width: 18; height: 18; radius: 9; color: "white" }
+                    Rectangle { anchors.centerIn: parent; width: 8; height: 8; radius: 4; color: "#17b239" }
+                }
+            }
+            Caption {
+                id: percent
+                anchors.right: parent.right; y: 72; height: 24; width: levels.ready ? 32 : 114
+                color: panel.host.soft; font.pixelSize: 12; horizontalAlignment: Text.AlignRight
+                text: levels.ready ? Math.round(slider.value) + "%" : panel.hw.caption(levels.channel,"Unavailable")
+            }
+        }
+    }
+    component Badge: Column {
+        required property string title
+        required property string detail
+        anchors.verticalCenter: parent.verticalCenter; spacing: 1
+        Caption { width: parent.width; height: 16; text: parent.title; weight: 600; color: panel.host.ink }
+        Caption { width: parent.width; height: 13; text: parent.detail; font.pixelSize: 10; color: panel.host.soft }
+    }
+    component Disc: Rectangle {
+        required property string section
+        property bool powered: true
+        property string deviceIcon: ""
+        x: 8; width: 24; height: 24; radius: 12; anchors.verticalCenter: parent.verticalCenter
+        color: powered ? "#36acee" : panel.host.soft
+        Image {
+            id: hardwareIcon
+            anchors.centerIn: parent; width: 15; height: 15
+            source: ["input-keyboard","input-mouse","audio-headphones","audio-headset","audio-speakers"].includes(parent.deviceIcon)
+                ? "file://" + Quickshell.env("SPACES_CURSOR_PATH") + "/Adwaita/symbolic/devices/" + parent.deviceIcon + "-symbolic.svg" : ""
+            sourceSize: Qt.size(30,30)
+            layer.enabled: status === Image.Ready
+            layer.effect: MultiEffect { brightness: 1 }
+        }
+        SettingsGlyph {
+            visible: hardwareIcon.status !== Image.Ready
+            anchors.centerIn: parent; width: 16; height: 16; section: parent.section
+            ink: section === "plug" ? "#151515" : "white"; portrait: ""
+        }
+    }
+    component Charge: Rectangle {
+        required property int percent
+        anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
+        visible: percent >= 0
+        width: 35; height: 22; color: "#e9e9e9"; radius: 4
+        Rectangle { x: -3; y: 7; width: 2; height: 8; radius: 1; color: parent.color }
+        Rectangle {
+            anchors.right: parent.right; height: parent.height; radius: 3
+            width: parent.width * Math.min(100, Math.max(0,parent.percent))/100; color: "#17b239"
+        }
+        Caption { anchors.centerIn: parent; color: "#111111"; weight: 600; font.pixelSize: 10; text: parent.percent + "%" }
+    }
+    Component {
+        id: wireless
+        Column {
+            id: devices
+            readonly property bool wifi: panel.section === "wifi"
+            readonly property bool ready: panel.hw.state(wifi ? "wifi" : "bluetooth") === "ready"
+                && (wifi ? panel.hw.wifiAvailable : panel.hw.bluetoothAvailable)
+            spacing: 16
+            Repeater {
+                model: devices.wifi ? [panel.hw.connected] : panel.connections.length ? (panel.compact ? panel.connections : panel.connections.slice(0,2)) : [null]
+                Rectangle {
+                    id: device
+                    required property var modelData
+                    required property int index
+                    readonly property bool rest: !panel.compact && index === 1 && panel.connections.length > 2
+                    width: devices.width; height: 40; radius: 8; color: panel.host.chip
+                    Disc {
+                        section: panel.section; powered: devices.ready && panel.on
+                        deviceIcon: device.rest ? "" : device.modelData?.icon ?? ""
+                    }
+                    Badge {
+                        x: 48; width: parent.width - x - (disconnect.visible ? 108 : 60)
+                        title: device.rest ? panel.connections.length-1 + " more devices" : device.modelData?.name
+                            || (!devices.ready ? panel.summary : !panel.on ? panel.name + " is off"
+                                : devices.wifi ? "Choose a network" : "No devices connected")
+                        detail: !devices.ready ? panel.name : !panel.on ? "Turn on to connect" : device.rest ? "Manage Bluetooth"
+                            : device.modelData ? "Connected" : devices.wifi ? "Not connected" : "Choose a device"
+                    }
+                    Charge { percent: device.rest || disconnect.visible ? -1 : device.modelData?.battery ?? -1 }
+                    SettingsGlyph {
+                        visible: devices.wifi && !!device.modelData?.secured
+                        x: parent.width-30; y: 12; width: 16; height: 16; portrait: ""; ink: panel.host.ink; section: "lock"
+                    }
+                    AbstractButton {
+                        visible: device.rest
+                        anchors.fill: parent
+                        Accessible.name: "Manage Bluetooth devices"
+                        onClicked: panel.host.devices("bt")
+                        background: Rectangle { radius: 8; color: parent.hovered || parent.visualFocus ? panel.host.hover : "transparent" }
+                    }
+                    HoverHandler { id: hovering }
+                    Choice {
+                        id: disconnect
+                        anchors.right: parent.right; anchors.rightMargin: 6; y: 5; height: 30
+                        text: "Disconnect"
+                        visible: !devices.wifi && !device.rest && !!device.modelData && devices.ready && hovering.hovered
+                        onClicked: panel.hw.device(device.modelData.id)
+                    }
+                }
+            }
+            AbstractButton {
+                id: manage
+                width: parent.width; height: 40
+                visible: devices.wifi || panel.compact || panel.opened
+                enabled: devices.ready && panel.on
+                text: devices.wifi ? "Other networks" : "Manage devices"
+                onClicked: panel.host.devices(panel.section)
+                background: Rectangle { radius: 8; color: manage.hovered || manage.visualFocus ? panel.host.hover : panel.host.chip }
+                contentItem: Caption {
+                    leftPadding: 8; text: manage.text; color: manage.enabled ? panel.host.mid : panel.host.soft
+                    Arrow { anchors.right: parent.right; anchors.rightMargin: 14; y: 14; rotation: -90 }
+                }
             }
         }
     }
     Component {
-        id: info
+        id: battery
+        Rectangle {
+            implicitHeight: 56; color: panel.host.chip; radius: 8
+            Disc {
+                section: panel.desktop.charging ? "plug" : "power"
+                radius: 5; color: panel.desktop.charging ? "#cdd1cd" : panel.host.soft
+            }
+            Badge {
+                x: 48; width: parent.width - 110
+                title: panel.desktop.charge < 0 ? "Battery" : panel.desktop.charging ? "Connected to power" : panel.batteryState
+                detail: panel.desktop.charge < 0 ? "Unavailable" : panel.desktop.charging ? panel.batteryState : "Battery level " + Math.round(panel.desktop.charge) + "%"
+            }
+            Charge { percent: Math.round(panel.desktop.charge) }
+        }
+    }
+    Component {
+        id: trackpad
         Column {
             spacing: 8
-            Caption {
-                width: parent.width; height: 30; font.pixelSize: 15; color: panel.host.ink
-                text: {
-                    switch (panel.section) {
-                    case "pad": return "Tap to click";
-                    case "about": return "Spaces OS";
-                    case "power": return panel.summary ? panel.summary + (panel.desktop.charging ? "   Charging" : "") : "Battery unavailable";
-                    case "wifi": return panel.summary;
-                    case "bt": return panel.summary;
-                    default: return panel.summary;
-                    }
+            bottomPadding: 14
+            Item {
+                height: 36; width: parent.width
+                Caption { text: "Tap to click and drag"; color: panel.host.ink; height: 36 }
+                Pill {
+                    objectName: "tapping"
+                    anchors.right: parent.right; value: panel.host.clickMode === "tapping"
+                    enabled: !!panel.host.clickMode && !panel.host.updatingTrackpad
+                    Accessible.name: "Tap to click and drag"
+                    onClicked: panel.host.trackpad(value ? "physical" : "tapping")
                 }
             }
-            Choice {
-                visible: panel.section === "pad"; text: "Trackpad preferences…"
-                onClicked: if (panel.host.available) Quickshell.execDetached(["spaces-trackpad","choose"])
-            }
+            Caption { text: panel.host.clickMode ? "Applies at your next Spaces sign-in." : "Trackpad setting unavailable." }
         }
+    }
+    Component {
+        id: about
+        Rectangle {
+            implicitHeight: 56; radius: 8; color: panel.host.chip
+            Disc { section: "about"; color: "#171717" }
+            Badge { x: 48; width: parent.width - 64; title: "Spaces OS"; detail: "Home · KWin" }
+        }
+    }
+    component Selector: ComboBox {
+        id: selector
+        height: 32
+        opacity: enabled ? 1 : 0.6
+        font.family: panel.host.family; font.pixelSize: 13
+        palette.button: panel.host.chip; palette.buttonText: panel.host.ink
+        palette.base: panel.host.sheet; palette.text: panel.host.ink
+        palette.window: panel.host.sheet; palette.windowText: panel.host.ink
+        background: Rectangle {
+            radius: 8; color: selector.hovered ? panel.host.ctrl : panel.host.chip
+            border.width: selector.visualFocus ? 1 : 0; border.color: panel.host.mid
+        }
+        indicator: Arrow { x: selector.width-26; y: 10 }
+        contentItem: Caption { text: selector.displayText; color: panel.host.ink; leftPadding: 6; rightPadding: 4 }
     }
     component Delay: Item {
         id: delay
@@ -349,46 +683,63 @@ Rectangle {
         required property string label
         property bool shortForm: false
         width: parent.width; height: 32
-        Caption { text: delay.label; width: parent.width-(delay.shortForm ? 86 : 102); height: 32 }
-        ComboBox {
+        Caption { visible: !delay.shortForm; text: delay.label; width: parent.width-126; height: 32 }
+        Selector {
             id: minutes
-            anchors.right: parent.right; width: delay.shortForm ? 84 : 98; height: 32
+            objectName: "minutes-" + delay.slot
+            anchors.right: parent.right; width: delay.shortForm ? parent.width : 122
             enabled: !panel.saver.running && panel.saver.available
             Accessible.name: delay.label
-            model: panel.saver.options.filter(m => delay.slot === 0 ? m < panel.saver.minutes[1]
+            readonly property var values: panel.saver.options.filter(m => delay.slot === 0 ? m < panel.saver.minutes[1]
                 : delay.slot === 1 ? m > panel.saver.minutes[0] : true)
-            currentIndex: model.indexOf(panel.saver.minutes[delay.slot])
-            textRole: ""
-            font.family: panel.host.family; font.pixelSize: 13
-            displayText: panel.saver.minutes[delay.slot] + " min"
-            palette.button: panel.host.ctrl; palette.buttonText: panel.host.ink
-            palette.base: panel.host.sheet; palette.text: panel.host.ink
-            onActivated: i => panel.saver.timing(delay.slot, model[i])
+            model: values.map(m => (delay.shortForm ? delay.label + " " : "") + Index.minutes(m))
+            currentIndex: values.indexOf(panel.saver.minutes[delay.slot])
+            onActivated: i => panel.saver.timing(delay.slot, values[i])
         }
     }
     Component {
         id: idle
         Column {
             id: idleBody
-            spacing: 6
+            spacing: 8
             readonly property bool art: panel.section === "saver"
-            readonly property bool more: !art || panel.compact || panel.opened
+            readonly property bool more: !art || (panel.compact ? panel.host.saverDetails : panel.opened)
             Row {
                 visible: idleBody.art; width: parent.width; spacing: 16
                 Sample {
                     width: 128; height: 72
-                    artwork: visible ? "assets/screensaver/" + (panel.on ? panel.saver.current : panel.host.previousArt) + ".png" : ""
-                    opacity: panel.on ? 1 : 0.5
+                    artwork: visible && panel.on ? "assets/screensaver/" + panel.saver.current + ".png" : ""
+                    HoverHandler { id: sampleHover }
+
                     AbstractButton {
                         id: sampleButton
                         anchors.fill: parent; enabled: panel.on && !panel.saver.running
                         Accessible.name: "Preview screensaver"
                         onClicked: panel.saver.request("preview")
-                        background: Rectangle { color: sampleButton.hovered || sampleButton.visualFocus ? "#60000000" : "#18000000" }
+                        background: Rectangle { color: sampleButton.hovered || sampleButton.visualFocus ? "#60000000" : "transparent" }
                         contentItem: Caption {
-                            text: sampleButton.hovered || sampleButton.visualFocus ? "Preview" : panel.summary
-                            color: "white"; style: Text.Raised; styleColor: "#60000000"
+                            text: !panel.on ? "Off" : sampleButton.visualFocus ? "Preview" : ""
+                            color: panel.on ? "white" : panel.host.mid
                             horizontalAlignment: Text.AlignHCenter
+                        }
+                    }
+                    Rectangle {
+                        y: 48; width: 128; height: 24; color: panel.host.ctrl
+                        visible: panel.on && sampleHover.hovered
+                        Row {
+                            x: 4; y: 4; spacing: 4
+                            Repeater {
+                                model: ["range","drift"]
+                                AbstractButton {
+                                    id: shortcut
+                                    required property string modelData
+                                    width: 58; height: 16; enabled: !panel.saver.running
+                                    text: modelData === "range" ? "Range II" : "Drift"
+                                    onClicked: panel.saver.request(modelData)
+                                    background: Rectangle { radius: 4; color: panel.saver.current === shortcut.modelData ? panel.host.sheet : "transparent" }
+                                    contentItem: Caption { text: shortcut.text; font.pixelSize: 10; horizontalAlignment: Text.AlignHCenter }
+                                }
+                            }
                         }
                     }
                 }
@@ -399,6 +750,21 @@ Rectangle {
                 }
             }
             Delay { visible: !idleBody.art; slot: 1; label: "Require password" }
+            Rectangle { visible: !idleBody.art; width: parent.width; height: 1; color: panel.host.hover }
+            AbstractButton {
+                id: reveal
+                visible: idleBody.art && panel.compact
+                objectName: "showCorners"
+                height: 24; width: parent.width
+                text: "Hot Corners and display sleep"
+                Accessible.checked: panel.host.saverDetails
+                onClicked: panel.host.saverDetails = !panel.host.saverDetails
+                contentItem: Caption {
+                    text: reveal.text; font.pixelSize: 12
+                    color: reveal.hovered || reveal.visualFocus ? panel.host.ink : panel.host.mid
+                    Arrow { x: parent.contentWidth+6; y: 6; rotation: idleBody.more ? 180 : 0 }
+                }
+            }
             Row {
                 visible: !panel.saver.confirmed && !panel.saver.checking
                 width: parent.width; spacing: 8
@@ -415,11 +781,6 @@ Rectangle {
                     enabled: !panel.saver.running
                     onClicked: panel.saver.retryTiming()
                 }
-            }
-            Choice {
-                visible: idleBody.art && !panel.compact
-                width: parent.width; text: "Hot Corners and display sleep  " + (panel.opened ? "−" : "+")
-                onClicked: panel.host.toggle(panel.section,panel)
             }
             Row {
                 visible: idleBody.more && idleBody.art; spacing: 6
@@ -447,6 +808,7 @@ Rectangle {
                         required property int index
                         required property string modelData
                         width: (idleBody.width-6)/2; text: modelData
+                        objectName: "corner-" + index
                         enabled: panel.on && !panel.saver.running
                         chosen: !!(panel.saver.corners & (1 << index))
                         onClicked: panel.saver.corner(index)

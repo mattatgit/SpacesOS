@@ -2,11 +2,14 @@ import QtQuick
 import QtQuick.Window
 import QtQuick.Controls.Basic
 import Quickshell
+import Quickshell.Io
+import Quickshell.Wayland
 import "MotionAssets.js" as MotionAssets
 import "SettingsIndex.js" as Index
 
-Window {
+FloatingWindow {
     id: win
+    signal devices(string section)
     required property DesktopState desktop
     required property ScreenSaver saver
     required property bool online
@@ -18,15 +21,53 @@ Window {
     readonly property bool dark: appearance === "Auto" ? desktop.library.appearance === "dark" : appearance === "Dark"
     readonly property color ink: dark ? "#f8f8f8" : "#171717"
     readonly property color mid: dark ? "#c3c3c3" : "#6b6b6b"
-    readonly property color soft: dark ? "#a4a7a3" : "#868b87"
+    readonly property color soft: dark ? "#a4a7a3" : "#929992"
     readonly property color sheet: dark ? "#353535" : "white"
     readonly property color ctrl: dark ? "#3c3c3c" : "#e9e9e9"
     readonly property color hover: dark ? "#14ffffff" : "#0c000000"
-    readonly property color backdrop: dark ? "#202122" : "#f3f3f3"
+    readonly property color chip: dark ? "#2e2e2e" : "#fafafa"
+    readonly property bool glass: !!desktop.materials?.live && Quickshell.env("SPACES_REDUCED_TRANSPARENCY") !== "1"
+    readonly property color backdrop: glass ? (dark ? "#c9202122" : "#bff3f3f3") : (dark ? "#222222" : "#eeeeec")
+    readonly property real displayScale: desktop.approvedScreen?.devicePixelRatio ?? 0
+    property int availableWidth: desktop.approvedScreen?.width ?? 768
+    readonly property int availableHeight: desktop.approvedScreen?.height ?? 840
+    readonly property string displaySize: displayScale > 0 && desktop.approvedScreen
+        ? Math.round(availableWidth * displayScale) + " × " + Math.round(availableHeight * displayScale) : ""
+    property string clickMode: ""
+    readonly property bool updatingTrackpad: trackpadProcess.running
+    function trackpad(mode) {
+        if (!available || trackpadProcess.running) return;
+        trackpadProcess.command = [Quickshell.shellPath("../scripts/spaces-trackpad"), mode];
+        trackpadProcess.running = true;
+    }
+    Process {
+        id: trackpadProcess
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const mode = text.trim().split(" ").pop();
+                win.clickMode = ["physical", "tapping"].includes(mode) ? mode : "";
+            }
+        }
+        onExited: (code, status) => { if (code || status) win.clickMode = ""; }
+    }
+    onVisibleChanged: {
+        if (visible) trackpad("status");
+        else {
+            ready = false;
+            desktop.overviewDrag = dragKey = "";
+        }
+        desktop.settingsOpen = visible && !minimized;
+    }
+    Connections {
+        target: win.contentItem.Window.window
+        function onActiveChanged() {
+            if (win.visible && win.contentItem.Window.window?.active) win.trackpad("status");
+        }
+    }
+    onMinimizedChanged: desktop.settingsOpen = visible && !minimized
     readonly property int duration: desktop.reducedMotion ? 0 : 210
     readonly property bool narrow: width < 700
-    readonly property bool full: visibility === Window.FullScreen
-    property bool compact: false
+    readonly property bool full: fullscreen
     property bool all: false
     property string term: ""
     property string resizingSection: ""
@@ -65,6 +106,7 @@ Window {
     property var layout: Index.initial
     property var expanded: []
     property string dragKey: ""
+    property bool saverDetails: false
     property string previousArt: "range"
     property bool ready: false
     // Repeated hardware polls may replace arrays without changing any match.
@@ -76,7 +118,7 @@ Window {
     readonly property var results: matchKey ? JSON.parse(matchKey) : ({matches:[], related:[]})
     readonly property bool split: !!results.related.length
     readonly property int band: narrow ? 144 : 80
-    readonly property int limit: Math.min(776, Math.max(360, Screen.height - 64 - desktop.profile - 32))
+    readonly property int limit: Math.min(776, Math.max(360, availableHeight - 64 - desktop.profile - 32))
     // Measure the destination once, independently of each row's animated
     // height. Even a window with only 24 px left to grow gets the full ease.
     function listExtent(items, gap) {
@@ -89,11 +131,30 @@ Window {
     readonly property int columnWidth: (width - (narrow ? 32 : 48)) / (narrow ? 1 : 2)
     title: qsTr("Settings")
     color: "transparent"
-    flags: Qt.Window | Qt.FramelessWindowHint
-    transientParent: null
-    width: compact ? 376 : 736
-    height: desired
-    Behavior on height {
+    visible: false
+    implicitWidth: availableWidth < 768 ? 376 : 736
+    implicitHeight: easedHeight
+    property int easedHeight: desired
+    // A floating toplevel uses implicit size only on creation. Apply later
+    // content changes to the connected window, leaving fullscreen to KWin.
+    function fit() {
+        const window = contentItem.Window.window;
+        if (window && !full && visible) {
+            window.width = implicitWidth;
+            window.height = easedHeight;
+        }
+    }
+    onEasedHeightChanged: fit()
+    onImplicitWidthChanged: fit()
+    onFullChanged: if (!full) Qt.callLater(fit)
+    minimumSize: Qt.size(376,360)
+    onWindowConnected: contentItem.Window.window.flags |= Qt.FramelessWindowHint
+
+    // Paint, input and the compositor's background effect share one contour.
+    property Region outline: Region { item: root; radius: root.radius }
+    mask: outline
+    BackgroundEffect.blurRegion: glass ? outline : null
+    Behavior on easedHeight {
         enabled: win.ready && win.visible && !win.full
         NumberAnimation { duration: win.duration; easing.type: Easing.OutCubic }
     }
@@ -108,10 +169,13 @@ Window {
             confirmation = "";
             saver.checkTiming();
         }
-        if (!visible || visibility === Window.Minimized) showNormal();
-        raise();
-        requestActivate();
-        Qt.callLater(() => ready = visible);
+        visible = true;
+        minimized = false;
+        Qt.callLater(() => {
+            fit();
+            contentItem.Window.window?.requestActivate();
+            ready = visible;
+        });
     }
     function save(key, value) {
         desktop.preferences.setValue("settings/" + key, value);
@@ -132,6 +196,7 @@ Window {
     }
     function selectTab(next) {
         resizingSection = "";
+        saverDetails = false;
         all = next;
         search.clear();
         restoreScroll.stop();
@@ -147,19 +212,16 @@ Window {
     function toggle(key, row) {
         resizingSection = row.compact ? key : "";
         expanded = expanded.includes(key) ? expanded.filter(k => k !== key) : expanded.concat(key);
-        if (row.compact) return;
+        if (key === "saver" && !expanded.includes(key)) saverDetails = false;
+        // With Reduce Motion the delegate can reach its new height before
+        // the Flickable has its new bounds. Reveal again after layout.
+        if (row.compact && duration > 0) return;
         Qt.callLater(() => {
             if (!row || !expanded.includes(key)) return;
             reveal(row, desired);
         });
     }
-    onClosing: event => { event.accepted = false; hide(); }
-    onVisibilityChanged: desktop.settingsOpen = win.visible && win.visibility !== Window.Minimized
-    onVisibleChanged: if (!visible) {
-        desktop.settingsOpen = ready = false;
-        desktop.overviewDrag = dragKey = "";
-    }
-    onAvailableChanged: if (!available && visible) hide()
+    onAvailableChanged: if (!available && visible) visible = false
     Connections {
         target: win.desktop
         function onSettingsRequested() {
@@ -178,16 +240,17 @@ Window {
         }
     }
     Shortcut { sequence: "Ctrl+F"; onActivated: { search.forceActiveFocus(); search.selectAll(); } }
-    Shortcut { sequence: "Ctrl+W"; onActivated: win.close() }
+    Shortcut { sequence: "Ctrl+W"; onActivated: win.visible = false }
     Shortcut { sequence: "Escape"; onActivated: {
         if (search.text || search.activeFocus) { search.clear(); root.forceActiveFocus(); }
-        else if (win.full) win.showNormal();
-        else win.close();
+        else if (win.full) win.fullscreen = false;
+        else win.visible = false;
     } }
 
     component LabelText: Text {
         color: win.ink
         font.family: win.family
+        font.weight: 500; font.variableAxes: ({"wght":500})
         font.pixelSize: 14
         verticalAlignment: Text.AlignVCenter
         textFormat: Text.PlainText
@@ -199,17 +262,22 @@ Window {
         focus: true
         radius: win.full ? 0 : 16
         color: win.backdrop
-        border.color: win.hover
+        readonly property bool pinned: page.contentY >= 120
         Rectangle {
             width: parent.width
-            radius: parent.radius
-            height: 48 + Math.max(0,120 - page.contentY)
-            color: win.dark ? "#80181818" : "#80ffffff"
-            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: parent.radius; color: win.dark ? "#1c1d1d" : "#f9f9f9" }
+            topLeftRadius: root.radius; topRightRadius: root.radius
+            color: root.pinned ? (win.dark ? "#b3242424" : "#b3f6f6f5") : (win.dark ? "#80181818" : "#80ffffff")
+            // Continue the compact material under the pinned strip, stopping
+            // within the rounded window instead of repainting the outer edge.
+            height: root.pinned ? 48 + win.band : 48 + Math.max(0,120 - page.contentY)
         }
         MouseArea { width: parent.width; height: 48; onPressed: win.startSystemMove() }
+        Rectangle {
+            x: 15; y: 15; width: 66; height: 26; radius: 9
+            color: win.dark ? "#3c3c3c" : "#f1efec"; border.color: win.hover
+        }
         Row {
-            x: 16; y: 12
+            x: 16; y: 16
             Repeater {
                 model: ["fold","expand","close"]
                 AbstractButton {
@@ -220,10 +288,10 @@ Window {
                     rightPadding: modelData === "close" ? 2 : 0
                     Accessible.name: modelData === "fold" ? "Minimise" : modelData === "close" ? "Close" : win.full ? "Restore" : "Fullscreen"
                     onClicked: {
-                        if (modelData === "fold") win.showMinimized();
-                        else if (modelData === "close") win.close();
-                        else if (win.full) win.showNormal();
-                        else win.showFullScreen();
+                        if (modelData === "fold") win.minimized = true;
+                        else if (modelData === "close") win.visible = false;
+                        else if (win.full) win.fullscreen = false;
+                        else win.fullscreen = true;
                     }
                     background: Rectangle { radius: 8; color: action.hovered || action.visualFocus ? win.hover : "transparent" }
                     contentItem: Item {
@@ -243,23 +311,9 @@ Window {
             }
         }
         LabelText {
-            width: 140; height: 48; anchors.horizontalCenter: parent.horizontalCenter
+            width: 140; y: 4; height: 48; anchors.horizontalCenter: parent.horizontalCenter
             horizontalAlignment: Text.AlignHCenter; text: win.title; font.weight: 600; font.variableAxes: ({"wght":600})
             opacity: Math.min(1, Math.max(0,(page.contentY - 88)/32))
-        }
-        AbstractButton {
-            id: resize
-            visible: !win.full
-            x: parent.width-50; y: 8; width: 36; height: 32
-            Accessible.name: win.narrow ? "Two columns" : "One column"
-            onClicked: win.compact = !win.compact
-            background: Rectangle { color: resize.hovered || resize.visualFocus ? win.hover : "transparent"; radius: 6 }
-            contentItem: Item {
-                Rectangle {
-                    anchors.centerIn: parent; width: 17; height: 14; radius: 3; color: "transparent"; border.color: win.mid
-                    Rectangle { visible: !win.narrow; anchors.centerIn: parent; width: 1; height: 13; color: win.mid }
-                }
-            }
         }
         Flickable {
             id: page
@@ -269,7 +323,7 @@ Window {
             flickableDirection: Flickable.VerticalFlick
             clip: true
             interactive: !win.dragKey
-            ScrollBar.vertical: ScrollBar { width: 8 }
+            ScrollBar.vertical: ScrollBar { width: 6; policy: ScrollBar.AsNeeded; visible: active }
             Rectangle {
                 x: 16; y: 8; width: 80; height: 80; radius: 12
                 color: win.dark ? "#101011" : "#d9d9d9"
@@ -281,81 +335,105 @@ Window {
                     mipmap: true
                 }
             }
-            LabelText { x: 120; y: 24; height: 24; text: win.title; font.weight: 600; font.variableAxes: ({"wght":600}); font.pixelSize: 18 }
-            LabelText { x: 120; y: 50; height: 20; text: qsTr("Adjust all your Spaces OS settings here."); font.pixelSize: 13; color: win.mid }
-            Grid {
-                id: body
-                readonly property real targetHeight: {
-                    if (!win.listing || stacks.count !== 2) return implicitHeight;
-                    const a = stacks.itemAt(0)?.listHeight ?? 0, b = stacks.itemAt(1)?.listHeight ?? 0;
-                    return win.narrow ? a + spacing + b : Math.max(a,b);
-                }
-                x: 16; y: 120 + win.band
-                columns: win.narrow ? 1 : 2
-                spacing: 16
-                Repeater {
-                    id: stacks
-                    model: win.desktop.kwinLogin ? 2 : 0
-                    Column {
-                        id: stack
-                        readonly property real listHeight: win.listExtent(groups,spacing)
-                        required property int index
-                        readonly property var cards: win.overview ? win.layout[index] : win.split ?
-                            (index ? win.results.related : win.results.matches) : win.results.matches.filter((_,i) => i % 2 === index)
-                        width: win.columnWidth
-                        spacing: 16
-                        LabelText {
-                            visible: !!win.term && (win.split || (!stack.index && !win.results.matches.length))
-                            leftPadding: 16; height: 16; font.weight: 600; font.variableAxes: ({"wght":600}); font.pixelSize: 13
-                            text: !win.results.matches.length ? qsTr("No settings found") : stack.index ? qsTr("Related settings")
-                                : win.results.matches.length === 1 ? qsTr("Best match") : qsTr("Matches")
-                        }
-                        LabelText {
-                            visible: !stack.index && (!!win.term && !win.results.matches.length || win.overview && !win.layout[0].length && !win.layout[1].length)
-                            leftPadding: 16; color: win.mid; font.pixelSize: 13
-                            text: win.term ? qsTr("Try “volume”, “tap” or “motion”.") : qsTr("Drag a section from All settings to Overview.")
-                        }
-                        Repeater {
-                            id: groups
-                            model: win.listing ? Index.groups[stack.index] : []
-                            Rectangle {
-                                id: group
-                                implicitHeight: win.listExtent(rows,0)
-                                required property var modelData
-                                width: stack.width; height: entries.implicitHeight; radius: 12; color: win.sheet
-                                Column {
-                                    id: entries
-                                    width: parent.width
-                                    Repeater {
-                                        id: rows
-                                        model: group.modelData
-                                        SettingsSection {
-                                            required property string modelData
-                                            required property int index
-                                            host: win; section: modelData; compact: true
-                                            rule: index > 0
+            LabelText { x: win.narrow ? 112 : 120; y: 20; height: 24; text: win.title; font.weight: 600; font.variableAxes: ({"wght":600}); font.pixelSize: 18 }
+            LabelText {
+                x: win.narrow ? 112 : 120; y: 46; width: parent.width-x-12; height: 38
+                text: qsTr("Adjust all your Spaces OS settings here.\nDrag a section to Overview to add it.")
+                lineHeight: 18; lineHeightMode: Text.FixedHeight
+                font.pixelSize: win.narrow ? 12 : 13; color: win.mid
+            }
+            // Clip the scrolling rows at the sticky strip. Painting a second
+            // tinted rectangle over them would double the opacity at its ends.
+            Item {
+                id: viewport
+                readonly property real scrolled: Math.max(0,page.contentY - 120)
+                y: 120 + win.band + scrolled
+                width: page.width
+                height: Math.max(0,page.height-win.band)
+                clip: true
+                Grid {
+                    id: body
+                    readonly property real targetHeight: {
+                        if (!win.listing || stacks.count !== 2) return implicitHeight;
+                        const a = stacks.itemAt(0)?.listHeight ?? 0, b = stacks.itemAt(1)?.listHeight ?? 0;
+                        return win.narrow ? a + spacing + b : Math.max(a,b);
+                    }
+                    x: 16; y: -viewport.scrolled
+                    columns: win.narrow ? 1 : 2
+                    spacing: 16
+                    Repeater {
+                        id: stacks
+                        model: win.desktop.kwinLogin ? 2 : 0
+                        Column {
+                            id: stack
+                            readonly property real listHeight: win.listExtent(groups,spacing)
+                            required property int index
+                            readonly property var cards: win.overview ? win.layout[index] : win.split ?
+                                (index ? win.results.related : win.results.matches) : win.results.matches.filter((_,i) => i % 2 === index)
+                            width: win.columnWidth
+                            spacing: 16
+                            LabelText {
+                                visible: !!win.term && (win.split || (!stack.index && !win.results.matches.length))
+                                leftPadding: 16; height: 16; font.weight: 600; font.variableAxes: ({"wght":600}); font.pixelSize: 13
+                                text: !win.results.matches.length ? qsTr("No settings found") : stack.index ? qsTr("Related settings")
+                                    : win.results.matches.length === 1 ? qsTr("Best match") : qsTr("Matches")
+                            }
+                            LabelText {
+                                visible: !stack.index && (!!win.term && !win.results.matches.length || win.overview && !win.layout[0].length && !win.layout[1].length)
+                                leftPadding: 16; color: win.mid; font.pixelSize: 13
+                                text: win.term ? qsTr("Try “volume”, “tap” or “motion”.") : qsTr("Drag a section from All settings to Overview.")
+                            }
+                            Repeater {
+                                id: groups
+                                model: win.listing ? Index.groups[stack.index] : []
+                                Rectangle {
+                                    id: group
+                                    implicitHeight: win.listExtent(rows,0)
+                                    required property var modelData
+                                    width: stack.width; height: entries.implicitHeight; radius: 12; color: win.sheet
+                                    Column {
+                                        id: entries
+                                        width: parent.width
+                                        Repeater {
+                                            id: rows
+                                            model: group.modelData
+                                            SettingsSection {
+                                                required property string modelData
+                                                required property int index
+                                                host: win; section: modelData; compact: true
+                                                rule: index > 0
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
-                        Repeater {
-                            model: win.listing ? [] : stack.cards
-                            SettingsSection {
-                                required property string modelData
-                                host: win; section: modelData
+                            Repeater {
+                                model: win.listing ? [] : stack.cards
+                                SettingsSection {
+                                    required property string modelData
+                                    host: win; section: modelData
+                                }
                             }
                         }
                     }
                 }
             }
         }
-        Rectangle {
+        Item {
             x: 0; y: 48 + Math.max(0,120 - page.contentY)
-            height: win.band; width: parent.width; color: win.backdrop
+            height: win.band; width: parent.width
             Rectangle {
                 x: 16; y: 16; width: win.columnWidth; height: 48; radius: 8; color: win.ctrl
+                Rectangle {
+                    objectName: "selection"
+                    visible: !win.term
+                    x: win.all ? 16 + width : 8; y: 8
+                    width: (parent.width-24)/2; height: 32; radius: 6
+                    color: win.sheet
+                    Behavior on x { NumberAnimation { duration: win.duration; easing.type: Easing.OutCubic } }
+                }
                 Repeater {
+                    id: tabs
                     model: ["Overview", "All settings"]
                     AbstractButton {
                         id: tab
@@ -364,14 +442,25 @@ Window {
                         x: 8 + index * (width+8); y: 8; width: (parent.width-24)/2; height: 32
                         text: modelData
                         readonly property bool selected: index ? win.listing : win.overview
-                        onClicked: win.selectTab(index === 1)
+                        objectName: index ? "tabAll" : "tabOverview"
+                        function activateTab(i, keyboard) {
+                            win.selectTab(i === 1);
+                            if (keyboard) tabs.itemAt(i).forceActiveFocus(Qt.TabFocusReason);
+                        }
+                        onClicked: activateTab(index,visualFocus)
+                        Accessible.role: Accessible.PageTab
+                        Accessible.selected: selected
+                        Keys.onLeftPressed: activateTab(0,true)
+                        Keys.onRightPressed: activateTab(1,true)
                         background: Rectangle {
-                            radius: 5
-                            color: landing.containsDrag ? "#4313ac46" : tab.selected ? win.sheet : tab.hovered || tab.visualFocus ? win.hover : "transparent"
+                            radius: 6; color: "transparent"
+                            border.width: landing.containsDrag ? 2 : tab.visualFocus ? 1 : 0
+                            border.color: landing.containsDrag ? "#36acee" : win.mid
                         }
                         contentItem: LabelText {
-                            text: tab.text; horizontalAlignment: Text.AlignHCenter; font.weight: 600; font.variableAxes: ({"wght":600})
-                            color: tab.selected ? win.ink : win.soft
+                            text: tab.text; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 13
+                            font.weight: 500; font.variableAxes: ({"wght":500})
+                            color: tab.selected ? win.ink : tab.hovered ? win.mid : win.soft
                         }
                         DropArea {
                             id: landing
@@ -399,7 +488,7 @@ Window {
                 TextField {
                     id: search
                     x: 48; width: parent.width - 88; height: 48; padding: 0
-                    font.family: win.family; font.pixelSize: 14
+                    font.family: win.family; font.pixelSize: 13; font.weight: 500; font.variableAxes: ({"wght":500})
                     placeholderText: qsTr("Search for any setting")
                     Accessible.name: placeholderText
                     placeholderTextColor: win.soft; color: win.ink
