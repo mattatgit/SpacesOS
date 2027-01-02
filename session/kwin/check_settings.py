@@ -1,8 +1,10 @@
 """Real pointer paths in the disposable KWin Home, never the user's profile."""
 
+import json
 import time
 from unittest.mock import Mock
 
+import login
 import screensaver
 
 from check_downloads import instrument
@@ -12,17 +14,20 @@ from check_windows import query
 class Study:
     def __init__(self, view):
         self.v = view
-        # Drop only the first requested shortening, between the supervisor
-        # and the compositor. KWin must keep reporting the original deadline.
+        # Drop one change per timer between supervisor and compositor.
+        # Each warning must reflect the timer KWin actually kept.
         original = screensaver.Channel.start
 
         def with_loss(channel, session, home):
             original(channel, session, home)
             real = channel.parent
+            drops = {b"times:2 3 2", b"times:1 3 2", b"times:2 3 5"}
 
             def send(packet):
-                if packet == b"times:2 3 2":
-                    channel.parent = real
+                if packet in drops:
+                    drops.remove(packet)
+                    if not drops:
+                        channel.parent = real
                     raise BlockingIOError()
                 return real.send(packet)
 
@@ -31,6 +36,29 @@ class Study:
 
         screensaver.Channel.start = with_loss
         instrument("""
+            function trackDocks(): void {
+                function find(item) {
+                    if (item instanceof SettingsSection && item.section === "dock") return item;
+                    for (const child of item.children) {
+                        const result = find(child);
+                        if (result) return result;
+                    }
+                }
+                const row = find(settingsWindow.contentItem), frames = [];
+                function sampleRow() {
+                    frames.push([row.mapToItem(null,0,0).y, settingsWindow.height]);
+                }
+                settingsWindow.afterAnimating.connect(sampleRow);
+                settingsWindow.endTrace = () => {
+                    settingsWindow.afterAnimating.disconnect(sampleRow);
+                    return JSON.stringify(frames);
+                };
+            }
+            function stopTracking(): string { return settingsWindow.endTrace(); }
+            function changeStart(): void { settingsWindow.saver.timing(0, 1); }
+            function restoreStart(): void { settingsWindow.saver.timing(0, 2); }
+            function changeSleep(): void { settingsWindow.saver.timing(2, 5); }
+            function restoreSleep(): void { settingsWindow.saver.timing(2, 2); }
             function anonymise(): void {
                 desktop.portrait = "";
                 settingsWindow.user = "Home";
@@ -46,6 +74,7 @@ class Study:
                 function visit(item) {
                     if (!item.visible) return;
                     const name = item.objectName;
+                    if (name === "timingWarning") p.warning = [item.text, item.truncated];
                     if (item instanceof DockButton && ["bin","settings"].includes(name)) {
                         const q = item.mapToItem(dock,item.width/2,item.height/2);
                         p[name] = [q.x,800-dock.height+q.y];
@@ -69,6 +98,12 @@ class Study:
                     confirmed:w.saver.confirmed, art:w.saver.current, corners:w.saver.corners, minutes:w.saver.minutes, drag:w.dragKey});
             }
         """)
+        # Keep frame sampling local to the disposable shell copy.
+        login.SHELL.write_text(
+            login.SHELL.read_text().replace(
+                "id: settingsWindow", "id: settingsWindow; property var endTrace"
+            )
+        )
 
     def frame(self):
         return query(
@@ -113,12 +148,34 @@ class Study:
         v.capture("all")
         s = v.state()
         assert s["all"] and s["height"] == 616 and s["p"]["saver"][2] == 48, s
-        x, y, *_ = self.frame()
-        # Show an expanding section before placing it from the unchanged list.
-        v.press(x + 104, y + 368)
-        time.sleep(0.6)
-        expanded = v.state()
-        assert expanded["expanded"] == ["access"] and expanded["height"] > 616
+        # The window has less room to grow than the row. Both should move
+        # through the same fraction of their own travel, in both directions.
+        start = s["p"]["dock"][1] - 24
+        for opening in (True, False, True):
+            x, y, *_ = self.frame()
+            v.s.shell_call("trackDocks")
+            v.press(x + 104, y + 368)
+            time.sleep(0.55)
+            frames = json.loads(v.s.shell_call("stopTracking"))
+            state = v.state()
+            assert state["expanded"] == (["access"] if opening else [])
+            if opening:
+                travel = state["height"] - s["height"]
+                assert travel > 0
+            else:
+                assert state["height"] == s["height"]
+            assert state["p"]["dock"][1] - 24 == start + (112 if opening else 0)
+            moving = [(y, h) for y, h in frames if start < y < start + 112]
+            assert moving and all(
+                abs(h - s["height"] - (y - start) / 112 * travel) <= 2
+                for y, h in moving
+            ), frames
+            print(
+                "PASS Docks and window move together",
+                len(set(moving)),
+                "intermediate positions",
+                flush=True,
+            )
         x, y, *_ = self.frame()
         v.capture("access")
         for label, image in (
@@ -203,6 +260,10 @@ class Study:
             and not lost["confirmed"]
         ), lost
         assert "Timeout=10" in (v.s.root / "compositor/kscreenlockerrc").read_text()
+        assert lost["p"]["warning"] == [
+            "Change pending. Lock is still set to 10 min.",
+            False,
+        ]
         v.capture("unconfirmed")
         rx, ry, enabled = lost["p"]["retryTiming"]
         assert 200 < ry < lost["height"], lost
@@ -216,6 +277,19 @@ class Study:
             "PASS dropped shortening still reports active 10, Retry confirms 3",
             flush=True,
         )
+        for timer, label in (("Start", "Screensaver"), ("Sleep", "Display")):
+            v.s.shell_call("change" + timer)
+            v.wait(lambda: "warning" in v.state()["p"], 4)
+            time.sleep(0.4)
+            pending = v.state()
+            warning, clipped = pending["p"]["warning"]
+            assert label in warning and "2 min" in warning and not clipped, pending
+            assert pending["active"] == [2, 3, 2] and not pending["confirmed"]
+            v.capture("pending-" + timer.lower())
+            v.s.shell_call("restore" + timer)
+            v.wait(lambda: v.state()["confirmed"], 4)
+            time.sleep(0.35)
+        print("PASS separate screensaver and display sleep warnings", flush=True)
         px, py, enabled = v.state()["p"]["studyPreview"]
         assert enabled
         v.press(x + px, y + py)

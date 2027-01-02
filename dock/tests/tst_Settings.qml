@@ -4,6 +4,17 @@ import "../SettingsIndex.js" as Index
 TestCase {
     name: "Settings"
 
+    function test_timerWarnings() {
+        const saved = [2,5,3];
+        compare(Index.timerWarning(saved,saved), "");
+        verify(Index.timerWarning(saved,null).includes("unconfirmed"));
+        compare(Index.timerWarning(saved,[1,5,3]), "Change pending. Screensaver still starts after 1 min.");
+        compare(Index.timerWarning(saved,[2,5,10]), "Change pending. Display still sleeps 10 min after lock.");
+        compare(Index.timerWarning(saved,[1,5,10]), "Screensaver and display sleep changes pending.");
+        for (const active of [[2,10,3],[1,10,1]])
+            compare(Index.timerWarning(saved,active), "Change pending. Lock is still set to 10 min.");
+    }
+
     function test_layout() {
         const original = Index.restore("invalid");
         const added = Index.place(original,"clock",true);

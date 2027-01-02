@@ -29,6 +29,8 @@ Window {
     property bool compact: false
     property bool all: false
     property string term: ""
+    property string resizingSection: ""
+    onNarrowChanged: resizingSection = ""
     property var priorRows: []
     property real priorScroll: 0
     readonly property real scrollOffset: page.contentY
@@ -36,6 +38,7 @@ Window {
     function searchFor(value) {
         const next = value.trim();
         if (next === term) return;
+        resizingSection = "";
         restoreScroll.stop();
         if (!term) {
             priorRows = expanded.slice();
@@ -74,7 +77,15 @@ Window {
     readonly property bool split: !!results.related.length
     readonly property int band: narrow ? 144 : 80
     readonly property int limit: Math.min(776, Math.max(360, Screen.height - 64 - desktop.profile - 32))
-    readonly property int desired: Math.min(limit, Math.max(360, 48 + 120 + band + body.implicitHeight + 16))
+    // Measure the destination once, independently of each row's animated
+    // height. Even a window with only 24 px left to grow gets the full ease.
+    function listExtent(items, gap) {
+        let total = Math.max(0, items.count - 1) * gap;
+        for (let i = 0; i < items.count; ++i)
+            total += items.itemAt(i)?.implicitHeight ?? 0;
+        return total;
+    }
+    readonly property int desired: Math.min(limit, Math.max(360, 48 + 120 + band + body.targetHeight + 16))
     readonly property int columnWidth: (width - (narrow ? 32 : 48)) / (narrow ? 1 : 2)
     title: qsTr("Settings")
     color: "transparent"
@@ -120,6 +131,7 @@ Window {
         briefly.restart();
     }
     function selectTab(next) {
+        resizingSection = "";
         all = next;
         search.clear();
         restoreScroll.stop();
@@ -127,15 +139,18 @@ Window {
         page.contentY = 0;
         root.forceActiveFocus();
     }
-    function toggle(key, row) {
+    function reveal(row, windowHeight) {
         const y = row.mapToItem(page,0,0).y;
+        const overflow = y + row.height - (windowHeight - 48) + 12;
+        if (overflow > 0) page.contentY += Math.min(overflow, Math.max(0,y-band));
+    }
+    function toggle(key, row) {
+        resizingSection = row.compact ? key : "";
         expanded = expanded.includes(key) ? expanded.filter(k => k !== key) : expanded.concat(key);
-        // Only scroll the overflow left after the window has grown. Never
-        // scroll the triggering header behind the sticky navigation.
+        if (row.compact) return;
         Qt.callLater(() => {
             if (!row || !expanded.includes(key)) return;
-            const overflow = y + row.height - (desired - 48) + 12;
-            if (overflow > 0) page.contentY += Math.min(overflow, Math.max(0,y-band));
+            reveal(row, desired);
         });
     }
     onClosing: event => { event.accepted = false; hide(); }
@@ -260,13 +275,20 @@ Window {
             LabelText { x: 120; y: 50; height: 20; text: qsTr("Adjust all your Spaces OS settings here."); font.pixelSize: 13; color: win.mid }
             Grid {
                 id: body
+                readonly property real targetHeight: {
+                    if (!win.listing || stacks.count !== 2) return implicitHeight;
+                    const a = stacks.itemAt(0)?.listHeight ?? 0, b = stacks.itemAt(1)?.listHeight ?? 0;
+                    return win.narrow ? a + spacing + b : Math.max(a,b);
+                }
                 x: 16; y: 120 + win.band
                 columns: win.narrow ? 1 : 2
                 spacing: 16
                 Repeater {
+                    id: stacks
                     model: win.desktop.kwinLogin ? 2 : 0
                     Column {
                         id: stack
+                        readonly property real listHeight: win.listExtent(groups,spacing)
                         required property int index
                         readonly property var cards: win.overview ? win.layout[index] : win.split ?
                             (index ? win.results.related : win.results.matches) : win.results.matches.filter((_,i) => i % 2 === index)
@@ -284,15 +306,18 @@ Window {
                             text: win.term ? qsTr("Try “volume”, “tap” or “motion”.") : qsTr("Drag a section from All settings to Overview.")
                         }
                         Repeater {
+                            id: groups
                             model: win.listing ? Index.groups[stack.index] : []
                             Rectangle {
                                 id: group
+                                implicitHeight: win.listExtent(rows,0)
                                 required property var modelData
                                 width: stack.width; height: entries.implicitHeight; radius: 12; color: win.sheet
                                 Column {
                                     id: entries
                                     width: parent.width
                                     Repeater {
+                                        id: rows
                                         model: group.modelData
                                         SettingsSection {
                                             required property string modelData

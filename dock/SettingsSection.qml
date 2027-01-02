@@ -31,7 +31,8 @@ Rectangle {
         case "clock": return desktop.arlo.clockFormat + " hour";
         case "dock": return desktop.profile + " px";
         case "saver": return saver.names[saver.choices.indexOf(saver.current)];
-        case "lock": return saver.confirmed ? saver.minutes[1] + " min" : saver.checking ? "Checking…" : "Unconfirmed";
+        case "lock": return saver.activeMinutes?.[1] === saver.minutes[1] ? saver.minutes[1] + " min"
+            : saver.checking ? "Checking…" : "Unconfirmed";
         case "display": return hw.brightness < 0 ? "" : hw.brightness + "%";
         case "wifi": return radio("wifi", hw.wifiAvailable, hw.wifiSummary);
         case "bt": return radio("bluetooth", hw.bluetoothAvailable, hw.bluetooth
@@ -42,7 +43,17 @@ Rectangle {
         }
     }
     width: host.columnWidth
-    height: expanded ? Math.max(160, 48 + details.height + 16) : 48
+    implicitHeight: expanded ? Math.max(160, 48 + details.height + 16) : 48
+    height: implicitHeight
+    clip: compact
+    Behavior on height {
+        enabled: panel.compact && !!panel.host.resizingSection && panel.host.duration > 0
+        NumberAnimation { duration: panel.host.duration; easing.type: Easing.OutCubic }
+    }
+    // Grow in place until the window hits its limit, then scroll only the
+    // overflow, keeping the triggering header below the sticky navigation.
+    onHeightChanged: if (compact && expanded && host.resizingSection === section)
+        host.reveal(panel, host.limit)
     color: compact ? "transparent" : host.sheet
     radius: 12
     Rectangle { visible: panel.rule; x: 56; width: parent.width-72; height: 1; color: panel.host.hover }
@@ -202,7 +213,9 @@ Rectangle {
     Loader {
         id: details
         x: 16; y: 48; width: parent.width-32
-        active: panel.expanded && !panel.portraitCard
+        // Keep the contents in place while the clipping edge closes.
+        active: !panel.portraitCard && (panel.expanded || panel.height > 48)
+        enabled: panel.expanded
         sourceComponent: {
             switch (panel.section) {
             case "saver": case "lock": return idle;
@@ -359,7 +372,7 @@ Rectangle {
             id: idleBody
             spacing: 6
             readonly property bool art: panel.section === "saver"
-            readonly property bool more: !art || panel.opened
+            readonly property bool more: !art || panel.compact || panel.opened
             Row {
                 visible: idleBody.art; width: parent.width; spacing: 16
                 Sample {
@@ -392,9 +405,8 @@ Rectangle {
                 Caption {
                     width: parent.width - retry.width - 8; height: 42
                     wrapMode: Text.WordWrap; color: panel.host.ink
-                    text: panel.saver.activeMinutes
-                        ? qsTr("Change pending. Lock is still set to %1 min.").arg(panel.saver.activeMinutes[1])
-                        : qsTr("Saved, but active timers are unconfirmed.")
+                    objectName: "timingWarning"
+                    text: Index.timerWarning(panel.saver.minutes, panel.saver.activeMinutes)
                 }
                 Choice {
                     id: retry

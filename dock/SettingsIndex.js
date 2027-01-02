@@ -20,6 +20,16 @@ const catalogue = {
     about: ["About Spaces", "version system software operating os", ["user","display"]]
 }
 const ids = Object.keys(catalogue)
+function timerWarning(saved, active) {
+    if (!active) return qsTr("Saved, but active timers are unconfirmed.")
+    // Always surface a pending password deadline first.
+    if (saved[1] !== active[1]) return qsTr("Change pending. Lock is still set to %1 min.").arg(active[1])
+    const start = saved[0] !== active[0], sleep = saved[2] !== active[2]
+    if (start && sleep) return qsTr("Screensaver and display sleep changes pending.")
+    if (start) return qsTr("Change pending. Screensaver still starts after %1 min.").arg(active[0])
+    if (sleep) return qsTr("Change pending. Display still sleeps %1 min after lock.").arg(active[2])
+    return ""
+}
 function restore(value) {
     try {
         const a = JSON.parse(value)
