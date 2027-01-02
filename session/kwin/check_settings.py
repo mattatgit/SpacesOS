@@ -37,6 +37,11 @@ class Study:
 
         screensaver.Channel.start = with_loss
         instrument("""
+            function switchFrames(): string {
+                const frames = settingsWindow.switchSamples;
+                settingsWindow.switchSamples = [];
+                return JSON.stringify(frames);
+            }
             function trackDocks(): void {
                 function find(item) {
                     if (item instanceof SettingsSection && item.section === "dock") return item;
@@ -115,11 +120,14 @@ class Study:
         """)
         # Only the isolated copy gets synthetic radios, backlight, audio
         # and battery. The saved configuration lives in the temporary HOME.
+        fixture = {"SPACES_CONTROLS_FIXTURE": "1"}
+        if os.environ["SPACES_UI_TEST"] == "--settings-switches":
+            fixture["SPACES_SLOW_CONTROL"] = "switches"
         for filename, old, new in (
             (
                 "SystemControls.qml",
                 "id: service",
-                'id: service; environment: ({"SPACES_CONTROLS_FIXTURE":"1"})',
+                f"id: service; environment: ({json.dumps(fixture)})",
             ),
             (
                 "DesktopState.qml",
@@ -138,6 +146,33 @@ class Study:
                 "id: settingsWindow", "id: settingsWindow; property var endTrace"
             )
         )
+
+        if os.environ["SPACES_UI_TEST"] == "--settings-switches":
+            # Sample each visible frame, including the wait for a fresh reading.
+            login.SHELL.write_text(
+                login.SHELL.read_text().replace(
+                    "property var endTrace",
+                    """
+                property var endTrace
+                property var switchSamples: []
+                Connections {
+                    target: settingsWindow.contentItem.Window.window
+                    function onAfterAnimating() {
+                        if (!settingsWindow.visible) return;
+                        const sample = {};
+                        function visit(item) {
+                            if (!item.visible) return;
+                            if (item.objectName.startsWith("thumb-"))
+                                sample[item.objectName.slice(6)] = item.x;
+                            for (const child of item.children) visit(child);
+                        }
+                        visit(settingsWindow.contentItem);
+                        settingsWindow.switchSamples.push(sample);
+                    }
+                }
+            """,
+                )
+            )
 
     def frame(self):
         return query(
@@ -291,11 +326,57 @@ class Study:
         v.wait(lambda: not v.state()["shown"], 3)
         print("PASS fullscreen, Escape, Fold and restore", flush=True)
 
+    def switches(self):
+        v = self.v
+
+        def frames():
+            return json.loads(v.s.shell_call("switchFrames"))
+
+        def verify(label):
+            v.wait(lambda: v.state()["summaries"]["wifi"] == "Studio", 4)
+            time.sleep(0.35)
+            samples = frames()
+            for section in ("wifi", "bt", "sound"):
+                positions = [s[section] for s in samples if section in s]
+                assert positions and all(x == 18 for x in positions), (
+                    label,
+                    section,
+                    positions,
+                )
+            print(
+                "PASS",
+                label,
+                len(samples),
+                "frames, no false switch positions",
+                flush=True,
+            )
+
+        verify("cold open")
+        x, y, *_ = self.frame()
+        v.press(x + 328, y + 448)
+        v.wait(lambda: v.state()["summaries"]["wifi"] == "Off", 3)
+        time.sleep(0.3)
+        positions = [s["wifi"] for s in frames() if "wifi" in s]
+        assert (
+            positions and positions[-1] == 2 and any(2 < x < 18 for x in positions)
+        ), positions
+        print("PASS user toggle still animates", flush=True)
+        v.key("Escape")
+        v.wait(lambda: not v.state()["shown"], 3)
+        frames()
+        # A new fixture starts with Wi-Fi on, unlike the cached last reading.
+        v.press(*v.state()["p"]["settings"])
+        v.wait(lambda: v.state()["shown"], 3)
+        verify("reopen after external change")
+        v.key("Escape")
+
     def exercise(self):
         v = self.v
         v.s.shell_call("anonymise")
         v.press(*v.state()["p"]["settings"])
         v.wait(lambda: v.state()["shown"], 4)
+        if os.environ["SPACES_UI_TEST"] == "--settings-switches":
+            return self.switches()
         time.sleep(0.5)
         v.click.position(54, 600)
         if os.environ["SPACES_UI_TEST"] == "--settings-cards":

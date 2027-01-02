@@ -19,11 +19,20 @@ Rectangle {
     readonly property bool switched: expanded && ["saver","wifi","bt","sound"].includes(section)
     readonly property bool on: section === "saver" ? saver.current !== "off" : section === "wifi" ? hw.wifi
         : section === "bt" ? hw.bluetooth : !hw.muted
-    function radio(channel, available, summary) {
-        if (!available) return hw.state(channel) === "loading" ? "Checking…" : "Unavailable";
-        return hw.caption(channel,summary);
+    // A previous worker's snapshot can still be cached when we reopen.
+    // Never infer a switch position from missing or unconfirmed readings.
+    readonly property bool known: {
+        switch (section) {
+        case "wifi": return hw.state("wifi") === "ready" && hw.wifiAvailable;
+        case "bt": return hw.state("bluetooth") === "ready" && hw.bluetoothAvailable;
+        case "sound": return hw.state("audio") === "ready" && hw.volume >= 0;
+        case "saver": return saver.options.length > 0;
+        case "pad": return !!host.clickMode;
+        case "access": return !!desktop.motionOverride || desktop.arlo.online;
+        default: return true;
+        }
     }
-    readonly property var connections: section === "bt" ? hw.devices.filter(d => d.active) : []
+    readonly property var connections: section === "bt" && known ? hw.devices.filter(d => d.active) : []
     readonly property string batteryState: desktop.fullyCharged ? "Fully charged" : desktop.charging ? "Charging" : "On battery"
     readonly property string summary: {
         switch (section) {
@@ -37,10 +46,10 @@ Rectangle {
             : saver.checking ? "Checking…" : "Unconfirmed";
         case "display": return host.displayScale > 0 ? Math.round(host.displayScale * 100) + "%" : "Unavailable";
         case "pad": return host.clickMode === "tapping" ? "Tap to click" : host.clickMode === "physical" ? "Physical clicks" : "Unavailable";
-        case "wifi": return radio("wifi", hw.wifiAvailable, hw.wifiSummary);
-        case "bt": return radio("bluetooth", hw.bluetoothAvailable, hw.bluetooth
-            ? connections.length + (connections.length === 1 ? " device connected" : " devices connected") : "Off");
-        case "sound": return hw.volume < 0 ? hw.caption("audio", "Unavailable") : hw.muted ? "Muted" : hw.volume + "%";
+        case "wifi": return hw.caption("wifi", known ? hw.wifiSummary : "");
+        case "bt": return hw.caption("bluetooth", !known ? "" : !hw.bluetooth ? "Off"
+            : connections.length + (connections.length === 1 ? " device connected" : " devices connected"));
+        case "sound": return !known ? hw.caption("audio", "") : hw.muted ? "Muted" : hw.volume + "%";
         case "power": return desktop.charge < 0 ? "Unavailable" : Math.round(desktop.charge) + "% · " + batteryState;
         default: return "";
         }
@@ -99,17 +108,28 @@ Rectangle {
         id: pill
         required property bool value
         width: 40; height: 36
-        opacity: enabled ? 1 : 0.45
+        // Only a confirmed response to this control may move its thumb.
+        // Initial reads, external changes and background checks snap in place.
+        signal requested()
+        Timer { id: intent; interval: 1500 }
+        onClicked: { intent.restart(); requested(); }
+        Accessible.ignored: !panel.known
         Accessible.role: Accessible.Switch
         Accessible.checked: value
         contentItem: Item {
             Rectangle {
                 anchors.centerIn: parent; width: 32; height: 16; radius: 8
-                color: pill.value && pill.enabled ? "#13ac46" : "#999e9c"
+                visible: panel.known
+                onVisibleChanged: if (!visible) intent.stop()
+                color: pill.value ? "#13ac46" : "#999e9c"
                 border.width: pill.visualFocus ? 1 : 0; border.color: panel.host.ink
                 Rectangle {
+                    objectName: "thumb-" + panel.section
                     x: pill.value ? 18 : 2; y: 2; width: 12; height: 12; radius: 6; color: "white"
-                    Behavior on x { NumberAnimation { duration: panel.host.duration * 0.6 } }
+                    Behavior on x {
+                        enabled: intent.running && panel.known && pill.visible && panel.host.duration > 0
+                        NumberAnimation { duration: panel.host.duration * 0.6; onStopped: intent.stop() }
+                    }
                 }
             }
         }
@@ -249,9 +269,8 @@ Rectangle {
     Pill {
         x: parent.width-52; y: 6; visible: panel.switched; value: panel.on
         Accessible.name: panel.name
-        enabled: panel.section === "saver" ? panel.saver.available && !panel.saver.running :
-            panel.section === "wifi" ? panel.hw.wifiAvailable : panel.section === "bt" ? panel.hw.bluetoothAvailable : panel.hw.volume >= 0
-        onClicked: {
+        enabled: panel.known && (panel.section !== "saver" || (panel.saver.available && !panel.saver.running))
+        onRequested: {
             if (panel.section === "saver") panel.saver.request(panel.on ? "off" : panel.host.previousArt);
             else if (panel.section === "wifi") panel.hw.wifiPower(!value);
             else if (panel.section === "bt") panel.hw.bluetoothPower(!value);
@@ -397,7 +416,7 @@ Rectangle {
                 anchors.right: parent.right; value: panel.desktop.reducedMotion
                 enabled: !panel.desktop.motionOverride && panel.desktop.arlo.online
                 Accessible.name: "Reduce motion"
-                onClicked: panel.desktop.arlo.send("preference", {name:"motion",value:!value})
+                onRequested: panel.desktop.arlo.send("preference", {name:"motion",value:!value})
             }
         }
     }
@@ -559,11 +578,10 @@ Rectangle {
         Column {
             id: devices
             readonly property bool wifi: panel.section === "wifi"
-            readonly property bool ready: panel.hw.state(wifi ? "wifi" : "bluetooth") === "ready"
-                && (wifi ? panel.hw.wifiAvailable : panel.hw.bluetoothAvailable)
+            readonly property bool ready: panel.known
             spacing: 16
             Repeater {
-                model: devices.wifi ? [panel.hw.connected] : panel.connections.length ? (panel.compact ? panel.connections : panel.connections.slice(0,2)) : [null]
+                model: devices.wifi ? [devices.ready ? panel.hw.connected : null] : panel.connections.length ? (panel.compact ? panel.connections : panel.connections.slice(0,2)) : [null]
                 Rectangle {
                     id: device
                     required property var modelData
@@ -648,7 +666,7 @@ Rectangle {
                     anchors.right: parent.right; value: panel.host.clickMode === "tapping"
                     enabled: !!panel.host.clickMode && !panel.host.updatingTrackpad
                     Accessible.name: "Tap to click and drag"
-                    onClicked: panel.host.trackpad(value ? "physical" : "tapping")
+                    onRequested: panel.host.trackpad(value ? "physical" : "tapping")
                 }
             }
             Caption { text: panel.host.clickMode ? "Applies at your next Spaces sign-in." : "Trackpad setting unavailable." }

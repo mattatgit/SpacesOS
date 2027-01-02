@@ -160,9 +160,21 @@ FloatingWindow {
         enabled: win.ready && win.visible && !win.full
         NumberAnimation { duration: win.duration; easing.type: Easing.OutCubic }
     }
+    // Start the existing short-lived reader before mapping the window.
+    // Only wait for devices on Overview, never indefinitely for a slow one.
+    readonly property bool firstSnapshot: layout.every(column => column.every(key => {
+        const channel = ({wifi:"wifi", bt:"bluetooth", sound:"audio", display:"display"})[key];
+        return !channel || !!hardware.current[channel];
+    }))
+    Timer { id: opening; interval: 160; onTriggered: win.revealWindow() }
+    onFirstSnapshotChanged: if (firstSnapshot && opening.running) {
+        // SystemControls publishes the reading in the same event as current.
+        Qt.callLater(() => { if (opening.running && firstSnapshot) revealWindow(); });
+    }
     function present() {
-        if (!available) return;
+        if (!available || opening.running) return;
         if (!visible) {
+            desktop.settingsOpen = true;
             layout = Index.restore(desktop.preferences.value("settings/overview", ""));
             appearance = desktop.preferences.value("settings/appearance", "Auto");
             const saved = saver.current !== "off" ? saver.current : desktop.preferences.value("settings/art", "range");
@@ -170,7 +182,13 @@ FloatingWindow {
             selectTab(false);
             confirmation = "";
             saver.checkTiming();
+            if (!firstSnapshot) { opening.start(); return; }
         }
+        revealWindow();
+    }
+    function revealWindow() {
+        opening.stop();
+        if (!available) return;
         visible = true;
         minimized = false;
         Qt.callLater(() => {
@@ -223,7 +241,11 @@ FloatingWindow {
             reveal(row, desired);
         });
     }
-    onAvailableChanged: if (!available && visible) visible = false
+    onAvailableChanged: if (!available) {
+        opening.stop();
+        visible = false;
+        desktop.settingsOpen = false;
+    }
     Connections {
         target: win.desktop
         function onSettingsRequested() {

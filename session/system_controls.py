@@ -760,7 +760,10 @@ class Fixture:
 def main():
     if os.getenv("SPACES_CONTROLS_FIXTURE") == "1":
         service = Fixture()
-        if os.getenv("SPACES_SLOW_CONTROL") == "1":
+        if os.getenv("SPACES_SLOW_CONTROL") == "switches":
+            # Exercise both cold and cached opens beyond the Settings reveal deadline.
+            time.sleep(0.6)
+        elif os.getenv("SPACES_SLOW_CONTROL") == "1":
             # A cold panel must remain dismissible before a slow device replies.
             delayed = {k: service.data.pop(k) for k in ("displayState", "brightness")}
 

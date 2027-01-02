@@ -7,13 +7,16 @@ Open **Settings** from the dock or the Spaces menu. The window chooses a single 
 - Trackpad reads and changes the shared next-login preference. Clock, dock size and Reduce motion use the existing desktop preferences. Profile and About are informational.
 - Screensaver previews the selected artwork. Open **Hot Corners and display sleep** in All settings for the full choices. Lock screen shares its timers. If a save has yet to take effect, the warning and Retry reflect the active deadlines.
 
+Settings starts reading devices as soon as you open it. It waits up to 160 ms for Overview readings before showing the window. If a device takes longer, its switch keeps its place and appears at the confirmed position when ready. Only a change requested on the switch itself can animate it. Reopening checks the device again, without saving hardware state to disk.
+
 ## Isolated verification
 
-Run from the repository, with a disposable Wayland parent and no personal profile. The first check uses simulated controls and injected timer delivery failures. The second opens every section, checks reduced motion, keyboard navigation, fullscreen and Fold. The recordings and captures are for private review only.
+Run from the repository, with a disposable Wayland parent and no personal profile. The first check uses simulated controls and injected timer delivery failures. The second opens every section, checks reduced motion, keyboard navigation, fullscreen and Fold. The third delays the simulated devices and checks Wi-Fi, Bluetooth and sound frame by frame on first open and after a change while closed. It also checks that clicking Wi-Fi still animates. The recordings and captures are for private review only.
 
 ```sh
 login=$(nix build --no-link --print-out-paths .#kwin-login)
 evidence=$(mktemp -d)
 SPACES_RECORD_UI=1 "$login/libexec/check-kwin-login" --settings "$evidence/flow"
 "$login/libexec/check-kwin-login" --settings-cards "$evidence/cards"
+"$login/libexec/check-kwin-login" --settings-switches "$evidence/switches"
 ```
