@@ -270,7 +270,17 @@ Window {
             clip: true
             interactive: !win.dragKey
             ScrollBar.vertical: ScrollBar { width: 8 }
-            Image { x: 16; y: 8; width: 80; height: 80; source: MotionAssets.settings.fallback; mipmap: true }
+            Rectangle {
+                x: 16; y: 8; width: 80; height: 80; radius: 12
+                color: win.dark ? "#101011" : "#d9d9d9"
+                Image {
+                    anchors.centerIn: parent
+                    anchors.verticalCenterOffset: -2
+                    width: parent.width; height: parent.height
+                    source: MotionAssets.settings.fallback
+                    mipmap: true
+                }
+            }
             LabelText { x: 120; y: 24; height: 24; text: win.title; font.weight: 600; font.variableAxes: ({"wght":600}); font.pixelSize: 18 }
             LabelText { x: 120; y: 50; height: 20; text: qsTr("Adjust all your Spaces OS settings here."); font.pixelSize: 13; color: win.mid }
             Grid {
