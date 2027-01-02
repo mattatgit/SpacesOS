@@ -5,6 +5,7 @@
 #include "scene/shadowitem.h"
 #include "scene/windowitem.h"
 #include "window.h"
+#include "wayland/surface.h"
 #include "workspace.h"
 
 #include <KConfigGroup>
@@ -72,6 +73,8 @@ public:
         : QObject(owner), w(window), item(w->windowItem()), vary(depth)
     {
         connect(item, &QObject::destroyed, this, [this] { delete this; });
+        if (w->surface() && w->resourceClass() == QStringLiteral("org.spacesos.Shell"))
+            connect(w->surface(), &SurfaceInterface::inputChanged, this, &Frame::update);
         connect(w, &Window::shadowChanged, this, &Frame::update);
         connect(w, &Window::decorationChanged, this, &Frame::update);
         connect(w, &Window::borderRadiusChanged, this, &Frame::update);
@@ -113,7 +116,16 @@ private:
             for (auto &part : parts) if (part) part->setVisible(false);
             return;
         }
-        const auto radii = w->borderRadius();
+        auto radii = w->borderRadius();
+        // Frameless Settings has no server decoration to supply its radius.
+        // Recognise the shell's rounded input mask, never the translated title.
+        // Do not round rectangular clients or change compositor clipping.
+        if (radii.isNull() && !w->isDecorated() && w->surface()
+            && w->resourceClass() == QStringLiteral("org.spacesos.Shell")) {
+            const auto input = w->surface()->input();
+            if (!input.contains(QPointF(1, 1)) && input.contains(QPointF(16, 1))
+                && input.contains(QPointF(1, 16))) radii = BorderRadius(16);
+        }
         const std::array<qreal, 9> corners{radii.topLeft(), 0, radii.topRight(),
             0, 0, 0, radii.bottomLeft(), 0, radii.bottomRight()};
         const int inset = std::min(reach, int(std::min(frame.width(), frame.height()) / 2));

@@ -27,6 +27,9 @@
 #include "wayland_server.h"
 #include <KScreenLocker/ksldapp.h>
 #include <KIdleTime>
+#include <KSharedConfig>
+#include <KConfigGroup>
+#include <QJsonArray>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -99,6 +102,8 @@ class Saver final : public Plugin, public InputEventFilter {
     std::unique_ptr<ImageItem> bridge;
     QFutureWatcher<void> publishing;
     QTimer expiry, accelerate;
+    int lockMs = 300000, startMs = 0;
+    std::unique_ptr<IdleDetector> idle;
 
     bool animatedStudy() const { return study == "range" || study == "drift"; }
     quint32 defaultSeed() const { return study == "drift" ? 32 : 2971; }
@@ -118,7 +123,7 @@ class Saver final : public Plugin, public InputEventFilter {
         // Keep a recent frame for unexpected sleep. Approach the normal
         // idle deadline at full cadence without changing either idle timer.
         preparation.cadence(100);
-        accelerate.start(165000);
+        accelerate.start(qMax(0, lockMs - startMs - 15000));
     }
 
     void retire() {
@@ -261,8 +266,8 @@ class Saver final : public Plugin, public InputEventFilter {
         if (auto reason = binding.refusal()) return reason;
         if (Locker::self()->lockState() != Locker::Unlocked) return "locker";
         if (!input()->idleInhibitors().isEmpty()) return "inhibited";
-        // Never register or reset the independent five-minute locker timeout.
-        if (!KIdleTime::instance()->idleTimeouts().values().contains(300000)) return "locker timer";
+        // Observe the native locker registration without resetting its timeout.
+        if (!KIdleTime::instance()->idleTimeouts().values().contains(lockMs)) return "locker timer";
         return nullptr;
     }
 
@@ -376,6 +381,41 @@ class Saver final : public Plugin, public InputEventFilter {
         stop();
     }
 
+    void timing(int start, int lock, int sleep, int testDelay = 0) {
+        if (start < 1 || lock <= start || lock > 120 || sleep < 1 || sleep > 120) return;
+        // KWin has its own private config. Only the deadline changes. Never
+        // replace the locker, simulate activity or touch the grace policy.
+        auto config = KSharedConfig::openConfig(QStringLiteral("kscreenlockerrc"));
+        KConfigGroup daemon(config, QStringLiteral("Daemon"));
+        if (daemon.readEntry("Timeout", 5) != lock || (idle && lockMs != lock * 60000)) {
+            daemon.writeEntry("Timeout", lock);
+            if (!config->sync()) return;
+            ScreenLocker::KSldApp::self()->configure();
+        }
+        lockMs = lock * 60000;
+        lockedPanel->setTiming(lockMs, sleep * 60000);
+        const int delay = testDelay ? testDelay : start * 60000;
+        if (startMs == delay) return;
+        startMs = delay;
+        idle = std::make_unique<IdleDetector>(std::chrono::milliseconds(delay),
+            IdleDetector::OperatingMode::FollowsInhibitors, this);
+        connect(idle.get(), &IdleDetector::idle, this, &Saver::launch);
+        connect(idle.get(), &IdleDetector::resumed, this, &Saver::stop, Qt::QueuedConnection);
+    }
+
+    // Reply on the supervisor's private socket, after earlier updates on the
+    // same ordered channel. A saved Timeout alone is not proof of activation.
+    void reportTiming(const QByteArray &request) const {
+        QByteArray reply = request + ':';
+        if (unlocked() && idle && lockedPanel && startMs % 60000 == 0
+            && KIdleTime::instance()->idleTimeouts().values().contains(lockMs)) {
+            reply += QByteArray::number(startMs / 60000) + ' ' + QByteArray::number(lockMs / 60000)
+                + ' ' + QByteArray::number(lockedPanel->sleepMs() / 60000);
+        }
+        // Never block input if the supervisor or the requesting window left.
+        ::send(fd, reply.constData(), reply.size(), MSG_DONTWAIT | MSG_NOSIGNAL);
+    }
+
     void configure(const QJsonObject &cfg) {
         if (!binding.bind(cfg, "Ridgeline", [this] {
             corners.cancel();
@@ -394,11 +434,11 @@ class Saver final : public Plugin, public InputEventFilter {
             if (qEnvironmentVariableIsSet(name)) env.insert(name, qEnvironmentVariable(name));
         env.insert("WAYLAND_DISPLAY", display);
         env.insert("XDG_SESSION_TYPE", "wayland");
-        int delay = 120000;
+        int delay = 0;
         if (binding.guest) {
             // Only the private Wayland test parent can request a comparison.
             comparison = cfg["comparison"].toString();
-            delay = qBound(500, cfg["delay"].toInt(delay), 360000);
+            if (cfg.contains("delay")) delay = qBound(500, cfg["delay"].toInt(), 360000);
         }
         child.setProcessEnvironment(env);
         child.setStandardOutputFile(QProcess::nullDevice());
@@ -455,15 +495,13 @@ class Saver final : public Plugin, public InputEventFilter {
         connect(&child, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
             if (error == QProcess::FailedToStart) finish();
         });
-        // One idle edge per real cycle, including failed/early player exits.
-        auto idle = new IdleDetector(std::chrono::milliseconds(delay), IdleDetector::OperatingMode::FollowsInhibitors, this);
-        connect(idle, &IdleDetector::idle, this, &Saver::launch);
-        connect(idle, &IdleDetector::resumed, this, &Saver::stop, Qt::QueuedConnection);
         for (auto device : input()->devices()) watchHold(device);
         connect(input(), &InputRedirection::deviceAdded, this, &Saver::watchHold);
         input()->installInputEventFilter(this);
         configured = true;
         lockedPanel = std::make_unique<LockedPanel>(binding, 60s);
+        const auto times = cfg["minutes"].toArray();
+        timing(times.at(0).toInt(2), times.at(1).toInt(5), times.at(2).toInt(1), delay);
         select(cfg["study"].toString());
         corners.setMask(cfg["corners"].toInt());
     }
@@ -524,6 +562,12 @@ public:
             if (!configured) {
                 configure(QJsonDocument::fromJson(value).object());
                 if (!configured) gate->setEnabled(false);
+            } else if (value.startsWith("timers?")) {
+                reportTiming(value);
+            } else if (value.startsWith("times:")) {
+                const auto times = value.sliced(6).split(' ');
+                if (times.size() == 3 && unlocked())
+                    timing(times[0].toInt(), times[1].toInt(), times[2].toInt());
             } else if (value.startsWith("corners:")) {
                 bool valid;
                 const int mask = value.sliced(8).toInt(&valid);

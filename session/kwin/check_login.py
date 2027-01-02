@@ -26,6 +26,7 @@ STUDIES["--writing-recovery"] = "check_writing"
 
 STUDIES["--writing"] = "check_writing"
 SAVERS = (
+    "--settings-deadline",
     "--saver-saved",
     "--saver-corners-auto",
     "--saver-corners",
@@ -101,6 +102,11 @@ STUDIES.update(
     )
 )
 STUDIES["--notes-art"] = "check_note_art"
+STUDIES.update(
+    dict.fromkeys(
+        ("--settings", "--settings-cards", "--settings-switches"), "check_settings"
+    )
+)
 
 SHADOWS = ("--shadows", "--shadow-uniform", "--shadow-before")
 STUDIES.update(dict.fromkeys(SHADOWS, "check_shadows"))

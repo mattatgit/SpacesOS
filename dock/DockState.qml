@@ -56,6 +56,9 @@ QtObject {
     signal filesRequested()
     signal peopleRequested()
     signal settingsRequested()
+    // Only a drag initiated by a live Overview card may remove a placement.
+    property string overviewDrag: ""
+    signal removePlacement(string section)
     signal createSpaceRequested()
 
     function setProfile(height: int): bool {

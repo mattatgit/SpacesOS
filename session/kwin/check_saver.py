@@ -335,19 +335,28 @@ class Study:
         assert self.command("range") == "range"
         self.v.key("Escape")
         start = time.monotonic()
-        time.sleep(110)
+        first, lock = 120, 300
+        if MODE == "--settings-deadline":
+            result = self.command("settings", "times", "1", "2", "3")
+            assert '"minutes": [1, 2, 3]' in result, result
+            assert '"activeMinutes": [1, 2, 3]' in result, result
+            first, lock = 60, 120
+            time.sleep(0.6)
+            self.v.key("Escape")
+            start = time.monotonic()
+        time.sleep(first - 10)
         assert not self.children() and not guard.locked(self.s.bus)
         pid = self.v.wait(self.mapped, 20)[4]
         start_delay = time.monotonic() - start
         print("SAVER idle after %.2f seconds" % start_delay, flush=True)
         self.v.capture("idle")
-        while not guard.locked(self.s.bus) and time.monotonic() - start < 315:
-            if time.monotonic() - start < 290:
+        while not guard.locked(self.s.bus) and time.monotonic() - start < lock + 15:
+            if time.monotonic() - start < lock - 10:
                 assert self.children() == [pid]
             time.sleep(0.25)
         elapsed = time.monotonic() - start
         print("SAVER lock after %.2f seconds" % elapsed, flush=True)
-        assert 114 <= start_delay <= 128 and 292 <= elapsed <= 308
+        assert first - 6 <= start_delay <= first + 8 and abs(elapsed - lock) <= 8
         self.check_locked()
 
     def saved_range(self):
@@ -830,7 +839,7 @@ class Study:
             "--saver-logout",
         ):
             return self.interruption()
-        if MODE == "--saver-deadline":
+        if MODE in ("--saver-deadline", "--settings-deadline"):
             return self.deadline()
         if MODE == "--saver-lock":
             self.launch("pulse")

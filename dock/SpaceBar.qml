@@ -113,7 +113,8 @@ Rectangle {
             readonly property var workspaceActions: bar.desktop.kwinLogin ? [
                 [qsTr("Focus Dock"), "dock"], [qsTr("Trackpad…"), "trackpad"],
                 [qsTr("Sound"), "audio"], [qsTr("Battery"), "battery"],
-                [qsTr("Screensaver"), "saver", bar.saver.available]
+                [qsTr("Screensaver"), "saver", bar.saver.available],
+                [qsTr("Open Settings…"), "window", bar.saver.available]
             ] : [
                 [qsTr("Show Overview"), "overview", bar.desktop.navigation.inside],
                 [qsTr("Open Notes"), "notes", bar.desktop.personal || (bar.desktop.kwin && bar.desktop.navigation.inside)],
@@ -122,6 +123,7 @@ Rectangle {
             Connections {
                 target: bar.desktop
                 function onSettingsRequested(): void {
+                    if (bar.desktop.kwinLogin) return;
                     if (settingsMenu.visible) settingsMenu.close();
                     else settingsMenu.present(mark);
                 }
@@ -132,6 +134,7 @@ Rectangle {
                     return;
                 }
                 switch (action) {
+                case "window": Qt.callLater(bar.desktop.settingsRequested); break;
                 case "about": Qt.callLater(() => about.popup(mark, 0, mark.height)); break;
                 case "settings": Qt.callLater(() => settingsMenu.present(mark)); break;
                 case "screenshots": if (!bar.desktop.kwin) Qt.callLater(() => screenshots.present(mark)); break;

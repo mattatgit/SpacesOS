@@ -44,6 +44,13 @@ pkgs.runCommand (if realKwin then "spaces-kwin-login" else "spaces-wayland-sessi
       ln -s "${lock.wallpapers}/$space.png" "$wallpaper/contents/ui/"
     done
     ${pkgs.lib.optionalString (player != null) ''
+      # Reuse redistributable Moyo samples, never the private Settings study.
+      chmod u+w "$out/lib/spaces/dock/assets"
+      mkdir -p "$out/lib/spaces/dock/assets/screensaver"
+      cp "${src}/moyo/docs/ridgeline/atmosphere/61s-1350x900.png" "$out/lib/spaces/dock/assets/screensaver/range.png"
+      for study in pulse drift; do
+        ln -s "$wallpaper/contents/ui/$study.png" "$out/lib/spaces/dock/assets/screensaver/"
+      done
       # Control-free frames from the local Moyo player source.
       for study in range pulse drift; do
         cp "${src}/moyo/docs/ridgeline/native/$study.png" "$wallpaper/contents/ui/"

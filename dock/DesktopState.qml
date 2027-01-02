@@ -9,6 +9,7 @@ DockState {
         recentIds = [id].concat(recentIds.filter(old => old !== id));
         preferences.setValue("recents", JSON.stringify(recentIds));
     }
+    property bool settingsOpen: false
     property bool independent: false
     readonly property bool kwin: independent && Quickshell.env("SPACES_KWIN") === "1"
     readonly property bool kwinLogin: kwin && loginSession
@@ -23,7 +24,7 @@ DockState {
     readonly property bool oneOutput: !kwinLogin || !!approvedScreen
     onOneOutputChanged: if (kwinLogin && initialized) {
         workspaceConfirmed = oneOutput && !!Quickshell.env("SPACES_KWIN_HOME");
-        arlo.opened = sidebarOpen = quickOpen = spacesOpen = toolsOpen = false;
+        settingsOpen = arlo.opened = sidebarOpen = quickOpen = spacesOpen = toolsOpen = false;
         managerMode = "";
     }
     navigation.homeOnly: kwinLogin
@@ -157,7 +158,7 @@ DockState {
     readonly property bool charging: simulatedControls || !!indicators.item?.charging
     readonly property bool controlsAvailable: personal && independent && (loginSession || simulatedControls)
     readonly property SystemControls controls: SystemControls {
-        active: desktop.controlsAvailable && (desktop.quickOpen || (desktop.kwin && desktop.library.editorOpen && desktop.library.role === "quick"))
+        active: desktop.controlsAvailable && (desktop.quickOpen || desktop.settingsOpen || (desktop.kwin && desktop.library.editorOpen && desktop.library.role === "quick"))
         home: desktop.controlsAvailable
         watchHeadphones: desktop.loginSession && !desktop.simulatedControls && desktop.controlsAvailable
         onVolumeChanged: if (desktop.simulatedControls && volume >= 0) desktop.sampleVolume = volume

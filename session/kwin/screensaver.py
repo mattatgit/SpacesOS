@@ -57,22 +57,73 @@ def describe(mask):
     return " ".join(name for i, name in enumerate(CORNERS) if mask & (1 << i)) or "none"
 
 
+MINUTES = (1, 2, 3, 5, 10, 15, 20, 30, 45, 60, 90, 120)
+DEFAULT_TIMES = (2, 5, 1)
+
+
+def timing(start, lock, sleep):
+    if start >= lock or any(x not in MINUTES for x in (start, lock, sleep)):
+        raise ValueError("Start the screensaver before password lock")
+    return start, lock, sleep
+
+
+def read_times():
+    path = preference().with_name("idle-minutes")
+    try:
+        if path.is_file() and path.stat().st_size <= 32:
+            return timing(*map(int, path.read_text().split()))
+    except (OSError, TypeError, ValueError):
+        pass
+    return DEFAULT_TIMES
+
+
+def change_times(values):
+    if len(values) != 3:
+        raise ValueError("Expected three delays in minutes")
+    text = " ".join(map(str, timing(*map(int, values))))
+    save(preference().with_name("idle-minutes"), text)
+    try:
+        send(b"times:" + text.encode())
+    except OSError:
+        # The file is durable. Only a separate compositor read can establish
+        # whether this value is also active in the current login.
+        pass
+
+
+def save(path, value):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
+        temp = Path(out.name)
+        try:
+            out.write((value + "\n").encode())
+            out.flush()
+            temp.replace(path)
+        finally:
+            temp.unlink(missing_ok=True)
+
+
 def send(message, path=None, value=None):
     destination = Path(os.environ["SPACES_LOGIN_RUNTIME"]) / "screensaver"
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as client:
         client.settimeout(0.5)
         client.connect(str(destination))
         if path is not None:
-            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as out:
-                temp = Path(out.name)
-                try:
-                    out.write((value + "\n").encode())
-                    out.flush()
-                    temp.replace(path)
-                finally:
-                    temp.unlink(missing_ok=True)
+            save(path, value)
         client.send(message)
+
+
+def active_times(timeout=1.2):
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as client:
+            client.settimeout(timeout)
+            client.bind("")  # Linux allocates a short-lived abstract reply address.
+            client.connect(
+                str(Path(os.environ["SPACES_LOGIN_RUNTIME"]) / "screensaver")
+            )
+            client.send(b"timers?")
+            return timing(*map(int, client.recv(64).split()))
+    except (OSError, ValueError, TypeError):
+        return None
 
 
 def change(choice):
@@ -93,6 +144,7 @@ def change_corners(names):
 
 class Channel:
     def __init__(self, stack, root):
+        self.pending = None
         self.address = root / "screensaver"
         self.requests = stack.enter_context(
             socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
@@ -118,6 +170,7 @@ class Channel:
             player=os.environ.get("SPACES_SAVER_PLAYER", ""),
             guest=session.backend[0] == "--wayland-display",
             study=read(),
+            minutes=read_times(),
             corners=read_corners(),
         )
 
@@ -127,11 +180,45 @@ class Channel:
         except OSError:
             self.parent.close()
 
+    def reply(self):
+        # One outstanding read. Old, missing and out-of-order replies all
+        # leave the requester unconfirmed. Never hold up the Home guard.
+        try:
+            reply = self.parent.recv(64)
+        except BlockingIOError:
+            return
+        if not self.pending:
+            return
+        token, address = self.pending
+        if reply.startswith(token + b":"):
+            self.pending = None
+            try:
+                self.requests.sendto(reply[len(token) + 1 :], address)
+            except OSError:
+                pass  # The requester may already have closed.
+
     def poll(self):
         if self.parent.fileno() < 0:
             return
         try:
-            message = self.requests.recv(32)
+            self.reply()
+            message, address = self.requests.recvfrom(64)
+            if (
+                message == b"timers?"
+                and isinstance(address, bytes)
+                and address.startswith(b"\0")
+            ):
+                token = message + str(time.monotonic_ns()).encode()
+                self.pending = token, address
+                self.parent.send(token)
+                return
+            if message.startswith(b"times:"):
+                # A delayed packet must never revert a newer password deadline.
+                if message == b"times:" + b" ".join(
+                    str(x).encode() for x in read_times()
+                ):
+                    self.parent.send(message)
+                return
             if message in (b"off", b"range", b"pulse", b"drift", *CORNER_MESSAGES) or (
                 message.startswith(b"preview:") and message[8:].isdigit()
             ):
@@ -144,7 +231,34 @@ class Channel:
 
 if __name__ == "__main__":
     try:
-        if sys.argv[1:2] == ["corners"]:
+        if sys.argv[1:2] == ["settings"]:
+            args = sys.argv[2:]
+            if args == ["status"]:
+                pass
+            elif args[:1] == ["times"]:
+                change_times(args[1:])
+            elif args[:1] == ["corners"]:
+                change_corners(args[1:])
+            elif len(args) == 1:
+                change(args[0])
+            elif args:
+                raise ValueError("Invalid settings request")
+            print(
+                json.dumps(
+                    dict(
+                        current=read(),
+                        corners=read_corners(),
+                        minutes=read_times(),
+                        **(
+                            {"activeMinutes": active_times()}
+                            if args[:1] in (["times"], ["status"])
+                            else {}
+                        ),
+                        options=MINUTES,
+                    )
+                )
+            )
+        elif sys.argv[1:2] == ["corners"]:
             if len(sys.argv) > 2:
                 change_corners(sys.argv[2:])
             print(describe(read_corners()))
